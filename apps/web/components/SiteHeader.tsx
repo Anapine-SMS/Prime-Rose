@@ -5,26 +5,28 @@ import Link from "next/link";
 import { school as fallbackSchool, portalUrl } from "@/lib/content";
 import { useSiteContent } from "@/lib/use-site";
 import { Menu, Close, ArrowRight, ChevronDown } from "@/components/icons";
+import { useBrand, BRANDS } from "@/lib/brand-context";
 
 // How many links the desktop nav shows before collapsing the rest into the
 // "More" dropdown — matches the CSS's own overflow cutoff.
 const VISIBLE_NAV_COUNT = 6;
 
+// Graduates and PTA are deliberately not linked here — the portal, not the
+// marketing site, is the product's main selling point, and those two pages
+// added clutter the school didn't want in the main nav.
 const NAV = [
   { href: "/", label: "Home" },
   { href: "/about", label: "About" },
   { href: "/academics", label: "Academics" },
   { href: "/admissions", label: "Admissions" },
-  { href: "/graduates", label: "Graduates" },
   { href: "/testimonials", label: "Testimonials" },
-  { href: "/pta", label: "PTA" },
   { href: "/gallery", label: "Gallery" },
   { href: "/news", label: "News" },
   { href: "/contact", label: "Contact" },
 ];
 
 const FALLBACK_TICKER = [
-  "Admissions open for the 2025/2026 session",
+  "Admissions open for the 2026/2027 session",
   "BECE 2025 — 98% credit pass",
   "New integrated science laboratory commissioned",
   "Boarding & day enrolment available",
@@ -39,6 +41,7 @@ export default function SiteHeader() {
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
   const { content, school, website } = useSiteContent();
+  const { brand, setBrand, config } = useBrand();
 
   const schoolInfo = {
     name: school?.name ?? fallbackSchool.name,
@@ -79,15 +82,34 @@ export default function SiteHeader() {
 
   return (
     <>
+      <div className="mkt-brandbar">
+        <div className="mkt-container mkt-brandbar-inner">
+          <div className="mkt-brand-switch" role="tablist" aria-label="Choose a school">
+            {(Object.keys(BRANDS) as Array<keyof typeof BRANDS>).map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={brand === key}
+                className={`mkt-brand-switch__opt${brand === key ? " active" : ""}`}
+                onClick={() => setBrand(key)}
+              >
+                {BRANDS[key].shortName}
+              </button>
+            ))}
+          </div>
+          <span className="mkt-announce-contact">
+            <a href={`mailto:${schoolInfo.email}`}>{schoolInfo.email}</a>
+            <span aria-hidden="true">·</span>
+            <a href={`tel:${schoolInfo.phone.replace(/\s/g, "")}`}>{schoolInfo.phone}</a>
+          </span>
+        </div>
+      </div>
+
       {tickerOn && content.tickerEnabled !== false && (
         <div className="mkt-announce">
           <div className="mkt-container mkt-announce-inner">
             <span className="mkt-announce-message">{tickerItems[0] ?? tickerLine}</span>
-            <span className="mkt-announce-contact">
-              <a href={`mailto:${schoolInfo.email}`}>{schoolInfo.email}</a>
-              <span aria-hidden="true">·</span>
-              <a href={`tel:${schoolInfo.phone.replace(/\s/g, "")}`}>{schoolInfo.phone}</a>
-            </span>
           </div>
         </div>
       )}
@@ -100,14 +122,12 @@ export default function SiteHeader() {
               {open ? <Close size={20} /> : <Menu size={20} />}
             </button>
 
-            <Link href="/" className="mkt-logo mkt-logo--brand" aria-label={schoolInfo.name}>
+            <Link href="/" className="mkt-logo mkt-logo--brand" aria-label={config.name}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={school?.logoUrl || "/images/logo.png"} alt="" />
+              <img src={config.logo} alt="" />
               <span>
-                <span className="mkt-logo-name">
-                  De <em>Ultimate</em> Glory <span className="mkt-logo-academy">Academy</span>
-                </span>
-                <span className="mkt-logo-sub">{schoolInfo.motto}</span>
+                <span className="mkt-logo-name">{config.shortName}</span>
+                <span className="mkt-logo-sub">{config.tagline}</span>
               </span>
             </Link>
 

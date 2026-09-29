@@ -1,4 +1,4 @@
-const PORTAL_BASE_URL = process.env.NEXT_PUBLIC_PORTAL_URL || "https://portal.dugaakwanga.com";
+const PORTAL_BASE_URL = process.env.NEXT_PUBLIC_PORTAL_URL || "https://portal.primeroseacademy.com";
 const LOGO_URL = `${PORTAL_BASE_URL}/images/logo.png`;
 const CAROUSEL_URL = `${PORTAL_BASE_URL}/images/email-carousel.gif`;
 
@@ -33,26 +33,26 @@ const DEFAULT_COPY: Record<string, EmailCopy> = {
     intro: "We hope this message finds you and your family well. This is a friendly reminder from our finance office regarding your child's school account.",
     closing:
       "Payments can sometimes take a day or two to reflect, so if you've already settled this, please accept our thanks and disregard the reminder. If anything about the balance looks off, or you'd like to arrange a payment plan, our office is always glad to talk it through.<br><br>We're grateful for your continued trust and partnership in your child's education.",
-    signOff: "De Ultimate Glory Academy",
+    signOff: "Prime Rose Academy",
   },
   payment: {
     greeting: "Dear {{name}},",
     intro: "Thank you — we've recorded a payment on your child's school account.",
     closing:
       "You're welcome to review the full payment history and current balance at any time from the Fees section of the school portal.<br><br>We appreciate your continued support.",
-    signOff: "De Ultimate Glory Academy",
+    signOff: "Prime Rose Academy",
   },
   application_admitted: {
     greeting: "Dear {{name}},",
-    intro: "🎉 Congratulations! We are delighted to offer your child a place at De Ultimate Glory Academy — thank you for trusting us with such an important step in their education.",
+    intro: "🎉 Congratulations! We are delighted to offer your child a place at Prime Rose Academy — thank you for trusting us with such an important step in their education.",
     closing: "We're looking forward to meeting your family in person and helping your child settle in.",
-    signOff: "DUGA Admissions",
+    signOff: "PRA Admissions",
   },
   application: {
     greeting: "Dear {{name}},",
-    intro: "Thank you for applying to De Ultimate Glory Academy — we're grateful for your interest in joining our school community.",
+    intro: "Thank you for applying to Prime Rose Academy — we're grateful for your interest in joining our school community.",
     closing: "If you have any questions at all about your application or the admissions process, we're always happy to help — just reply to this email.",
-    signOff: "DUGA Admissions",
+    signOff: "PRA Admissions",
   },
 };
 
@@ -60,7 +60,7 @@ const DEFAULT_COPY_FALLBACK: EmailCopy = {
   greeting: "Dear {{name}},",
   intro: "",
   closing: "",
-  signOff: "De Ultimate Glory Academy",
+  signOff: "Prime Rose Academy",
 };
 
 // "application" covers both a plain status update and the admitted email,
@@ -137,16 +137,16 @@ export function renderEmailHtml(opts: {
             <!-- Header -->
             <tr>
               <td style="background:linear-gradient(160deg,#1e3a5f,#14263f);background-color:#1e3a5f;padding:28px 28px 24px;text-align:center;">
-                <img src="${LOGO_URL}" width="60" height="60" alt="De Ultimate Glory Academy" style="display:block;margin:0 auto 12px;border-radius:10px;" />
-                <div style="color:#ffffff;font-size:17px;font-weight:800;letter-spacing:0.02em;font-family:Georgia,'Times New Roman',serif;">De Ultimate Glory Academy</div>
-                <div style="color:#c8a448;font-size:10.5px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;margin-top:5px;">Imparting the Winning Wisdom</div>
+                <img src="${LOGO_URL}" width="60" height="60" alt="Prime Rose Academy" style="display:block;margin:0 auto 12px;border-radius:10px;" />
+                <div style="color:#ffffff;font-size:17px;font-weight:800;letter-spacing:0.02em;font-family:Georgia,'Times New Roman',serif;">Prime Rose Academy</div>
+                <div style="color:#c8a448;font-size:10.5px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;margin-top:5px;">To raise and to nurture the prime of our generation</div>
               </td>
             </tr>
 
             <!-- Animated student carousel -->
             <tr>
               <td style="line-height:0;font-size:0;">
-                <img src="${CAROUSEL_URL}" width="480" alt="Students of De Ultimate Glory Academy" style="display:block;width:100%;height:auto;" />
+                <img src="${CAROUSEL_URL}" width="480" alt="Students of Prime Rose Academy" style="display:block;width:100%;height:auto;" />
               </td>
             </tr>
 
@@ -165,13 +165,13 @@ export function renderEmailHtml(opts: {
               <td style="padding:26px 32px 24px;">
                 <hr style="border:none;border-top:1px solid #eee;margin:0 0 16px;" />
                 <div style="font-size:11.5px;color:#8a8a8a;line-height:1.6;">
-                  This is an automated message from De Ultimate Glory Academy's School Portal. Please do not reply directly to this email.
+                  This is an automated message from Prime Rose Academy's School Portal. Please do not reply directly to this email.
                 </div>
               </td>
             </tr>
           </table>
           <div style="font-size:11px;color:#a8a8a8;margin-top:18px;font-family:Arial,Helvetica,sans-serif;">
-            De Ultimate Glory Academy · Akwanga
+            Prime Rose & Unicorn Cosmopolitan Academy · Akobo, Ibadan
           </div>
         </td>
       </tr>

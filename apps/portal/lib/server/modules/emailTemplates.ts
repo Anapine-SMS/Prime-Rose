@@ -23,7 +23,7 @@ export async function getSmsFeeReminderCopy(schoolId: string): Promise<SmsFeeRem
 const EDITABLE_TYPES: Array<{ type: string; label: string; sampleTitle: string; sampleBody: string }> = [
   { type: "fee_reminder", label: "Fee Reminder", sampleTitle: "Fee payment reminder", sampleBody: "Outstanding balance for Jane Doe: ₦45,000.00 (INV-2026-0142)." },
   { type: "payment", label: "Payment Confirmation", sampleTitle: "Payment received", sampleBody: "Jane Doe: ₦20,000 received. Balance: ₦25,000." },
-  { type: "application", label: "Admissions", sampleTitle: "Congratulations — you've been admitted!", sampleBody: "Your admission number is DUGA/PRI/2026/0142. Please visit the school to complete the full enrollment and onboarding process. For any questions, please call us on 07066160481." },
+  { type: "application", label: "Admissions", sampleTitle: "Congratulations — you've been admitted!", sampleBody: "Your admission number is PRA/PRI/2026/0142. Please visit the school to complete the full enrollment and onboarding process. For any questions, please call us on 07066160481." },
   { type: "message", label: "New Message", sampleTitle: "New message", sampleBody: "You have a new message from Mrs. Sunday." },
   { type: "announcement", label: "Announcement", sampleTitle: "School announcement", sampleBody: "Mid-term break begins Friday, October 2nd." },
   { type: "assignment", label: "New Assignment", sampleTitle: "New assignment: Basic Science", sampleBody: "A new assignment has been posted for JSS1A. Submit before the due date." },

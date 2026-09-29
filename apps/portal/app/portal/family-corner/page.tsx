@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader, Card, Badge, Alert, Spinner, EmptyState, Button, Modal, Field, Input, Select, Textarea, Icon } from "@duga/ui";
 import { api } from "@/lib/client/api";
-import { DocumentViewerModal } from "@/components/DocumentViewer";
+import dynamic from "next/dynamic";
+
+// react-pdf only runs in the browser — load the viewer client-side only.
+const DocumentViewerModal = dynamic(() => import("@/components/DocumentViewer").then((m) => m.DocumentViewerModal), { ssr: false });
 
 type Category = "RECIPES" | "PARENTING_TIPS" | "CHILD_HEALTH" | "STUDY_SUPPORT" | "FUN_ACTIVITIES";
 

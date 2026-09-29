@@ -124,6 +124,11 @@ export async function POST(request: NextRequest) {
       assertPermission(session.user.role, "learning:manage");
     } else if (purpose === "family-corner-doc") {
       assertPermission(session.user.role, "familyCorner:manage");
+    } else if (purpose === "news") {
+      // A news cover photo — gate on news:manage, not gallery:manage, so
+      // whoever can write a news post can also give it a cover image
+      // without separately needing website-gallery access.
+      assertPermission(session.user.role, "news:manage");
     } else {
       assertPermission(session.user.role, "gallery:manage");
     }
@@ -158,7 +163,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, error: "This file's contents don't match its claimed type." }, { status: 400 });
     }
     const name = `${crypto.randomUUID()}.${ext(mime, purpose)}`;
-    const folder = purpose === "library" ? "library" : purpose === "scheme" ? "scheme" : purpose === "textbook" ? "textbooks" : purpose === "lesson-doc" ? "lesson-docs" : purpose === "family-corner-doc" ? "family-corner-docs" : purpose === "paper-exam" ? "paper-exams" : purpose === "avatar" ? "avatars" : purpose === "student-photo" ? "students" : purpose === "school-logo" ? "school" : purpose === "clock-photo" ? "clock" : purpose === "signature" ? "signatures" : "gallery";
+    const folder = purpose === "library" ? "library" : purpose === "scheme" ? "scheme" : purpose === "textbook" ? "textbooks" : purpose === "lesson-doc" ? "lesson-docs" : purpose === "family-corner-doc" ? "family-corner-docs" : purpose === "paper-exam" ? "paper-exams" : purpose === "avatar" ? "avatars" : purpose === "student-photo" ? "students" : purpose === "school-logo" ? "school" : purpose === "clock-photo" ? "clock" : purpose === "signature" ? "signatures" : purpose === "news" ? "news" : "gallery";
     const { url: fileUrl, key, bucket } = await uploadPublicFile({
       folder,
       name,

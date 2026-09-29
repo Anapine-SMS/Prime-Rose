@@ -324,7 +324,7 @@ export default function TransportPage() {
         {modal === "route" && (
           <>
             <Field label="Name" required>
-              <Input value={form.name ?? ""} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Akwanga Town Route" />
+              <Input value={form.name ?? ""} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Akobo Town Route" />
             </Field>
             <Field label="Description">
               <Input value={form.description ?? ""} onChange={(e) => setForm({ ...form, description: e.target.value })} />

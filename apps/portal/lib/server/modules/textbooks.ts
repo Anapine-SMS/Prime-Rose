@@ -2,6 +2,7 @@ import { prisma, logAudit } from "@duga/core/server";
 import type { Module } from ".";
 import { can, str } from "../helpers";
 import { embedTexts, cosineSimilarity } from "./ai";
+import { ciEquals } from "../dbFilters";
 
 // Tolerant of "JSS 1" vs "JSS1" / "Primary 4" vs "PRIMARY4" style mismatches
 // — same normalization scheme.ts uses for the same reason.
@@ -157,7 +158,7 @@ export async function findTextbookChunks(
   const textbooks = await prisma.textbook.findMany({
     where: {
       schoolId,
-      ...(level ? { levelName: { equals: opts.levelName, mode: "insensitive" } } : {}),
+      ...(level ? { levelName: ciEquals(opts.levelName!) } : {}),
     },
     select: { id: true, subjectName: true, levelName: true },
   });

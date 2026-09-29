@@ -3,6 +3,7 @@ import { collateReportCards, resolveResultsAccess, logAudit, dispatchToMany, get
 import { getResultConfig, computeScoreTotals, type ResultComponent } from "@duga/core/server";
 import type { Module } from ".";
 import { can, str, num, studentScope, resolveSection } from "../helpers";
+import { ciContains } from "../dbFilters";
 import { assessmentWindowOpen } from "./calendar";
 
 // Grade-point average for a card, derived from the school's grading scale.
@@ -24,7 +25,7 @@ export async function gpaCalculator(schoolId: string, section?: string) {
 // to render) without a separate round trip.
 export async function schoolAndReportCardConfig(schoolId: string, section?: string) {
   const [school, sectionConfig, fallbackConfig] = await Promise.all([
-    prisma.school.findUnique({ where: { id: schoolId }, select: { name: true, shortName: true, address: true, logoUrl: true } }),
+    prisma.school.findUnique({ where: { id: schoolId }, select: { name: true, shortName: true, address: true, phone: true, logoUrl: true } }),
     section ? prisma.reportCardConfig.findUnique({ where: { schoolId_section: { schoolId, section } } }) : Promise.resolve(null),
     prisma.reportCardConfig.findUnique({ where: { schoolId_section: { schoolId, section: "" } } }),
   ]);
@@ -46,6 +47,115 @@ export async function schoolAndReportCardConfig(schoolId: string, section?: stri
   };
 }
 
+// Everything the printed report sheet needs beyond what's stored on a card:
+// the class's highest/lowest total per subject this term, this student's
+// totals from the earlier terms of the same session (the sheet's 1ST/2ND/3RD
+// columns and cumulative average), each term's overall average for the
+// performance chart, and when the next term begins (the resumption date).
+// Computed from report cards that already exist, so nothing new is stored.
+export interface SheetExtras {
+  termNumber: number;
+  section: string | null;
+  nextTermBegins: string | null;
+  termAverages: Record<number, number | null>;
+  subjects: Record<string, { high: number | null; low: number | null; terms: Record<number, number | null> }>;
+}
+
+export async function attachSheetExtras<T extends { studentId: string; termId: string; sessionId?: string | null; classGroupId?: string | null }>(
+  schoolId: string,
+  cards: T[],
+): Promise<Array<T & { sheet: SheetExtras }>> {
+  if (!cards.length) return [];
+  const termIds = [...new Set(cards.map((c) => c.termId))];
+  const classGroupIds = [...new Set(cards.map((c) => c.classGroupId).filter((id): id is string => Boolean(id)))];
+  const [terms, classGroups, firstTerms] = await Promise.all([
+    prisma.term.findMany({ where: { schoolId, id: { in: termIds } }, select: { id: true, termNumber: true, sessionId: true, startDate: true } }),
+    classGroupIds.length
+      ? prisma.classGroup.findMany({ where: { id: { in: classGroupIds } }, select: { id: true, level: { select: { section: true } } } })
+      : Promise.resolve([]),
+    // First terms of every session — after a 3rd term, school resumes on the
+    // next session's first day.
+    prisma.term.findMany({ where: { schoolId, termNumber: 1, startDate: { not: null } }, select: { sessionId: true, startDate: true } }),
+  ]);
+  const termById = new Map(terms.map((t) => [t.id, t]));
+  const sectionByClass = new Map(classGroups.map((cg) => [cg.id, cg.level.section]));
+  const sessionOf = (c: T) => c.sessionId ?? termById.get(c.termId)?.sessionId ?? null;
+  const sessionIds = [...new Set(cards.map(sessionOf).filter((id): id is string => Boolean(id)))];
+
+  const classTermPairs = [...new Map(cards.filter((c) => c.classGroupId).map((c) => [`${c.classGroupId}|${c.termId}`, { classGroupId: c.classGroupId!, termId: c.termId }])).values()];
+  const studentSessionPairs = [...new Map(cards.map((c) => [`${c.studentId}|${sessionOf(c)}`, { studentId: c.studentId, sessionId: sessionOf(c) }])).values()].filter(
+    (p): p is { studentId: string; sessionId: string } => Boolean(p.sessionId),
+  );
+
+  const [classItems, history, sessionTerms] = await Promise.all([
+    classTermPairs.length
+      ? prisma.reportCardItem.findMany({
+          where: { reportCard: { schoolId, OR: classTermPairs } },
+          select: { subjectId: true, total: true, reportCard: { select: { classGroupId: true, termId: true } } },
+        })
+      : Promise.resolve([]),
+    studentSessionPairs.length
+      ? prisma.reportCard.findMany({
+          where: { schoolId, OR: studentSessionPairs },
+          select: { studentId: true, sessionId: true, average: true, term: { select: { termNumber: true } }, items: { select: { subjectId: true, total: true } } },
+        })
+      : Promise.resolve([]),
+    sessionIds.length
+      ? prisma.term.findMany({ where: { schoolId, sessionId: { in: sessionIds } }, select: { sessionId: true, termNumber: true, startDate: true } })
+      : Promise.resolve([]),
+  ]);
+
+  // Highest / lowest total per (class, term, subject).
+  const bounds = new Map<string, { high: number; low: number }>();
+  for (const it of classItems) {
+    if (it.total === null || it.total === undefined) continue;
+    const key = `${it.reportCard.classGroupId}|${it.reportCard.termId}|${it.subjectId}`;
+    const b = bounds.get(key);
+    if (!b) bounds.set(key, { high: it.total, low: it.total });
+    else {
+      b.high = Math.max(b.high, it.total);
+      b.low = Math.min(b.low, it.total);
+    }
+  }
+
+  return cards.map((card) => {
+    const term = termById.get(card.termId);
+    const termNumber = term?.termNumber ?? 1;
+    const sessionId = sessionOf(card);
+    const earlier = history.filter((h) => h.studentId === card.studentId && h.sessionId === sessionId && h.term.termNumber <= termNumber);
+    const termAverages: Record<number, number | null> = {};
+    const subjects: SheetExtras["subjects"] = {};
+    for (const h of earlier) {
+      termAverages[h.term.termNumber] = h.average ?? null;
+      for (const it of h.items) {
+        const s = (subjects[it.subjectId] ??= { high: null, low: null, terms: {} });
+        s.terms[h.term.termNumber] = it.total ?? null;
+      }
+    }
+    for (const [subjectId, s] of Object.entries(subjects)) {
+      const b = bounds.get(`${card.classGroupId}|${card.termId}|${subjectId}`);
+      s.high = b?.high ?? null;
+      s.low = b?.low ?? null;
+    }
+    const sameSessionNext = sessionTerms.find((t) => t.sessionId === sessionId && t.termNumber === termNumber + 1);
+    const after = term?.startDate ?? null;
+    const nextSessionFirst = firstTerms
+      .filter((t) => t.sessionId !== sessionId && t.startDate && (!after || t.startDate > after))
+      .sort((a, b) => a.startDate!.getTime() - b.startDate!.getTime())[0];
+    const next = sameSessionNext?.startDate ? sameSessionNext : nextSessionFirst;
+    return {
+      ...card,
+      sheet: {
+        termNumber,
+        section: card.classGroupId ? sectionByClass.get(card.classGroupId) ?? null : null,
+        nextTermBegins: next?.startDate ? next.startDate.toISOString() : null,
+        termAverages,
+        subjects,
+      },
+    };
+  });
+}
+
 // Resolves the two auto-signing identities printed on a report card: the
 // class's own form teacher (their name + uploaded signature) and the
 // school's Principal (whichever Admin's designation contains "principal",
@@ -61,12 +171,11 @@ async function resolveSignatories(
   formTeachersByClassGroup: Map<string, { name: string; signatureUrl: string | null }>;
 }> {
   const uniqueIds = [...new Set(classGroupIds.filter((id): id is string => Boolean(id)))];
-  const adminSelect = { include: { user: { select: { firstName: true, lastName: true } } } } as const;
   const [principalMatch, classGroups] = await Promise.all([
     prisma.admin.findFirst({
-      where: { schoolId, designation: { contains: "principal", mode: "insensitive" } },
+      where: { schoolId, designation: ciContains("principal") },
       orderBy: { createdAt: "asc" },
-      ...adminSelect,
+      include: { user: { select: { firstName: true, lastName: true } } },
     }),
     uniqueIds.length
       ? prisma.classGroup.findMany({
@@ -81,7 +190,9 @@ async function resolveSignatories(
   // NOT also adopt whatever unrelated designation that account happens to
   // already hold (e.g. a legacy "Administrator" value) — the printed label
   // always defaults to "Principal" in that case.
-  const principalAdmin = principalMatch ?? (await prisma.admin.findFirst({ where: { schoolId }, orderBy: { createdAt: "asc" }, ...adminSelect }));
+  const principalAdmin =
+    principalMatch ??
+    (await prisma.admin.findFirst({ where: { schoolId }, orderBy: { createdAt: "asc" }, include: { user: { select: { firstName: true, lastName: true } } } }));
   const formTeachersByClassGroup = new Map<string, { name: string; signatureUrl: string | null }>();
   for (const cg of classGroups) {
     if (!cg.formTeacher) continue;
@@ -205,7 +316,9 @@ export const resultsModule: Module = {
       }
       const { school, reportCardConfig } = await schoolAndReportCardConfig(schoolId, section);
       const signatories = await resolveSignatories(schoolId, gated.map((rc) => rc.classGroupId));
-      return { role, reportCards: applySignatories(gated, signatories), school, reportCardConfig, config, gradingScale };
+      // Earlier-term totals are only revealed alongside an unlocked card.
+      const withSheet = (await attachSheetExtras(schoolId, gated)).map((rc) => (rc.access === "granted" ? rc : { ...rc, sheet: null }));
+      return { role, reportCards: applySignatories(withSheet, signatories), school, reportCardConfig, config, gradingScale };
     }
 
     // Admin / owner: only return the active section when one is selected.
@@ -237,7 +350,7 @@ export const resultsModule: Module = {
     // teachers had submitted.
     return {
       role,
-      reportCards: applySignatories(reportCards.map((rc) => ({ ...rc, gpa: gpaOf(rc.items) })), signatories),
+      reportCards: applySignatories(await attachSheetExtras(schoolId, reportCards.map((rc) => ({ ...rc, gpa: gpaOf(rc.items) }))), signatories),
       classSubjects,
       config,
       submissions,
@@ -287,6 +400,7 @@ export const resultsModule: Module = {
       }
     }
     const signatories = await resolveSignatories(ctx.session.user.schoolId, [rc.classGroupId]);
+    const sheet = (await attachSheetExtras(ctx.session.user.schoolId, [rc]))[0]?.sheet ?? null;
     if (role === "TEACHER") {
       const teacherId = ctx.session.user.teacher?.id;
       if (!teacherId) throw new Error("Teacher profile not found");
@@ -304,11 +418,11 @@ export const resultsModule: Module = {
           err.status = 403;
           throw err;
         }
-        return applySignatories([{ ...rc, items: ownItems, gpa: (await gpaCalculator(ctx.session.user.schoolId))(ownItems), school, reportCardConfig, config, gradingScale }], signatories)[0];
+        return applySignatories([{ ...rc, sheet, items: ownItems, gpa: (await gpaCalculator(ctx.session.user.schoolId))(ownItems), school, reportCardConfig, config, gradingScale }], signatories)[0];
       }
-      return applySignatories([{ ...rc, gpa: (await gpaCalculator(ctx.session.user.schoolId))(rc.items), school, reportCardConfig, config, gradingScale }], signatories)[0];
+      return applySignatories([{ ...rc, sheet, gpa: (await gpaCalculator(ctx.session.user.schoolId))(rc.items), school, reportCardConfig, config, gradingScale }], signatories)[0];
     }
-    return applySignatories([{ ...rc, gpa: (await gpaCalculator(ctx.session.user.schoolId))(rc.items), school, reportCardConfig, config, gradingScale }], signatories)[0];
+    return applySignatories([{ ...rc, sheet, gpa: (await gpaCalculator(ctx.session.user.schoolId))(rc.items), school, reportCardConfig, config, gradingScale }], signatories)[0];
   },
 
   actions: {

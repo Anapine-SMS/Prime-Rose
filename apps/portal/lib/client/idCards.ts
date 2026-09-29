@@ -52,7 +52,7 @@ function imageFormat(dataUrl: string): "PNG" | "JPEG" | "WEBP" {
 
 // The QR encodes a public verify link, not the bare token — scanned by any
 // ordinary camera/QR app it opens a page confirming the student is a genuine,
-// currently active enrollment (see app/verify/[token]). Scanned by DUGA's own
+// currently active enrollment (see app/verify/[token]). Scanned by PRA's own
 // in-app gate scanner, the same link is recognized and used for clock-in/out
 // instead of being opened (see findStudentByCodeOrAdmission in security.ts).
 function verifyUrl(token: string): string {

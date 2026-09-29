@@ -8,12 +8,18 @@ interface GalleryItem {
   id: string;
   title: string;
   category: string;
+  section: string;
   url: string;
   alt: string | null;
   createdAt: string;
 }
 
 const CATEGORIES = ["Students", "Campus", "Facilities", "Events", "Hostel"];
+const SECTIONS = [
+  { value: "BOTH", label: "Both schools" },
+  { value: "PRIMARY", label: "Prime Rose (Primary) only" },
+  { value: "SECONDARY", label: "Unicorn Cosmopolitan (Secondary) only" },
+];
 
 export default function GalleryAdminPage() {
   const [items, setItems] = useState<GalleryItem[]>([]);
@@ -22,6 +28,7 @@ export default function GalleryAdminPage() {
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("Students");
+  const [section, setSection] = useState("BOTH");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
@@ -53,11 +60,12 @@ export default function GalleryAdminPage() {
 
       await api("gallery", {
         method: "POST",
-        body: { url, title: title || file.name, category, alt: title || file.name },
+        body: { url, title: title || file.name, category, section, alt: title || file.name },
       });
       setTitle("");
       setFile(null);
       setPreview(null);
+      setSection("BOTH");
       load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
@@ -78,7 +86,7 @@ export default function GalleryAdminPage() {
 
   async function saveEdit(g: GalleryItem) {
     try {
-      await api(`gallery/${g.id}`, { method: "PATCH", body: { title: editingTitle, category: editingCategory } });
+      await api(`gallery/${g.id}`, { method: "PATCH", body: { title: editingTitle, category: editingCategory, section: editingSection } });
       setEditing(null);
       load();
     } catch (e) {
@@ -89,6 +97,7 @@ export default function GalleryAdminPage() {
   const [editing, setEditing] = useState<GalleryItem | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [editingCategory, setEditingCategory] = useState("Students");
+  const [editingSection, setEditingSection] = useState("BOTH");
 
   return (
     <div>
@@ -107,6 +116,13 @@ export default function GalleryAdminPage() {
             <Select value={category} onChange={(e) => setCategory(e.target.value)}>
               {CATEGORIES.map((c) => (
                 <option key={c} value={c}>{c}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="School" hint="Which website(s) this photo appears on.">
+            <Select value={section} onChange={(e) => setSection(e.target.value)}>
+              {SECTIONS.map((s) => (
+                <option key={s.value} value={s.value}>{s.label}</option>
               ))}
             </Select>
           </Field>
@@ -157,6 +173,11 @@ export default function GalleryAdminPage() {
                           <option key={c} value={c}>{c}</option>
                         ))}
                       </Select>
+                      <Select value={editingSection} onChange={(e) => setEditingSection(e.target.value)}>
+                        {SECTIONS.map((s) => (
+                          <option key={s.value} value={s.value}>{s.label}</option>
+                        ))}
+                      </Select>
                       <div style={{ display: "flex", gap: 6 }}>
                         <Button size="sm" variant="accent" onClick={() => saveEdit(g)}>Save</Button>
                         <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
@@ -165,13 +186,18 @@ export default function GalleryAdminPage() {
                   ) : (
                     <>
                       <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--duga-primary-ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.title}</div>
-                      <Badge tone="accent">{g.category}</Badge>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                        <Badge tone="accent">{g.category}</Badge>
+                        <Badge tone={g.section === "PRIMARY" ? "info" : g.section === "SECONDARY" ? "success" : "neutral"}>
+                          {g.section === "PRIMARY" ? "Prime Rose" : g.section === "SECONDARY" ? "Unicorn Cosmopolitan" : "Both"}
+                        </Badge>
+                      </div>
                     </>
                   )}
                 </div>
                 {editing?.id !== g.id && (
                   <div style={{ display: "flex", gap: 6 }}>
-                    <Button size="sm" variant="outline" onClick={() => { setEditing(g); setEditingTitle(g.title); setEditingCategory(g.category); }}>Edit</Button>
+                    <Button size="sm" variant="outline" onClick={() => { setEditing(g); setEditingTitle(g.title); setEditingCategory(g.category); setEditingSection(g.section); }}>Edit</Button>
                     <Button size="sm" variant="danger" onClick={() => remove(g.id)}>Remove</Button>
                   </div>
                 )}

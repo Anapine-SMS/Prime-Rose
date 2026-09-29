@@ -20,11 +20,12 @@ export const galleryModule: Module = {
     const url = str(ctx.body.url);
     const title = str(ctx.body.title) ?? "Untitled";
     const category = str(ctx.body.category) ?? "Students";
+    const section = str(ctx.body.section) ?? "BOTH";
     const alt = str(ctx.body.alt);
     if (!url) throw new Error("url is required");
 
     const item = await prisma.galleryImage.create({
-      data: { schoolId, url, title, category, alt, uploadedByUserId: ctx.session.user.id },
+      data: { schoolId, url, title, category, section, alt, uploadedByUserId: ctx.session.user.id },
     });
     await logAudit({ schoolId, userId: ctx.session.user.id, action: "gallery.created", entityType: "GalleryImage", entityId: item.id, meta: { title, category } });
     return item;
@@ -38,6 +39,7 @@ export const galleryModule: Module = {
     const data: Record<string, unknown> = {};
     if (ctx.body.title !== undefined) data.title = String(ctx.body.title);
     if (ctx.body.category !== undefined) data.category = String(ctx.body.category);
+    if (ctx.body.section !== undefined) data.section = String(ctx.body.section);
     if (ctx.body.alt !== undefined) data.alt = ctx.body.alt ? String(ctx.body.alt) : null;
     if (ctx.body.url !== undefined && typeof ctx.body.url === "string" && ctx.body.url) data.url = ctx.body.url;
     const item = await prisma.galleryImage.update({ where: { id: ctx.id }, data });

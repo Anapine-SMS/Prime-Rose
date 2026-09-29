@@ -14,7 +14,7 @@ export default function HomeNewsPreview() {
       <div className="mkt-section-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, maxWidth: "none" }}>
         <Reveal>
           <span className="mkt-kicker">06 — Latest News</span>
-          <h2 className="mkt-h2" style={{ fontSize: "clamp(26px, 3vw, 38px)" }}>What&apos;s happening at DUGA</h2>
+          <h2 className="mkt-h2" style={{ fontSize: "clamp(26px, 3vw, 38px)" }}>What&apos;s happening at Prime Rose</h2>
         </Reveal>
         <Reveal delay={80}>
           <Link href="/news" className="duga-btn duga-btn--ghost duga-btn--arrow">
@@ -32,7 +32,7 @@ export default function HomeNewsPreview() {
               No news yet
             </h3>
             <p style={{ color: "var(--duga-muted)", maxWidth: 420, margin: "0 auto", lineHeight: 1.7 }}>
-              Announcements, achievements and updates from the DUGA family will appear here soon.
+              Announcements, achievements and updates from the Prime Rose family will appear here soon.
             </p>
           </div>
         </Reveal>

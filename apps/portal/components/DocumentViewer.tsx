@@ -23,9 +23,7 @@ function isWordDoc(url: string): boolean {
   return /\.docx?(\?|$)/i.test(url);
 }
 
-export function isDocumentLink(url: string): boolean {
-  return /\.(pdf|docx?)(\?|$)/i.test(url);
-}
+export { isDocumentLink } from "@/lib/client/documentLink";
 
 function PdfViewer({ url }: { url: string }) {
   const containerRef = useRef<HTMLDivElement>(null);

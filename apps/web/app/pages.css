@@ -1,0 +1,203 @@
+/* ==========================================================================
+   Shared "inner page" design system — same playful/bold visual language as
+   the homepage (scalloped cards, pill tags, chunky rounded Fredoka
+   headlines, blob shapes). One shared stylesheet: brand color comes from
+   the --duga-* tokens that already swap per data-brand, so this works for
+   both Prime Rose and Unicorn Cosmopolitan without duplication.
+   Namespaced "pr2p-" (playful, page-level) to avoid clashing with the old
+   editorial "mkt-*" classes still used by not-yet-rewritten sections.
+   ========================================================================== */
+
+.pr2p-container { max-width: 1180px; margin: 0 auto; padding: 0 max(20px, 4vw); }
+
+/* ---------- Page hero band ---------- */
+.pr2p-hero {
+  position: relative;
+  background: var(--duga-primary);
+  overflow: hidden;
+  padding: 54px 0 84px;
+  clip-path: url(#pr-zigzag-bottom);
+}
+.pr2p-hero__pattern { position: absolute; inset: 0; opacity: 0.08; background-image: radial-gradient(circle, #fff 1.5px, transparent 1.5px); background-size: 28px 28px; }
+.pr2p-hero--straight { clip-path: none; padding: 60px 0; border-bottom: 4px solid var(--duga-gold); }
+.pr2p-hero__inner { position: relative; z-index: 2; text-align: center; }
+.pr2p-hero__kicker {
+  display: inline-block;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.18);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 18px;
+}
+.pr2p-hero h1 { font-family: var(--duga-font-display); font-size: clamp(28px, 4.2vw, 46px); font-weight: 600; color: #fff; line-height: 1.15; margin: 0 0 14px; }
+.pr2p-hero p { color: rgba(255,255,255,0.92); font-size: 15px; line-height: 1.7; max-width: 560px; margin: 0 auto; }
+
+/* ---------- Sections ---------- */
+.pr2p-section { padding: 72px 0; }
+.pr2p-section--soft { background: var(--duga-surface); }
+.pr2p-head { text-align: center; max-width: 620px; margin: 0 auto 44px; }
+.pr2p-kicker { display: inline-flex; align-items: center; gap: 8px; color: var(--duga-primary-dark); font-weight: 700; font-size: 13px; letter-spacing: 0.03em; text-transform: uppercase; margin-bottom: 10px; }
+.pr2p-kicker::before { content: ""; width: 22px; height: 3px; border-radius: 3px; background: var(--duga-gold); display: inline-block; }
+.pr2p-h2 { font-family: var(--duga-font-display); font-size: clamp(24px, 3.2vw, 36px); font-weight: 600; color: var(--duga-primary-ink); line-height: 1.2; margin: 0; }
+.pr2p-lead { color: var(--duga-muted); line-height: 1.7; margin-top: 12px; }
+
+/* ---------- Generic rounded card (mission/vision, content blocks) ---------- */
+.pr2p-card { background: #fff; border-radius: var(--duga-radius-lg); box-shadow: var(--duga-shadow-md); padding: 36px 32px; }
+.pr2p-card__icon {
+  width: 54px; height: 54px; border-radius: 50%;
+  background: var(--duga-primary-soft); color: var(--duga-primary-dark);
+  display: grid; place-items: center; margin-bottom: 18px;
+}
+.pr2p-card h3 { font-family: var(--duga-font-display); font-size: 21px; font-weight: 600; color: var(--duga-primary-ink); margin: 0 0 10px; }
+.pr2p-card p { color: var(--duga-ink-2); line-height: 1.75; margin: 0; }
+.pr2p-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.pr2p-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
+.pr2p-card .pr2p-tag { display: inline-flex; padding: 7px 15px; border-radius: 999px; background: var(--duga-gold-soft); color: var(--duga-gold-dark); font-size: 12px; font-weight: 700; margin-bottom: 12px; }
+.pr2p-check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pr2p-check-list li { position: relative; padding-left: 28px; color: var(--duga-ink-2); font-size: 14.5px; line-height: 1.5; }
+.pr2p-check-list li::before {
+  content: "";
+  position: absolute; left: 0; top: 2px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--duga-primary-soft);
+  box-shadow: inset 0 0 0 1000px var(--duga-primary-soft);
+}
+.pr2p-check-list li::after {
+  content: "✓";
+  position: absolute; left: 3.5px; top: 1px;
+  font-size: 11px; font-weight: 700; color: var(--duga-primary-dark);
+}
+
+/* ---------- Value / feature pill-cards ---------- */
+.pr2p-value-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+.pr2p-value-card { background: #fff; border-radius: var(--duga-radius-lg); box-shadow: var(--duga-shadow); padding: 30px 22px; text-align: center; transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.pr2p-value-card:hover { transform: translateY(-4px); box-shadow: var(--duga-shadow-md); }
+.pr2p-value-card__icon { width: 52px; height: 52px; border-radius: 50%; background: var(--duga-gold-soft); color: var(--duga-gold-dark); display: grid; place-items: center; margin: 0 auto 16px; }
+.pr2p-value-card h3 { font-family: var(--duga-font-display); font-size: 17px; font-weight: 600; color: var(--duga-primary-ink); margin: 0 0 8px; }
+.pr2p-value-card p { color: var(--duga-muted); font-size: 14px; line-height: 1.6; margin: 0; }
+
+/* ---------- Timeline ---------- */
+.pr2p-timeline { position: relative; padding-left: 30px; }
+.pr2p-timeline::before { content: ""; position: absolute; left: 7px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--duga-border-strong); }
+.pr2p-timeline-item { position: relative; padding-bottom: 30px; }
+.pr2p-timeline-item:last-child { padding-bottom: 0; }
+.pr2p-timeline-item::before { content: ""; position: absolute; left: -30px; top: 4px; width: 17px; height: 17px; border-radius: 50%; background: var(--duga-gold); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--duga-border-strong); }
+.pr2p-timeline-item h4 { font-family: var(--duga-font-display); font-size: 15.5px; font-weight: 600; color: var(--duga-primary-ink); margin: 0 0 6px; }
+.pr2p-timeline-item p { color: var(--duga-muted); font-size: 14px; line-height: 1.6; margin: 0; }
+
+/* ---------- Leadership / team ---------- */
+.pr2p-team-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+.pr2p-team-card { background: #fff; border-radius: var(--duga-radius-lg); box-shadow: var(--duga-shadow); padding: 24px 18px; text-align: center; }
+.pr2p-team-card__avatar { width: 62px; height: 62px; border-radius: 50%; object-fit: cover; margin: 0 auto 14px; display: block; }
+.pr2p-team-card__avatar--fallback { width: 62px; height: 62px; border-radius: 50%; margin: 0 auto 14px; background: var(--duga-primary); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+.pr2p-team-card h3 { font-family: var(--duga-font-display); font-size: 16px; font-weight: 600; color: var(--duga-primary-ink); margin: 0 0 4px; }
+.pr2p-team-card p { color: var(--duga-muted); font-size: 13px; margin: 0; }
+
+/* ---------- Accreditation badges ---------- */
+.pr2p-badge-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+.pr2p-badge { background: #fff; border-radius: var(--duga-radius-lg); box-shadow: var(--duga-shadow); padding: 26px 16px; text-align: center; }
+.pr2p-badge__icon { width: 46px; height: 46px; border-radius: 50%; background: var(--duga-primary-soft); color: var(--duga-primary-dark); display: grid; place-items: center; margin: 0 auto 14px; }
+.pr2p-badge p { font-size: 13.5px; font-weight: 600; color: var(--duga-primary-ink); line-height: 1.5; margin: 0; }
+
+/* ---------- Subject cards ---------- */
+.pr2p-subject-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.pr2p-subject-card { background: #fff; border-radius: var(--duga-radius-lg); box-shadow: var(--duga-shadow); padding: 22px 16px; text-align: center; transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.pr2p-subject-card:hover { transform: translateY(-3px); box-shadow: var(--duga-shadow-md); }
+.pr2p-subject-card__icon { width: 42px; height: 42px; border-radius: 50%; background: var(--duga-primary-soft); color: var(--duga-primary-dark); display: grid; place-items: center; margin: 0 auto 12px; }
+.pr2p-subject-card span { font-size: 13.5px; font-weight: 700; color: var(--duga-primary-ink); line-height: 1.4; }
+@media (max-width: 720px) { .pr2p-subject-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- Shared overlapping-card testimonial carousel ----------
+   Used on both homepages and the Testimonials page. Colors come from
+   --duga-* tokens, which already swap per data-brand, so this one
+   component looks right for Prime Rose (blue/gold) and Unicorn
+   (grey/gold) without any brand-specific variant. */
+.tcarousel { position: relative; max-width: 480px; margin: 0 auto; padding-bottom: 64px; }
+.tcarousel__stage { position: relative; min-height: 260px; }
+.tcarousel__card {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--duga-radius-lg);
+  padding: 38px 36px;
+  box-shadow: var(--duga-shadow-lg);
+  text-align: left;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease, z-index 0s;
+}
+.tcarousel__card p { font-family: var(--duga-font-display); font-size: 17px; line-height: 1.6; color: var(--duga-primary-ink); margin: 0 0 20px; }
+.tcarousel__author { display: flex; align-items: center; gap: 12px; }
+.tcarousel__avatar { width: 42px; height: 42px; border-radius: 50%; background: var(--duga-primary); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
+.tcarousel__author strong { display: block; font-size: 14px; color: var(--duga-primary-ink); }
+.tcarousel__author span { font-size: 12.5px; color: var(--duga-muted); }
+.tcarousel__card--a { background: var(--duga-primary-pale); }
+.tcarousel__card--b { background: var(--duga-gold-soft); }
+.tcarousel__card--front { transform: rotate(0deg) translateY(0) scale(1); opacity: 1; z-index: 3; }
+.tcarousel__card--left { transform: rotate(-7deg) translateY(10px) scale(0.93); opacity: 0.9; z-index: 2; }
+.tcarousel__card--right { transform: rotate(7deg) translateY(10px) scale(0.93); opacity: 0.9; z-index: 2; }
+.tcarousel__card--hidden { transform: scale(0.85) translateY(14px); opacity: 0; z-index: 1; pointer-events: none; }
+.tcarousel__nav { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 4; }
+.tcarousel__nav button { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--duga-surface-2); color: var(--duga-primary-ink); cursor: pointer; display: grid; place-items: center; transition: background 0.2s ease, color 0.2s ease; }
+.tcarousel__nav button.active { background: var(--duga-primary-ink); color: #fff; }
+
+/* ---------- Testimonials page — big overlapping stamp deck ---------- */
+.pr2p-testimonial-stack { max-width: 560px; margin: 0 auto; padding-bottom: 66px; }
+.pr2p-testimonial-stack__card { padding: 48px 44px; animation: pr2p-stamp-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.pr2p-testimonial-stack__card p { font-size: 19px; }
+.pr2p-testimonial-stack__count { text-align: center; margin-top: 14px; font-size: 12.5px; font-weight: 700; color: var(--duga-muted); }
+@keyframes pr2p-stamp-pop {
+  from { opacity: 0; transform: translateY(26px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---------- Mission/Vision stacked deck ---------- */
+.pr2p-mv-deck { max-width: 420px; margin: 0; padding-bottom: 56px; }
+.pr2p-mv-deck__card h3 { font-family: var(--duga-font-display); font-size: 21px; font-weight: 600; color: var(--duga-primary-ink); margin: 6px 0 10px; }
+.pr2p-mv-deck__card p { font-family: inherit; color: var(--duga-ink-2); font-size: 14.5px; line-height: 1.75; margin: 0; }
+
+/* ---------- Contact page ---------- */
+.pr2p-contact-grid { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 40px; align-items: start; }
+.pr2p-info-card { background: #fff; border-radius: var(--duga-radius-lg); box-shadow: var(--duga-shadow-md); padding: 30px 26px; display: flex; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
+.pr2p-info-card__icon { flex-shrink: 0; width: 46px; height: 46px; border-radius: 50%; background: var(--duga-primary-soft); color: var(--duga-primary-dark); display: grid; place-items: center; }
+.pr2p-info-card h3 { font-family: var(--duga-font-display); font-size: 16px; font-weight: 600; color: var(--duga-primary-ink); margin: 0 0 6px; }
+.pr2p-info-card p { color: var(--duga-ink-2); font-size: 14px; line-height: 1.6; margin: 0; }
+.pr2p-map-wrap { border-radius: var(--duga-radius-lg); overflow: hidden; box-shadow: var(--duga-shadow-md); clip-path: url(#pr-scallop-photo); }
+.pr2p-form-card { background: #fff; border-radius: var(--duga-radius-lg); box-shadow: var(--duga-shadow-md); padding: 36px 32px; }
+.pr2p-field { margin-bottom: 18px; }
+.pr2p-field label { display: block; font-size: 13px; font-weight: 700; color: var(--duga-primary-ink); margin-bottom: 8px; }
+.pr2p-field input, .pr2p-field textarea, .pr2p-field select {
+  width: 100%; padding: 13px 16px; border-radius: var(--duga-radius); border: 1.5px solid var(--duga-border);
+  font-size: 14px; font-family: inherit; color: var(--duga-ink); background: var(--duga-surface);
+}
+.pr2p-field input:focus, .pr2p-field textarea:focus, .pr2p-field select:focus { outline: none; border-color: var(--duga-primary); }
+
+/* ---------- Stat band ---------- */
+.pr2p-stat-band { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; background: var(--duga-primary); border-radius: var(--duga-radius-lg); padding: 40px 30px; }
+.pr2p-stat-band__item { text-align: center; }
+.pr2p-stat-band__item strong { display: block; font-family: var(--duga-font-display); font-size: clamp(24px, 3vw, 34px); font-weight: 600; color: #fff; }
+.pr2p-stat-band__item span { font-size: 13px; color: rgba(255,255,255,0.82); }
+
+/* ---------- Graduate card ---------- */
+.pr2p-graduate { background: #fff; border-radius: var(--duga-radius-lg); box-shadow: var(--duga-shadow); padding: 24px 22px; display: flex; gap: 16px; align-items: flex-start; }
+.pr2p-graduate__avatar { flex-shrink: 0; width: 52px; height: 52px; border-radius: 50%; background: var(--duga-gold-soft); color: var(--duga-gold-dark); display: grid; place-items: center; font-weight: 700; font-size: 16px; }
+.pr2p-graduate h3 { font-family: var(--duga-font-display); font-size: 16px; font-weight: 600; color: var(--duga-primary-ink); margin: 0 0 4px; }
+.pr2p-graduate__meta { font-size: 12.5px; color: var(--duga-primary-dark); font-weight: 700; margin-bottom: 8px; }
+.pr2p-graduate p { color: var(--duga-ink-2); font-size: 13.5px; line-height: 1.6; margin: 0; }
+.pr2p-graduate__uni { margin-top: 8px; font-size: 12.5px; font-weight: 700; color: var(--duga-gold-dark); }
+
+/* ---------- Quote card ---------- */
+.pr2p-quote { background: #fff; border-radius: var(--duga-radius-lg); box-shadow: var(--duga-shadow); padding: 30px 26px; }
+.pr2p-quote blockquote { margin: 0 0 16px; font-family: var(--duga-font-display); font-size: 15.5px; line-height: 1.6; color: var(--duga-ink-2); }
+.pr2p-quote footer strong { display: block; font-size: 14px; color: var(--duga-primary-ink); }
+.pr2p-quote footer span { font-size: 12.5px; color: var(--duga-muted); }
+
+@media (max-width: 900px) {
+  .pr2p-grid-2, .pr2p-contact-grid { grid-template-columns: 1fr; }
+  .pr2p-value-grid, .pr2p-badge-grid, .pr2p-grid-3, .pr2p-stat-band { grid-template-columns: repeat(2, 1fr); }
+  .pr2p-team-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .pr2p-value-grid, .pr2p-badge-grid, .pr2p-stat-band { grid-template-columns: 1fr; }
+}

@@ -28,7 +28,7 @@ const FIELDS: Array<{ key: keyof EmailCopy; label: string; hint: string }> = [
   { key: "greeting", label: "Greeting", hint: "Use {{name}} to insert the recipient's name — falls back to \"Parent/Guardian\" when it isn't known." },
   { key: "intro", label: "Opening line", hint: "The sentence right after the greeting, before the actual fact (amount, admission number, etc.)." },
   { key: "closing", label: "Closing note", hint: "Comes after the fact — reassurance, next steps, an invitation to reach out." },
-  { key: "signOff", label: "Sign-off", hint: "Shown after \"Warm regards,\" — e.g. \"De Ultimate Glory Academy\" or \"DUGA Admissions\"." },
+  { key: "signOff", label: "Sign-off", hint: "Shown after \"Warm regards,\" — e.g. \"Prime Rose & Unicorn Cosmopolitan Academy\" or \"PRA Admissions\"." },
 ];
 
 export default function EmailTemplatesPage() {

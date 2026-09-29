@@ -7,8 +7,6 @@ export default function SecondaryLoginPage() {
         role: "STUDENT",
         section: "SECONDARY",
         carouselType: "SECONDARY",
-        email: "student@deultimateglory.com",
-        password: "password123",
         title: "Student Portal",
         tag: "Student · Secondary",
         kicker: "Secondary Portal",

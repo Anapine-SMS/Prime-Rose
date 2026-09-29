@@ -3,6 +3,7 @@ import { logAudit } from "@duga/core/server";
 import type { Module } from ".";
 import type { Ctx } from "@/app/api/v1/[...path]/route";
 import { can, str, num, resolveSection, sectionsOfTeacher, sectionArray, isOwnerOrAdmin } from "../helpers";
+import { ciEquals } from "../dbFilters";
 
 async function visibleClassIds(ctx: Ctx): Promise<string[] | undefined> {
   const { role, teacher, student, parent } = ctx.session.user;
@@ -29,7 +30,7 @@ async function configuredSection(schoolId: string, value: unknown): Promise<stri
   const name = str(value)?.trim();
   if (!name) throw new Error("A school section is required");
   const section = await prisma.schoolSection.findFirst({
-    where: { schoolId, name: { equals: name, mode: "insensitive" } },
+    where: { schoolId, name: ciEquals(name) },
     select: { name: true },
   });
   if (!section) throw new Error("Choose a section configured for this school");
@@ -176,7 +177,7 @@ export const classesModule: Module = {
       const maxSections = Math.max(1, Number(limitRow?.value ?? 2) || 2);
       const current = await prisma.schoolSection.count({ where: { schoolId } });
       if (current >= maxSections) throw new Error(`Your school is limited to ${maxSections} section(s). Ask the Superadmin to increase this limit.`);
-      const exists = await prisma.schoolSection.findFirst({ where: { schoolId, name: { equals: name, mode: "insensitive" } } });
+      const exists = await prisma.schoolSection.findFirst({ where: { schoolId, name: ciEquals(name) } });
       if (exists) throw new Error("A section with this name already exists");
       // max(order)+1, not count()+1 — count() drifts from the actual
       // highest order in use once any section has ever been deleted
@@ -197,7 +198,7 @@ export const classesModule: Module = {
       const newName = str(ctx.body.name)?.trim();
       if (!oldName || !newName) throw new Error("Section name is required");
       if (oldName === newName) return { ok: true };
-      const exists = await prisma.schoolSection.findFirst({ where: { schoolId, name: { equals: newName, mode: "insensitive" }, NOT: { name: { equals: oldName, mode: "insensitive" } } } });
+      const exists = await prisma.schoolSection.findFirst({ where: { schoolId, name: ciEquals(newName), NOT: { name: ciEquals(oldName) } } });
       if (exists) throw new Error("A section with this name already exists");
 
       await prisma.$transaction([

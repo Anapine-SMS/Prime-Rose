@@ -4,9 +4,10 @@ import { useState } from "react";
 import { Field, Input, Select, Textarea, Button } from "@duga/ui";
 import { portalUrl } from "@/lib/content";
 import { useSiteContent } from "@/lib/use-site";
+import { useBrand } from "@/lib/brand-context";
 import type { ApplicationFieldDef } from "@/lib/site-data";
 
-const LEVELS_PRIMARY = ["Nursery", "Primary 1", "Primary 2", "Primary 3", "Primary 4", "Primary 5", "Primary 6"];
+const LEVELS_PRIMARY = ["Crèche", "Nursery 1", "Nursery 2", "Grade 1", "Grade 2", "Grade 3", "Grade 4", "Grade 5"];
 const LEVELS_SECONDARY = ["JSS 1", "JSS 2", "JSS 3", "SSS 1", "SSS 2", "SSS 3"];
 
 function fieldByKey(fields: ApplicationFieldDef[], key: string): ApplicationFieldDef | undefined {
@@ -47,7 +48,11 @@ function CustomField({
 
 export default function ApplicationForm() {
   const { applicationForm } = useSiteContent();
-  const [section, setSection] = useState("SECONDARY");
+  const { brand } = useBrand();
+  // Defaults to whichever school the visitor is currently browsing — a
+  // parent who clicked "Apply Now" while on the Prime Rose (Primary) side
+  // shouldn't land on a form pre-set to Unicorn Cosmopolitan (Secondary).
+  const [section, setSection] = useState(brand);
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [ref, setRef] = useState("");
   const [testPath, setTestPath] = useState("");
@@ -150,7 +155,7 @@ export default function ApplicationForm() {
         <div className="duga-form-row">
           {sectionField && (
             <Field label={sectionField.label} required={sectionField.required}>
-              <Select name="section" value={section} onChange={(e) => setSection(e.target.value)} required={sectionField.required}>
+              <Select name="section" value={section} onChange={(e) => setSection(e.target.value as "PRIMARY" | "SECONDARY")} required={sectionField.required}>
                 <option value="PRIMARY">Primary</option>
                 <option value="SECONDARY">Secondary</option>
               </Select>

@@ -8,17 +8,18 @@ function appUrl(key: string, fallback: string): string {
   return clean(value);
 }
 
-export const portalUrl = appUrl("NEXT_PUBLIC_PORTAL_URL", "https://portal.dugaakwanga.com/");
-export const siteUrl = appUrl("NEXT_PUBLIC_SITE_URL", "https://dugaakwanga.com");
+export const portalUrl = appUrl("NEXT_PUBLIC_PORTAL_URL", "https://portal.primeroseandunicorncosmopolitanacademy.com/");
+export const siteUrl = appUrl("NEXT_PUBLIC_SITE_URL", "https://primeroseandunicorncosmopolitanacademy.com");
 
 export const school = {
-  name: "De Ultimate Glory Academy",
-  shortName: "DUGA",
-  motto: "Imparting the Winning Wisdom",
-  founded: 2006,
-  address: "Akwanga, Nasarawa State, Nigeria",
-  phone: "+234 803 000 0000",
-  email: "info@deultimateglory.com",
+  name: "Prime Rose and Unicorn Cosmopolitan Academy",
+  shortName: "PRUCA",
+  motto: "To raise and to nurture the prime of our generation",
+  founded: 2009,
+  address: "53, Road 4, Omolayo Estate, Akobo, Ibadan",
+  phone: "07069676936",
+  phone2: "08165703262",
+  email: "primeroseandunicorn@gmail.com",
 };
 
 export interface NewsPost {
@@ -38,7 +39,7 @@ export const newsPosts: NewsPost[] = [
     category: "Announcement",
     excerpt: "All students and parents are kindly informed that the new academic session begins on Monday, 8th September 2025.",
     body: [
-      "The management of De Ultimate Glory Academy is pleased to announce that the 2025/2026 academic session will commence on Monday, 8th September 2025. All boarding students are expected to resume on Sunday, 7th September 2025.",
+      "The management of Prime Rose Academy is pleased to announce that the 2025/2026 academic session will commence on Monday, 8th September 2025. All boarding students are expected to resume on Sunday, 7th September 2025.",
       "Parents are encouraged to complete fee payment and hostel clearance before the first day of school to avoid disruption to their wards' learning.",
       "New students and their parents/guardians should visit the admissions office with their required documents on or before resumption day.",
     ],
@@ -50,7 +51,7 @@ export const newsPosts: NewsPost[] = [
     category: "Achievement",
     excerpt: "Our JSS 3 candidates recorded a 98% pass rate in the 2025 Basic Education Certificate Examination.",
     body: [
-      "De Ultimate Glory Academy celebrates our JSS 3 candidates who sat for the 2025 Basic Education Certificate Examination (BECE). The school recorded a 98% credit pass rate, with several students scoring distinctions in Mathematics and English Language.",
+      "Prime Rose Academy celebrates our JSS 3 candidates who sat for the 2025 Basic Education Certificate Examination (BECE). The school recorded a 98% credit pass rate, with several students scoring distinctions in Mathematics and English Language.",
       "This remarkable feat is a testament to the dedication of our teachers and the rigorous academic standards of the school.",
       "We congratulate the students and their parents, and we look forward to welcoming them back into our Senior Secondary School programme.",
     ],
@@ -60,9 +61,9 @@ export const newsPosts: NewsPost[] = [
     title: "Commissioning of New Integrated Science Laboratory",
     date: "2025-06-02",
     category: "Facilities",
-    excerpt: "DUGA has commissioned a modern integrated science laboratory to support hands-on learning in the sciences.",
+    excerpt: "Prime Rose has commissioned a modern integrated science laboratory to support hands-on learning in the sciences.",
     body: [
-      "As part of our commitment to 21st-century education, De Ultimate Glory Academy has commissioned a new integrated science laboratory equipped for Biology, Chemistry and Physics practical work.",
+      "As part of our commitment to 21st-century education, Prime Rose Academy has commissioned a new integrated science laboratory equipped for Biology, Chemistry and Physics practical work.",
       "The facility will enable our primary and secondary students to conduct experiments safely and deepen their understanding of scientific concepts.",
       "We thank the proprietors, staff, parents and friends of the school whose generosity made this project a reality.",
     ],
@@ -74,7 +75,7 @@ export const newsPosts: NewsPost[] = [
     category: "Events",
     excerpt: "The annual inter-house sports festival brought together students, staff and parents for a day of athletics and fun.",
     body: [
-      "The annual De Ultimate Glory Academy Inter-House Sports Festival took place on the school field with the Red, Blue, Green and Yellow houses competing in athletics, relay races and field events.",
+      "The annual Prime Rose Academy Inter-House Sports Festival took place on the school field with the Red, Blue, Green and Yellow houses competing in athletics, relay races and field events.",
       "Green House emerged as the overall champion. We commend all students for their sportsmanship and team spirit.",
       "Special thanks to the staff, parents and volunteers who ensured the event was a resounding success.",
     ],
@@ -90,13 +91,13 @@ export interface GalleryItem {
 }
 
 export const galleryItems: GalleryItem[] = [
-  { id: 1, title: "Morning Assembly", category: "Students", src: "/images/group pupils.png", alt: "Primary pupils at morning assembly" },
-  { id: 2, title: "Primary Learning", category: "Students", src: "/images/primarypupil.png", alt: "A primary pupil in uniform" },
-  { id: 3, title: "Secondary Class", category: "Students", src: "/images/sec group 2.png", alt: "Secondary students in class" },
-  { id: 4, title: "Campus Life", category: "Campus", src: "/images/group 1 sec.png", alt: "Secondary students on campus" },
-  { id: 5, title: "A Day at School", category: "Students", src: "/images/single pupil.png", alt: "A pupil at their desk" },
-  { id: 6, title: "Confidence", category: "Students", src: "/images/single sec girl.png", alt: "A secondary school girl" },
-  { id: 7, title: "Pride & Character", category: "Students", src: "/images/single sec boy.png", alt: "A secondary school boy in uniform" },
+  { id: 1, title: "Morning Assembly", category: "Students", src: "/images/unicorn/assembly.jpg", alt: "Students at morning assembly" },
+  { id: 2, title: "Primary Learning", category: "Students", src: "/images/prime-rose/colouring-fun.jpg", alt: "A primary pupil in uniform" },
+  { id: 3, title: "Secondary Class", category: "Students", src: "/images/unicorn/classroom.jpg", alt: "Secondary students in class" },
+  { id: 4, title: "Campus Life", category: "Campus", src: "/images/unicorn/playground.jpg", alt: "Secondary students on campus" },
+  { id: 5, title: "A Day at School", category: "Students", src: "/images/prime-rose/pupil-portrait.jpg", alt: "A pupil at their desk" },
+  { id: 6, title: "Confidence", category: "Students", src: "/images/unicorn/student-portrait.jpg", alt: "A secondary school girl" },
+  { id: 7, title: "Pride & Character", category: "Students", src: "/images/unicorn/students-chatting.jpg", alt: "Secondary students in uniform" },
 ];
 
 export const primaryPrograms = [
@@ -172,7 +173,7 @@ export const graduateStats = [
 export const graduates: Graduate[] = [
   { id: 1, name: "Grace Adama", class: "SSS 3", year: 2025, achievement: "8 distinctions in WAEC", university: "University of Jos" },
   { id: 2, name: "Emeka Okafor", class: "SSS 3", year: 2025, achievement: "Best student in Mathematics", university: "Ahmadu Bello University" },
-  { id: 3, name: "Fatima Yusuf", class: "SSS 3", year: 2024, achievement: "School dux", university: "Nasarawa State University" },
+  { id: 3, name: "Fatima Yusuf", class: "SSS 3", year: 2024, achievement: "School dux", university: "University of Ibadan" },
   { id: 4, name: "David Musa", class: "SSS 3", year: 2024, achievement: "Outstanding in sciences", university: "University of Nigeria, Nsukka" },
   { id: 5, name: "Blessing Adewale", class: "SSS 3", year: 2023, achievement: "Head girl & JAMB merit award", university: "University of Lagos" },
   { id: 6, name: "Joseph Okon", class: "SSS 3", year: 2023, achievement: "National maths competition finalist", university: "Federal University of Technology, Minna" },
@@ -185,17 +186,17 @@ export const graduates: Graduate[] = [
 export const alumniVoices = [
   {
     name: "Grace Adama",
-    role: "DUGA 2025 · University of Jos",
-    text: "DUGA gave me more than grades — it gave me discipline and the confidence to dream bigger.",
+    role: "Prime Rose 2025 · University of Jos",
+    text: "Prime Rose gave me more than grades — it gave me discipline and the confidence to dream bigger.",
   },
   {
     name: "Emeka Okafor",
-    role: "DUGA 2025 · Ahmadu Bello University",
+    role: "Prime Rose 2025 · Ahmadu Bello University",
     text: "The teachers believed in me when I doubted myself. That support carried me through WAEC.",
   },
   {
     name: "Blessing Adewale",
-    role: "DUGA 2023 · University of Lagos",
-    text: "As head girl I learnt leadership early. DUGA's boarding life shaped my character for life.",
+    role: "Prime Rose 2023 · University of Lagos",
+    text: "As head girl I learnt leadership early. Prime Rose's boarding life shaped my character for life.",
   },
 ];

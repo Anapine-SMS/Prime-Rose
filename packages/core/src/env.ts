@@ -37,33 +37,36 @@ function appUrl(key: string, fallback: string): string {
 
 export const schoolConfig = {
   get name() {
-    return env("NEXT_PUBLIC_SCHOOL_NAME", "De Ultimate Glory Academy");
+    return env("NEXT_PUBLIC_SCHOOL_NAME", "Prime Rose and Unicorn Cosmopolitan Academy");
   },
   get shortName() {
-    return env("NEXT_PUBLIC_SCHOOL_SHORT_NAME", "DUGA");
+    return env("NEXT_PUBLIC_SCHOOL_SHORT_NAME", "PRUCA");
   },
   get phone() {
     return env("NEXT_PUBLIC_SCHOOL_PHONE", "");
+  },
+  get phone2() {
+    return env("NEXT_PUBLIC_SCHOOL_PHONE_2", "");
   },
   get email() {
     return env("NEXT_PUBLIC_SCHOOL_EMAIL", "");
   },
   get address() {
-    return env("NEXT_PUBLIC_SCHOOL_ADDRESS", "Akwanga, Nasarawa State, Nigeria");
+    return env("NEXT_PUBLIC_SCHOOL_ADDRESS", "53, Road 4, Omolayo Estate, Akobo, Ibadan");
   },
   get lat() {
-    return envFloat("NEXT_PUBLIC_SCHOOL_LAT", 8.9020761);
+    return envFloat("NEXT_PUBLIC_SCHOOL_LAT", 7.427);
   },
   get lng() {
-    return envFloat("NEXT_PUBLIC_SCHOOL_LNG", 8.4075964);
+    return envFloat("NEXT_PUBLIC_SCHOOL_LNG", 3.947);
   },
   get attendanceRadiusMeters() {
     return envInt("ATTENDANCE_RADIUS_METERS", 30);
   },
   get portalUrl() {
-    return appUrl("NEXT_PUBLIC_PORTAL_URL", "https://portal.dugaakwanga.com");
+    return appUrl("NEXT_PUBLIC_PORTAL_URL", "https://portal.primeroseandunicorncosmopolitanacademy.com");
   },
   get siteUrl() {
-    return appUrl("NEXT_PUBLIC_SITE_URL", "https://dugaakwanga.com");
+    return appUrl("NEXT_PUBLIC_SITE_URL", "https://primeroseandunicorncosmopolitanacademy.com");
   },
 };

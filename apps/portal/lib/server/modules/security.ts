@@ -2,6 +2,7 @@ import { prisma } from "@duga/core/server";
 import { logAudit, dispatchNotification, verifyGateToken, signGateToken } from "@duga/core/server";
 import type { Module } from ".";
 import { can, str, isOwnerOrAdmin } from "../helpers";
+import { ciEquals } from "../dbFilters";
 
 function todayUTC(): Date {
   const now = new Date();
@@ -43,7 +44,7 @@ async function findStudentByCodeOrAdmission(schoolId: string, code: string) {
   }
   // Manual fallback: staff can type the admission number when the camera
   // isn't available or the card can't be scanned.
-  return prisma.student.findFirst({ where: { schoolId, admissionNumber: { equals: code, mode: "insensitive" } }, include: { user: { select: { firstName: true, lastName: true, status: true } } } });
+  return prisma.student.findFirst({ where: { schoolId, admissionNumber: ciEquals(code) }, include: { user: { select: { firstName: true, lastName: true, status: true } } } });
 }
 
 export const securityModule: Module = {

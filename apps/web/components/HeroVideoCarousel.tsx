@@ -1,20 +1,29 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useBrand, type BrandKey } from "@/lib/brand-context";
 
 type Slide = { kind: "video"; src: string; label: string } | { kind: "img"; src: string; label: string };
 
-const SLIDES: Slide[] = [
-  { kind: "video", src: "/videos/pupils group video.mp4", label: "Primary" },
-  { kind: "img", src: "/images/pupil hands up.png", label: "Hands up" },
-  { kind: "video", src: "/videos/sec video.mp4", label: "Secondary" },
-  { kind: "img", src: "/images/sec reading.png", label: "Reading" },
-  { kind: "img", src: "/images/group pupils.png", label: "Campus life" },
-];
+// Each school only shows its own pupils, in its own uniform.
+const SLIDES_BY_BRAND: Record<BrandKey, Slide[]> = {
+  PRIMARY: [
+    { kind: "img", src: "/images/prime-rose/hands-up-paint.jpg", label: "Hands up" },
+    { kind: "img", src: "/images/prime-rose/classroom-clapping.jpg", label: "Morning prayer" },
+    { kind: "img", src: "/images/prime-rose/music-ensemble.jpg", label: "Music" },
+  ],
+  SECONDARY: [
+    { kind: "img", src: "/images/unicorn/assembly.jpg", label: "Assembly" },
+    { kind: "img", src: "/images/unicorn/computer-lab.jpg", label: "Computer lab" },
+    { kind: "img", src: "/images/unicorn/students-laughing.jpg", label: "Campus life" },
+  ],
+};
 
 // Auto-playing background carousel for the hero section. Cycles through the two
 // campus videos and a few photos, cross-fading each slide. Videos play muted.
 export default function HeroVideoCarousel() {
+  const { brand } = useBrand();
+  const SLIDES = SLIDES_BY_BRAND[brand];
   const [active, setActive] = useState(0);
   const rafRef = useRef<number | null>(null);
   const startedAt = useRef(0);
@@ -32,7 +41,7 @@ export default function HeroVideoCarousel() {
         v.pause();
       }
     });
-  }, [active]);
+  }, [active, SLIDES]);
 
   useEffect(() => {
     const tick = (now: number) => {
@@ -47,7 +56,7 @@ export default function HeroVideoCarousel() {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, []);
+  }, [SLIDES.length]);
 
   return (
     <div className="mkt-hero-video" aria-hidden="true">

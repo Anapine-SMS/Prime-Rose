@@ -296,7 +296,7 @@ export default function SecurityGatePage() {
           {exitOpen && (
             <Card title="Permitted early exit" style={{ marginTop: 18 }}>
               <Field label="Student admission number or scanned code" required>
-                <Input value={exitCode} onChange={(e) => setExitCode(e.target.value)} placeholder="e.g. DUGA/JSS/2025/0001" />
+                <Input value={exitCode} onChange={(e) => setExitCode(e.target.value)} placeholder="e.g. PRA/JSS/2025/0001" />
               </Field>
               <Field label="Reason" required hint="e.g. Medical appointment, parent pickup, authorized by admin">
                 <Input value={exitReason} onChange={(e) => setExitReason(e.target.value)} />
@@ -311,7 +311,7 @@ export default function SecurityGatePage() {
           {returnOpen && (
             <Card title="Mark a permitted exit as returned" style={{ marginTop: 18 }}>
               <Field label="Student admission number or scanned code" required>
-                <Input value={returnCode} onChange={(e) => setReturnCode(e.target.value)} placeholder="e.g. DUGA/JSS/2025/0001" />
+                <Input value={returnCode} onChange={(e) => setReturnCode(e.target.value)} placeholder="e.g. PRA/JSS/2025/0001" />
               </Field>
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 14 }}>
                 <Button variant="ghost" onClick={() => setReturnOpen(false)}>Cancel</Button>

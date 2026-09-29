@@ -11,7 +11,7 @@ import { normalizePages } from "@duga/core";
 export const metadata: Metadata = {
   title: "Contact Us",
   description:
-    "Contact De Ultimate Glory Academy, Akwanga, Nasarawa State. Call, email or visit our campus.",
+    "Contact Prime Rose and Unicorn Cosmopolitan Academy, Akobo, Ibadan. Call, email or visit our campus.",
 };
 
 export default async function ContactPage() {
@@ -48,38 +48,37 @@ export default async function ContactPage() {
         title={heroTitle}
         subtitle={heroSubtitle}
       />
-      <section className="mkt-section">
-        <div className="mkt-container">
-          <div className="mkt-contact-grid">
+      <section className="pr2p-section">
+        <div className="pr2p-container">
+          <div className="pr2p-contact-grid">
             <Reveal variant="left">
-              <div className="mkt-form-card">
-                <h3 style={{ marginBottom: 18 }}>{formHeading}</h3>
+              <div className="pr2p-form-card">
+                <h3 style={{ fontFamily: "var(--duga-font-display)", fontSize: 21, fontWeight: 600, color: "var(--duga-primary-ink)", marginBottom: 18 }}>{formHeading}</h3>
                 <ContactForm />
               </div>
             </Reveal>
             <Reveal variant="right" delay={100}>
               <div>
-                <div className="mkt-form-card" style={{ marginBottom: 24 }}>
-                  <h3 style={{ marginBottom: 6 }}>{detailsHeading}</h3>
-                  {DETAILS.map((d) => {
-                    const Icon = d.icon;
-                    return (
-                      <div key={d.title} className="mkt-contact-item">
-                        <span className="mkt-contact-icon"><Icon size={19} /></span>
-                        <div>
-                          <strong>{d.title}</strong>
-                          <span>{d.value}</span>
-                        </div>
+                {DETAILS.map((d) => {
+                  const Icon = d.icon;
+                  return (
+                    <div key={d.title} className="pr2p-info-card">
+                      <span className="pr2p-info-card__icon"><Icon size={19} /></span>
+                      <div>
+                        <h3>{d.title}</h3>
+                        <p>{d.value}</p>
                       </div>
-                    );
-                  })}
+                    </div>
+                  );
+                })}
+                <div className="pr2p-map-wrap">
+                  <iframe
+                    style={{ width: "100%", height: 260, border: 0, display: "block" }}
+                    title="Prime Rose Academy location map"
+                    loading="lazy"
+                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${Number(lng) - 0.01}%2C${Number(lat) - 0.01}%2C${Number(lng) + 0.01}%2C${Number(lat) + 0.01}&layer=mapnik&marker=${lat}%2C${lng}`}
+                  />
                 </div>
-                <iframe
-                  className="mkt-map"
-                  title="De Ultimate Glory Academy location map"
-                  loading="lazy"
-                  src={`https://www.openstreetmap.org/export/embed.html?bbox=${Number(lng) - 0.01}%2C${Number(lat) - 0.01}%2C${Number(lng) + 0.01}%2C${Number(lat) + 0.01}&layer=mapnik&marker=${lat}%2C${lng}`}
-                />
               </div>
             </Reveal>
           </div>

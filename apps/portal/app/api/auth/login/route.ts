@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma, logAudit, checkRateLimit, clientIp, signPortalToken } from "@duga/core/server";
 import { cookieOptions, getJwtLifetimeSeconds, COOKIE_NAMES } from "@duga/core";
+import { ciEquals } from "@/lib/server/dbFilters";
 
 // A real bcrypt hash of a value nobody will ever guess, compared against on
 // every "account not found" path so a nonexistent-identifier request costs
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest) {
     }
     if (!user) {
       const student = await prisma.student.findFirst({
-        where: { admissionNumber: { equals: identifier, mode: "insensitive" } },
+        where: { admissionNumber: ciEquals(identifier) },
       });
       if (student) user = await prisma.user.findUnique({ where: { id: student.userId } });
     }

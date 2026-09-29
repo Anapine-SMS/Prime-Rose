@@ -38,7 +38,7 @@ export const WEB_FEATURES: WebFeatureDef[] = [
   { id: "ticker", label: "Announcement ticker", hint: "The scrolling message bar at the top of the site." },
   { id: "hero", label: "Home hero", hint: "Opening hero with headline and photos." },
   { id: "programmes", label: "Featured programmes", hint: "Classes for every stage section on the homepage." },
-  { id: "highlights", label: "Why DUGA highlights", hint: "The numbered benefits cards on the homepage." },
+  { id: "highlights", label: "Why PRA highlights", hint: "The numbered benefits cards on the homepage." },
   { id: "sections", label: "Primary & secondary sections", hint: "One school, two journeys overview." },
   { id: "offers", label: "Our offerings grid", hint: "Browse-by-topic links on the homepage." },
   { id: "statBand", label: "Statistics band", hint: "Years, students, pass-rate counters." },

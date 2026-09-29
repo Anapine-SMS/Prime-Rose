@@ -3,6 +3,7 @@ import { dispatchNotification, logAudit } from "@duga/core/server";
 import type { Module } from ".";
 import { can, str, sectionArray, sectionsOfTeacher, schoolSections } from "../helpers";
 import { getRestrictionsConfig } from "./settings";
+import { ciContains } from "../dbFilters";
 
 // Merges school-specific section names into two coarse messaging scopes —
 // "primary" (catches both "Primary" and "Pre-Primary") and "secondary"
@@ -285,9 +286,9 @@ export const messagingModule: Module = {
       const search = q
         ? {
             OR: [
-              { firstName: { contains: q, mode: "insensitive" as const } },
-              { lastName: { contains: q, mode: "insensitive" as const } },
-              { email: { contains: q, mode: "insensitive" as const } },
+              { firstName: ciContains(q) },
+              { lastName: ciContains(q) },
+              { email: ciContains(q) },
             ],
           }
         : {};

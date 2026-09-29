@@ -32,7 +32,7 @@ export default function SuperAdminLoginPage() {
     <div className="login-wrap">
       <div className="login-visual">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/images/group pupils.png" alt="" aria-hidden="true" />
+        <img src="/images/prime-rose/hands-up-class.jpg" alt="" aria-hidden="true" />
         <div className="login-visual-content">
           <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 14, fontWeight: 800, letterSpacing: "0.16em", textTransform: "uppercase", color: "#ffffff", textShadow: "0 1px 8px rgba(0,0,0,0.45)" }}>
             Platform Administration
@@ -41,7 +41,7 @@ export default function SuperAdminLoginPage() {
             Managing schools, <em>at a glance</em>
           </h2>
           <p>
-            Subscription plans, school metrics and system logs — the full DUGA platform, in one console.
+            Subscription plans, school metrics and system logs — the full PRA platform, in one console.
           </p>
         </div>
       </div>
@@ -50,11 +50,11 @@ export default function SuperAdminLoginPage() {
         <div className="login-card">
           <div className="login-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="De Ultimate Glory Academy home">
-              <img src="/images/logo.png" alt="De Ultimate Glory Academy logo" />
+            <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="Prime Rose & Unicorn Cosmopolitan Academy home">
+              <img src="/images/logo.png" alt="Prime Rose & Unicorn Cosmopolitan Academy logo" />
             </Link>
             <h1>Platform Admin Console</h1>
-            <p>De Ultimate Glory Academy — super admin</p>
+            <p>Prime Rose & Unicorn Cosmopolitan Academy — super admin</p>
           </div>
           <form onSubmit={submit} autoComplete="off">
             <label className="duga-field__label">Username</label>

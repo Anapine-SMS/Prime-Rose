@@ -123,7 +123,7 @@ export function PushInstallGate({ role }: { role: string }) {
       // both dead (NotRegistered) rather than one clean live subscription.
       registeredRef.current = true;
       if (result === "denied") {
-        setError("Notifications are blocked for this app. Open your phone's Settings → Notifications → DUGA Portal, and turn them on.");
+        setError("Notifications are blocked for this app. Open your phone's Settings → Notifications → PRA Portal, and turn them on.");
       }
       check();
     } finally {
@@ -200,7 +200,7 @@ export function PushInstallGate({ role }: { role: string }) {
                     would split into separate flex items instead of flowing
                     as one paragraph, so it all needs to be ONE child. */}
                     <span>
-                      Still not detected. Close this tab, then open the app from the <strong>DUGA Portal icon</strong> on your Home Screen.
+                      Still not detected. Close this tab, then open the app from the <strong>PRA Portal icon</strong> on your Home Screen.
                     </span>
                   </Alert>
                 )}

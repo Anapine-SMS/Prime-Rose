@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { DocumentViewerModal, isDocumentLink } from "@/components/DocumentViewer";
+import dynamic from "next/dynamic";
+import { isDocumentLink } from "@/lib/client/documentLink";
+
+// react-pdf only runs in the browser — load the viewer client-side only.
+const DocumentViewerModal = dynamic(() => import("@/components/DocumentViewer").then((m) => m.DocumentViewerModal), { ssr: false });
 
 // Renders a lesson note the way it's meant to be read — section headings,
 // bullet lists, and paragraphs styled like a real document, with each

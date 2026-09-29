@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader, Card, Field, Input, Select, Textarea, Button, Badge, Alert, Spinner, EmptyState } from "@duga/ui";
 import { api } from "@/lib/client/api";
+import { ImageField } from "@/components/ImageField";
 
 interface NewsItem {
   id: string;
@@ -35,6 +36,10 @@ export default function NewsAdminPage() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ ...emptyForm });
   const [editing, setEditing] = useState(false);
+  // Whether the create/edit card is shown at all — previously this was
+  // inferred from `editing || form.title`, which meant clicking "New post"
+  // (which resets to an EMPTY title) never actually revealed the form.
+  const [formOpen, setFormOpen] = useState(false);
 
   const load = useCallback(() => {
     api<{ items: NewsItem[] }>("news")
@@ -51,6 +56,7 @@ export default function NewsAdminPage() {
     if (!item) {
       setForm({ ...emptyForm });
       setEditing(false);
+      setFormOpen(true);
       return;
     }
     setForm({
@@ -63,6 +69,13 @@ export default function NewsAdminPage() {
       isPublished: item.isPublished,
     });
     setEditing(true);
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setForm({ ...emptyForm });
+    setEditing(false);
+    setFormOpen(false);
   }
 
   async function save() {
@@ -86,7 +99,7 @@ export default function NewsAdminPage() {
       } else {
         await api("news", { method: "POST", body: payload });
       }
-      startEdit();
+      closeForm();
       load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save post");
@@ -108,7 +121,7 @@ export default function NewsAdminPage() {
     if (!confirm("Delete this news post permanently?")) return;
     try {
       await api(`news/${id}`, { method: "DELETE" });
-      if (form.id === id) startEdit();
+      if (form.id === id) closeForm();
       load();
     } catch (e) {
       alert((e as Error).message);
@@ -121,14 +134,14 @@ export default function NewsAdminPage() {
         title="News & announcements"
         subtitle="Write and publish news that appears on the public website news page."
         actions={
-          <Button variant="outline" onClick={() => startEdit()}>
-            {editing ? "Cancel editing" : "New post"}
+          <Button variant="outline" onClick={() => (formOpen ? closeForm() : startEdit())}>
+            {formOpen ? "Cancel" : "New post"}
           </Button>
         }
       />
       {error && <Alert tone="danger">{error}</Alert>}
 
-      {(editing || form.title) && (
+      {formOpen && (
         <Card title={editing ? "Edit post" : "New post"} style={{ marginBottom: 28 }}>
           <div className="duga-form-grid">
             <Field label="Title" required>
@@ -142,8 +155,8 @@ export default function NewsAdminPage() {
               </Select>
             </Field>
           </div>
-          <Field label="Cover image URL (optional)">
-            <Input value={form.coverUrl} onChange={(e) => setForm({ ...form, coverUrl: e.target.value })} placeholder="/uploads/gallery/....jpg or full URL" />
+          <Field label="Cover image (optional)" hint="Shown on the news card and at the top of the full story.">
+            <ImageField value={form.coverUrl} onChange={(v) => setForm({ ...form, coverUrl: v })} uploadPurpose="news" />
           </Field>
           <Field label="Excerpt" hint="Short summary shown on cards.">
             <Textarea value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })} rows={2} placeholder="A one or two sentence summary..." />

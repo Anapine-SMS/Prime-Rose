@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { subscribeLoading, isAnyLoading, beginLoading, endLoading } from "@/lib/client/loading";
+import { BloomLoader } from "@/components/BloomLoader";
 
 // Full-screen animated loading overlay driven by the global loading counter.
 // Mounted once in the root layout so it covers every page — including login —
@@ -21,8 +22,8 @@ export function LoadingOverlay() {
   return (
     <div className="duga-global-loader" role="status" aria-live="polite" aria-label="Loading">
       <div className="duga-global-loader__box">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <video src="/videos/animate_school_crest_logo.mp4" autoPlay muted loop playsInline aria-hidden="true" />
+        <BloomLoader />
+        <span className="duga-global-loader__label">Loading</span>
       </div>
     </div>
   );

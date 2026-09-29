@@ -7,9 +7,12 @@ import { useSection } from "@/components/SectionContext";
 import {
   downloadReportCardPdf,
   renderReportCardPreviewUrl,
+  sampleReportCard,
   type ReportCardPdfConfig,
+  type ReportCardPdfData,
   type ReportCardPdfSchool,
   type ReportCardPdfGradeBand,
+  type ReportSheetExtras,
 } from "@/lib/client/reportCardPdf";
 
 // The seven traits on the school's printed behavioral-assessment grid,
@@ -56,9 +59,11 @@ interface ReportCard {
   classGroup: { level: { name: string; section: string }; name: string } | null;
   access?: "granted" | "locked";
   gatedReason?: string | null;
+  sheet?: ReportSheetExtras | null;
   items?: Array<{
     id: string;
-    subject: { name: string };
+    subjectId?: string;
+    subject: { id?: string; name: string };
     ca: number | null;
     exam: number | null;
     total: number | null;
@@ -234,6 +239,8 @@ export default function ResultsPage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ rc: ReportCard; url: string | null } | null>(null);
+  const [previewTerm, setPreviewTerm] = useState(3);
 
   // Auto-save drafts while a teacher is entering scores — the entry grid
   // previously only held edits in local state with no save path at all
@@ -245,26 +252,19 @@ export default function ResultsPage() {
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skipNextAutoSave = useRef(false);
 
-  async function downloadPdf(rc: ReportCard) {
-    if (!school || !reportCardConfig) return alert("Report card settings are still loading — try again in a moment.");
-    setDownloadingId(rc.id);
-    try {
-      // reportCardConfig.sectionLabel reflects the admin's currently
-      // selected section filter, which is blank whenever "All sections" is
-      // selected — that's the wrong section for a specific student's card
-      // regardless, so fall back to the section this student's own class
-      // actually belongs to rather than leaving it off the sheet.
-      const effectiveConfig = reportCardConfig.sectionLabel
-        ? reportCardConfig
-        : { ...reportCardConfig, sectionLabel: rc.classGroup ? `${rc.classGroup.level.section} Section`.toUpperCase() : null };
-      await downloadReportCardPdf(
-        school,
-        effectiveConfig,
-        {
+  // Everything the report sheet renderer needs for one card. The section
+  // comes from the student's own class (never the admin's section filter),
+  // so a Unicorn card always prints as Unicorn and a Prime Rose card as
+  // Prime Rose, whatever "All sections" / section pill is selected.
+  function sheetData(rc: ReportCard): ReportCardPdfData {
+    return {
           student: { ...rc.student.user, admissionNumber: rc.student.admissionNumber, photoUrl: rc.student.photoUrl, gender: rc.student.gender },
           className: rc.classGroup ? `${rc.classGroup.level.name} ${rc.classGroup.name}` : null,
           term: rc.term,
           sessionName: rc.term?.session?.name ?? null,
+          section: rc.classGroup?.level.section ?? rc.sheet?.section ?? null,
+          sheet: rc.sheet ?? null,
+          resultCaps: config ? { caCap: config.caCap, examCap: config.examCap } : null,
           average: rc.average,
           position: rc.position,
           classSize: rc.classSize ?? null,
@@ -287,15 +287,38 @@ export default function ResultsPage() {
           principalName: rc.principalName ?? null,
           principalDesignation: rc.principalDesignation ?? null,
           principalSignatureUrl: rc.principalSignatureUrl ?? null,
-        },
-        config?.components,
-        gradingScale.length ? gradingScale : undefined,
-      );
+    };
+  }
+
+  async function downloadPdf(rc: ReportCard) {
+    if (!school || !reportCardConfig) return alert("Report card settings are still loading — try again in a moment.");
+    setDownloadingId(rc.id);
+    try {
+      await downloadReportCardPdf(school, reportCardConfig, sheetData(rc), config?.components, gradingScale.length ? gradingScale : undefined);
     } catch (e) {
       alert((e as Error).message);
     } finally {
       setDownloadingId(null);
     }
+  }
+
+  // Opens the finished report sheet inside the portal — the exact page
+  // that downloads/prints, without having to download it first.
+  async function viewSheet(rc: ReportCard) {
+    if (!school || !reportCardConfig) return alert("Report card settings are still loading — try again in a moment.");
+    setViewing({ rc, url: null });
+    try {
+      const url = await renderReportCardPreviewUrl(school, reportCardConfig, sheetData(rc), config?.components, gradingScale.length ? gradingScale : undefined);
+      setViewing((v) => (v && v.rc.id === rc.id ? { rc, url } : v));
+    } catch (e) {
+      setViewing(null);
+      alert((e as Error).message);
+    }
+  }
+
+  function closeViewer() {
+    if (viewing?.url) URL.revokeObjectURL(viewing.url);
+    setViewing(null);
   }
 
   function closePreview() {
@@ -346,7 +369,13 @@ export default function ResultsPage() {
     if (!builderDraft || !school) return;
     setPreviewing(true);
     try {
-      const url = await renderReportCardPreviewUrl(school, builderDraft);
+      const url = await renderReportCardPreviewUrl(
+        school,
+        builderDraft,
+        { ...sampleReportCard(section, previewTerm), resultCaps: config ? { caCap: config.caCap, examCap: config.examCap } : null },
+        config?.components,
+        gradingScale.length ? gradingScale : undefined,
+      );
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       setPreviewUrl(url);
     } catch (e) {
@@ -1052,7 +1081,8 @@ export default function ResultsPage() {
                 </Table>
               )}
               {rc.access === "granted" && (
-                <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
+                <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <Button size="sm" onClick={() => viewSheet(rc)}><Icon name="results" size={14} /> View report sheet</Button>
                   <Button size="sm" variant="outline" loading={downloadingId === rc.id} onClick={() => downloadPdf(rc)}>Download PDF</Button>
                 </div>
               )}
@@ -1106,7 +1136,8 @@ export default function ResultsPage() {
                           </Badge>
                         </td>
                         <td>
-                          <div style={{ display: "flex", gap: 6 }}>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            <Button size="sm" onClick={() => viewSheet(rc)}>View</Button>
                             <Button size="sm" variant="outline" loading={downloadingId === rc.id} onClick={() => downloadPdf(rc)}>PDF</Button>
                             {!rc.isPublished && (role === "ADMIN" || role === "OWNER") && rc.termId && (
                               <Button size="sm" variant="accent" onClick={() => publishStudent(rc)}>Publish</Button>
@@ -1192,27 +1223,30 @@ export default function ResultsPage() {
           }
         >
           <Alert tone="info">
-            Preview renders a sample report card below, reflecting your current (unsaved) choices — use it to see the effect of each toggle before saving.
+            The report sheet follows each student&apos;s section automatically: Prime Rose Academy (primary) or Unicorn Cosmopolitan College (secondary) — name, logo and wording. Its TERM columns grow through the session: 1st term shows 1ST; 2nd term shows 1ST and 2ND; 3rd term shows all three. The CA / Exam maximums come from <strong>Configure result contents</strong>, and the grading key from the school&apos;s grading scale.
           </Alert>
           <Alert tone="info">
             {section
               ? `Editing the report card layout for ${section} only.`
               : "Editing the school-wide default layout, used by any section without its own override."}
           </Alert>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10, marginTop: 14 }}>
-            <Field label="Motto"><Input value={builderDraft.motto ?? ""} onChange={(e) => setBuilderDraft({ ...builderDraft, motto: e.target.value || null })} placeholder="Imparting the winning wisdom" /></Field>
-            <Field label="Section header" hint='Printed under the motto, e.g. "SECONDARY SECTION".'><Input value={builderDraft.sectionLabel ?? ""} onChange={(e) => setBuilderDraft({ ...builderDraft, sectionLabel: e.target.value || null })} placeholder={section ? `${section} Section` : "e.g. Secondary Section"} /></Field>
-            <Field label="Town"><Input value={builderDraft.town ?? ""} onChange={(e) => setBuilderDraft({ ...builderDraft, town: e.target.value || null })} /></Field>
-            <Field label="State"><Input value={builderDraft.state ?? ""} onChange={(e) => setBuilderDraft({ ...builderDraft, state: e.target.value || null })} /></Field>
+          <div style={{ display: "flex", gap: 10, alignItems: "end", flexWrap: "wrap", marginTop: 14 }}>
+            <Field label="Preview as" hint="See how the sheet looks at each point in the session.">
+              <Select value={String(previewTerm)} onChange={(e) => setPreviewTerm(Number(e.target.value))}>
+                <option value="1">1st term (1ST column)</option>
+                <option value="2">2nd term (1ST + 2ND)</option>
+                <option value="3">3rd term (1ST + 2ND + 3RD)</option>
+              </Select>
+            </Field>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10, marginTop: 14 }}>
             {([
               ["showCognitive", "Subjects & scores table"],
-              ["showPsychomotor", "Behavioral assessment grid"],
-              ["showAttendance", "Attendance line"],
-              ["showFees", "Fees owed / next term's fees"],
+              ["showPsychomotor", "Affective & psychomotor grades (when graded)"],
+              ["showAttendance", "Attendance (days present)"],
+              ["showFees", "Outstanding / next term's fees"],
               ["showLogo", "School logo"],
-              ["showWatermark", "Watermark"],
+              ["showWatermark", "Faint school-name watermark"],
             ] as const).map(([key, label]) => (
               <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
                 <input
@@ -1234,10 +1268,44 @@ export default function ResultsPage() {
               <div style={{ fontWeight: 700, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--duga-muted)", marginBottom: 8 }}>
                 Preview (sample data)
               </div>
-              <iframe src={previewUrl} title="Report card preview" style={{ width: "100%", height: 700, border: "1px solid var(--duga-border)", borderRadius: 8 }} />
+              <div className="rc-sheet-view">
+                <a href={previewUrl} target="_blank" rel="noopener noreferrer" title="Open full size">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={previewUrl} alt="Report sheet preview" />
+                </a>
+              </div>
             </div>
           )}
         </Card>
+      )}
+
+      {viewing && (
+        <Modal
+          open
+          onClose={closeViewer}
+          title={`Report sheet — ${viewing.rc.student.user.firstName} ${viewing.rc.student.user.lastName}${viewing.rc.term ? ` · ${viewing.rc.term.name}` : ""}`}
+          wide
+          footer={
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <Button variant="ghost" onClick={closeViewer}>Close</Button>
+              <Button loading={downloadingId === viewing.rc.id} onClick={() => downloadPdf(viewing.rc)}>Download PDF</Button>
+            </div>
+          }
+        >
+          {viewing.url ? (
+            <div className="rc-sheet-view">
+              <a href={viewing.url} target="_blank" rel="noopener noreferrer" title="Open full size">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={viewing.url} alt={`Report sheet for ${viewing.rc.student.user.firstName} ${viewing.rc.student.user.lastName}`} />
+              </a>
+            </div>
+          ) : (
+            <div style={{ display: "grid", placeItems: "center", padding: "60px 0", gap: 12, color: "var(--duga-muted)" }}>
+              <Spinner size={26} />
+              Preparing the report sheet…
+            </div>
+          )}
+        </Modal>
       )}
 
       {detailsTarget && (
@@ -1312,7 +1380,7 @@ export default function ResultsPage() {
             <Field label="Next term's fees (₦)" hint="Auto-computed from next term's fee structure.">
               <Input type="number" min={0} value={detailsForm.nextTermFees} onChange={(e) => setDetailsForm({ ...detailsForm, nextTermFees: e.target.value })} />
             </Field>
-            <Field label="Payable on or before">
+            <Field label="Resumption date" hint="Printed on the report sheet (also the fees due date). Filled in automatically from the next term's start date.">
               <Input type="date" value={detailsForm.feesPayableBy} onChange={(e) => setDetailsForm({ ...detailsForm, feesPayableBy: e.target.value })} />
             </Field>
           </div>

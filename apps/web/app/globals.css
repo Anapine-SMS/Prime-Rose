@@ -1,76 +1,105 @@
 @import "@duga/ui/styles.css";
 
 /* ==========================================================================
-   DUGA Marketing — "Where Learning is Fun" playful redesign
-   Bright, bouncy, rounded. Coral + sunshine + cream + navy ink.
-   Baloo 2 rounded display + Manrope body. Chunky stickers everywhere.
+   Prime Rose and Unicorn Cosmopolitan Academy — Marketing site
+   Both sub-brands use the SAME playful "Kids/BrightMinds"-style design
+   system (organic blob photo frames, scalloped "stamp" card edges, pill
+   tags/buttons, chunky rounded Fredoka headlines) — per explicit instruction,
+   ONLY the color differs between them:
+     - Prime Rose Academy (Primary)     — sky blue + white
+     - Unicorn Cosmopolitan (Secondary) — vivid green + white
+   Playfair Display is kept loaded and used for inner-page body serif accents
+   only, never for the main headline font (that's Fredoka for both brands).
    ========================================================================== */
 
 :root {
-  --duga-font-sans: var(--font-manrope), "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --duga-font-display: var(--font-baloo), "Baloo 2", "Comic Sans MS", "Comic Sans", cursive, sans-serif;
+  --duga-font-sans: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --duga-font-display: var(--font-fredoka), "Fredoka", "Comic Sans MS", "Comic Sans", cursive, sans-serif;
 
-  /* Coral — primary */
-  --duga-primary: #f0564a;
-  --duga-primary-dark: #d63c31;
-  --duga-primary-ink: #243047;
-  --duga-primary-light: #ff7b6f;
-  --duga-primary-pale: #ffb0a7;
-  --duga-primary-soft: #fff1ee;
+  /* Prime Rose — light sky blue */
+  --duga-primary: #3b9fe0;
+  --duga-primary-dark: #2a7db8;
+  --duga-primary-ink: #17324a;
+  --duga-primary-light: #7ec4ee;
+  --duga-primary-pale: #bfe3f7;
+  --duga-primary-soft: #eaf6fd;
 
-  /* Playful accents */
-  --duga-coral-2: #ff9e45;
-  --duga-yellow: #ffcd3c;
-  --duga-teal: #1fb8ad;
-  --duga-sky: #6db8ff;
-  --duga-grape: #8a68c5;
+  --duga-accent: #2a7db8;
+  --duga-accent-dark: #1d5d8c;
+  --duga-accent-soft: #eaf6fd;
 
-  --duga-accent: #1eaa9e;
-  --duga-accent-dark: #13857c;
-  --duga-accent-soft: #e9f7f5;
+  /* Shared tertiary — warm gold (both sub-brands) */
+  --duga-gold: #c9a227;
+  --duga-gold-dark: #a3821c;
+  --duga-gold-soft: #f8f0d9;
+  --duga-gold-glow: 0 12px 28px -10px rgba(201, 162, 39, 0.55);
 
-  --duga-gold: #ffc631;
-  --duga-gold-dark: #e0a800;
-  --duga-gold-soft: #fff6d8;
-  --duga-gold-glow: 0 12px 28px -8px rgba(255, 198, 49, 0.6);
-
-  /* Surfaces */
+  /* Surfaces — clean white / pale sky blue */
   --duga-bg: #ffffff;
-  --duga-surface: #fff8ec;
-  --duga-surface-2: #fdeee0;
+  --duga-surface: #f4fafe;
+  --duga-surface-2: #e9f4fb;
 
   /* Ink */
-  --duga-ink: #1c2537;
-  --duga-ink-2: #2c3850;
-  --duga-muted: #57637a;
-  --duga-faint: #c6cdd9;
+  --duga-ink: #1c3d59;
+  --duga-ink-2: #3d6482;
+  --duga-muted: #7996ac;
+  --duga-faint: #c3d8e5;
 
   /* Lines */
-  --duga-border: #f3dcc3;
-  --duga-border-strong: #e9c195;
+  --duga-border: #dceaf3;
+  --duga-border-strong: #b9d5e6;
 
   /* Status */
-  --duga-success: #1e9a59;
-  --duga-success-soft: #e7f7ee;
-  --duga-warning: #b4770e;
-  --duga-warning-soft: #fdf2df;
-  --duga-danger: #e03e3e;
-  --duga-danger-soft: #fdecec;
-  --duga-info: #2c7bd1;
-  --duga-info-soft: #eaf3fd;
+  --duga-success: #1e7a4c;
+  --duga-success-soft: #e6f4ec;
+  --duga-warning: #a3701a;
+  --duga-warning-soft: #faf0dc;
+  --duga-danger: #b3261e;
+  --duga-danger-soft: #fbe9e8;
+  --duga-info: #2a7db8;
+  --duga-info-soft: #eaf6fd;
 
-  /* Radii — chunky & friendly */
-  --duga-radius-sm: 14px;
-  --duga-radius: 20px;
-  --duga-radius-lg: 32px;
+  /* Radii — chunky & playful, matching Unicorn Cosmopolitan's system */
+  --duga-radius-sm: 12px;
+  --duga-radius: 18px;
+  --duga-radius-lg: 28px;
   --duga-radius-xl: 999px;
 
   /* Shadows */
-  --duga-shadow-sm: 0 2px 6px rgba(36, 48, 71, 0.08);
-  --duga-shadow: 0 1px 8px rgba(36, 48, 71, 0.1), 0 1px 3px rgba(36, 48, 71, 0.06);
-  --duga-shadow-md: 0 12px 30px -8px rgba(36, 48, 71, 0.18);
-  --duga-shadow-lg: 0 28px 60px -16px rgba(36, 48, 71, 0.26);
-  --duga-shadow-xl: 0 48px 96px -30px rgba(36, 48, 71, 0.34);
+  --duga-shadow-sm: 0 2px 6px rgba(23, 50, 74, 0.08);
+  --duga-shadow: 0 1px 8px rgba(23, 50, 74, 0.1), 0 1px 3px rgba(23, 50, 74, 0.06);
+  --duga-shadow-md: 0 12px 30px -8px rgba(23, 50, 74, 0.18);
+  --duga-shadow-lg: 0 28px 60px -16px rgba(23, 50, 74, 0.26);
+  --duga-shadow-xl: 0 48px 96px -30px rgba(23, 50, 74, 0.34);
+}
+
+/* Unicorn Cosmopolitan College — vivid green + white, playful */
+[data-brand="secondary"] {
+  /* Unicorn Cosmopolitan College — sophisticated slate/charcoal grey, not green.
+     Gold stays as the shared accent (matches the Everest Crest reference's
+     gold "why choose us" band) so the two sub-brands still feel related. */
+  --duga-primary: #4a5560;
+  --duga-primary-dark: #333c45;
+  --duga-primary-ink: #21262b;
+  --duga-primary-light: #838d96;
+  --duga-primary-pale: #c7ced3;
+  --duga-primary-soft: #eef1f3;
+
+  --duga-accent: #7c4fd8;
+  --duga-accent-dark: #5f37b0;
+  --duga-accent-soft: #f0eafd;
+
+  --duga-gold: #d1a537;
+  --duga-gold-dark: #a67f21;
+  --duga-gold-soft: #f7edd2;
+
+  --duga-surface: #f5f6f7;
+  --duga-surface-2: #eaecee;
+  --duga-ink: #262b30;
+  --duga-ink-2: #454e56;
+  --duga-muted: #737e87;
+  --duga-border: #e1e4e7;
+  --duga-border-strong: #c7ced3;
 }
 
 /* ==========================================================================
@@ -352,7 +381,7 @@ body {
   opacity: 0.5;
   animation: mkt-float 14s ease-in-out infinite;
 }
-.mkt-blob--1 { width: 340px; height: 340px; top: -120px; right: 4%; background: radial-gradient(circle at 35% 35%, rgba(255, 205, 60, 0.35), transparent 70%); }
+.mkt-blob--1 { width: 340px; height: 340px; top: -120px; right: 4%; background: radial-gradient(circle at 35% 35%, rgba(201, 162, 39, 0.35), transparent 70%); }
 .mkt-blob--2 { width: 260px; height: 260px; bottom: -80px; left: -60px; background: radial-gradient(circle at 60% 40%, rgba(31, 178, 173, 0.3), transparent 70%); animation-delay: -5s; }
 
 @keyframes mkt-float {
@@ -558,7 +587,7 @@ body {
 /* ===========================================================================
    Premium homepage direction — fewer visual effects, more certainty and space
    =========================================================================== */
-.mkt-grain, .mkt-blob, .mkt-wave { display: none; }
+.mkt-grain, .mkt-blob { display: none; }
 .mkt-main { overflow: hidden; }
 .mkt-nav-more { position: relative; }
 .mkt-nav-more__trigger {
@@ -607,7 +636,7 @@ body {
   inset: 0;
   z-index: 1;
   background:
-    radial-gradient(780px 460px at 92% 18%, rgba(240, 86, 74, .11), transparent 62%),
+    radial-gradient(780px 460px at 92% 18%, rgba(200, 16, 46, .11), transparent 62%),
     radial-gradient(540px 320px at 4% 105%, rgba(31, 184, 173, .09), transparent 62%);
   pointer-events: none;
 }
@@ -629,7 +658,7 @@ body {
 .mkt-eyebrow { color: var(--duga-primary); background: #fff; font-weight: 800; }
 .mkt-section { padding: 88px 0; }
 .mkt-section--paper { background: #fff; }
-.mkt-section--soft { background: #faf8f5; }
+.mkt-section--soft { background: #f7f8fa; }
 .mkt-section-head { margin-bottom: 42px; }
 .mkt-section-head--center { max-width: 680px; }
 .mkt-h2 { font-size: clamp(32px, 4vw, 50px); }
@@ -753,7 +782,7 @@ body {
   margin-bottom: 18px;
 }
 .mkt-kicker::before { content: ""; width: 26px; height: 3px; border-radius: 99px; background: var(--duga-teal); }
-.mkt-kicker--light { color: var(--duga-yellow); background: rgba(255, 205, 60, 0.14); }
+.mkt-kicker--light { color: var(--duga-yellow); background: rgba(201, 162, 39, 0.14); }
 .mkt-kicker--light::before { background: var(--duga-yellow); }
 
 .mkt-h2 {
@@ -901,7 +930,7 @@ body {
   text-align: left;
 }
 .mkt-stat-band .mkt-stat {
-  border-left: 4px solid rgba(255, 205, 60, 0.55);
+  border-left: 4px solid rgba(201, 162, 39, 0.55);
   padding-left: 22px;
 }
 .mkt-stat-band strong {
@@ -1099,7 +1128,7 @@ body {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(900px 420px at 100% -10%, rgba(255, 205, 60, 0.22), transparent 60%),
+    radial-gradient(900px 420px at 100% -10%, rgba(201, 162, 39, 0.22), transparent 60%),
     radial-gradient(700px 380px at 0% 110%, rgba(31, 184, 173, 0.18), transparent 55%);
   pointer-events: none;
 }
@@ -1117,7 +1146,7 @@ body {
 .mkt-footer .duga-btn--light:hover { color: var(--duga-primary-ink); transform: translateY(-2px); }
 .mkt-footer-bottom {
   position: relative;
-  border-top: 2px solid rgba(255, 205, 60, 0.35);
+  border-top: 2px solid rgba(201, 162, 39, 0.35);
   padding: 22px 0;
   font-size: 13px;
   font-weight: 600;
@@ -1150,7 +1179,7 @@ body {
 .mkt-page-hero {
   position: relative;
   background:
-    radial-gradient(800px 360px at 92% -20%, rgba(255, 205, 60, 0.25), transparent 60%),
+    radial-gradient(800px 360px at 92% -20%, rgba(201, 162, 39, 0.25), transparent 60%),
     radial-gradient(600px 320px at 0% 110%, rgba(31, 184, 173, 0.2), transparent 55%),
     var(--duga-surface);
   border-bottom: 4px solid var(--duga-gold);
@@ -1360,7 +1389,7 @@ body {
 .mkt-newsletter {
   background:
     radial-gradient(700px 320px at 100% 0%, rgba(31, 184, 173, 0.3), transparent 60%),
-    radial-gradient(500px 300px at 0% 110%, rgba(255, 205, 60, 0.25), transparent 55%),
+    radial-gradient(500px 300px at 0% 110%, rgba(201, 162, 39, 0.25), transparent 55%),
     linear-gradient(135deg, var(--duga-primary), var(--duga-primary-ink));
   color: #fff;
   border-radius: 40px;
@@ -1449,7 +1478,7 @@ body {
 
 /* Playful button paint — override shared ui palette for the web */
 .mkt-announce .duga-btn,
-.mkt-header .duga-btn { border-radius: 999px; }
+.mkt-header .duga-btn { border-radius: var(--duga-radius-lg); }
 
 /* ==========================================================================
    Sub-text size boost — every secondary/body text +5px
@@ -1783,14 +1812,14 @@ body {
 
 /* ---------- Primary button → IntelS gradient pill with lift ---------- */
 .mkt-announce .duga-btn,
-.mkt-header .duga-btn { border-radius: 999px; }
+.mkt-header .duga-btn { border-radius: var(--duga-radius-lg); }
 .duga-btn--primary {
   background: linear-gradient(135deg, var(--duga-primary) 0%, var(--duga-primary-dark) 100%);
-  box-shadow: 0 10px 24px -10px rgba(240, 86, 74, 0.45);
+  box-shadow: 0 10px 24px -10px rgba(200, 16, 46, 0.45);
 }
 .duga-btn--primary:hover {
   background: linear-gradient(135deg, var(--duga-primary-light) 0%, var(--duga-primary) 100%);
-  box-shadow: 0 16px 32px -12px rgba(240, 86, 74, 0.5);
+  box-shadow: 0 16px 32px -12px rgba(200, 16, 46, 0.5);
 }
 .duga-btn--outline {
   background: #fff;
@@ -1819,7 +1848,7 @@ body {
 }
 .mkt-kicker--light {
   color: var(--duga-yellow);
-  background: rgba(255, 205, 60, 0.16);
+  background: rgba(201, 162, 39, 0.16);
 }
 .mkt-kicker--light::before { background: var(--duga-yellow); }
 
@@ -1835,7 +1864,7 @@ body {
 .mkt-card:hover {
   transform: translateY(-6px);
   box-shadow: var(--duga-shadow-md);
-  border-color: rgba(240, 86, 74, 0.18);
+  border-color: rgba(200, 16, 46, 0.18);
 }
 .mkt-card--numbered {
   border-top: 3px solid var(--duga-primary);
@@ -1874,7 +1903,7 @@ body {
 .mkt-offer:hover {
   transform: translateY(-4px);
   box-shadow: var(--duga-shadow-md);
-  border-color: rgba(240, 86, 74, 0.2);
+  border-color: rgba(200, 16, 46, 0.2);
 }
 .mkt-offer-icon {
   background: var(--duga-primary-soft);
@@ -1886,16 +1915,16 @@ body {
 .mkt-section--dark {
   background:
     radial-gradient(900px 420px at 12% -20%, rgba(31, 184, 173, 0.24), transparent 60%),
-    radial-gradient(800px 500px at 105% 115%, rgba(240, 86, 74, 0.22), transparent 55%),
+    radial-gradient(800px 500px at 105% 115%, rgba(200, 16, 46, 0.22), transparent 55%),
     linear-gradient(135deg, var(--duga-primary-ink) 0%, var(--duga-primary-dark) 100%);
 }
 .mkt-stat-band strong { color: var(--duga-yellow); }
-.mkt-stat-band .mkt-stat { border-left: 4px solid rgba(255, 205, 60, 0.6); }
+.mkt-stat-band .mkt-stat { border-left: 4px solid rgba(201, 162, 39, 0.6); }
 
 /* ---------- Page hero → IntelS clean band ---------- */
 .mkt-page-hero {
   background:
-    radial-gradient(800px 360px at 92% -20%, rgba(255, 205, 60, 0.18), transparent 60%),
+    radial-gradient(800px 360px at 92% -20%, rgba(201, 162, 39, 0.18), transparent 60%),
     radial-gradient(600px 320px at 0% 110%, rgba(31, 184, 173, 0.16), transparent 55%),
     var(--duga-surface);
   border-bottom: 1px solid rgba(36, 48, 71, 0.08);
@@ -1943,13 +1972,13 @@ body {
 }
 .mkt-footer h4 { color: var(--duga-yellow); }
 .mkt-footer a:not(.duga-btn):hover { color: var(--duga-yellow); }
-.mkt-footer-bottom { border-top: 1px solid rgba(255, 205, 60, 0.25); }
+.mkt-footer-bottom { border-top: 1px solid rgba(201, 162, 39, 0.25); }
 
 /* ---------- Maintenance screen stays playful ---------- */
 .mkt-maintenance {
   background:
     radial-gradient(1100px 600px at 80% -10%, rgba(31, 184, 173, 0.12), transparent 60%),
-    radial-gradient(900px 500px at 10% 110%, rgba(240, 86, 74, 0.12), transparent 60%),
+    radial-gradient(900px 500px at 10% 110%, rgba(200, 16, 46, 0.12), transparent 60%),
     var(--duga-surface);
 }
 .mkt-maintenance-card { border: 1px solid rgba(36, 48, 71, 0.08); border-radius: var(--duga-radius-lg); }
@@ -2001,21 +2030,21 @@ textarea:focus-visible {
 }
 .mkt-header-top .mkt-icon-link:hover {
   color: var(--duga-primary);
-  border-color: rgba(240, 86, 74, 0.35);
+  border-color: rgba(200, 16, 46, 0.35);
   box-shadow: var(--duga-shadow-sm);
 }
 .mkt-header-top .mkt-header-actions .duga-btn--outline {
   color: var(--duga-ink-2);
-  border-color: rgba(36, 48, 71, 0.18);
+  border-color: rgba(27, 31, 42, 0.18);
   background: transparent;
-  border-radius: 999px;
+  border-radius: var(--duga-radius-lg);
 }
 .mkt-header-top .mkt-header-actions .duga-btn--outline:hover {
   color: var(--duga-primary-dark);
   border-color: var(--duga-primary);
   background: var(--duga-primary-soft);
 }
-.mkt-header-top .mkt-header-actions .duga-btn--primary { border-radius: 999px; box-shadow: 0 10px 24px -10px rgba(240, 86, 74, 0.45); }
+.mkt-header-top .mkt-header-actions .duga-btn--primary { border-radius: var(--duga-radius-lg); box-shadow: 0 10px 24px -10px rgba(200, 16, 46, 0.45); }
 .mkt-header-top .mkt-burger {
   position: static;
   transform: none;
@@ -2073,13 +2102,21 @@ textarea:focus-visible {
 
 /* ---------- Footer → IntelS anatomy with CTA strip ---------- */
 .mkt-footer {
-  background: linear-gradient(180deg, var(--duga-primary-ink) 0%, #141a29 100%);
-  border-top: 3px solid var(--duga-gold);
+  background: linear-gradient(180deg, var(--duga-primary-ink) 0%, var(--duga-primary-dark) 100%);
+  border-top: none;
+  clip-path: url(#pr-zigzag-bottom-flip);
+  padding-top: 34px;
+}
+/* Unicorn Cosmopolitan doesn't use Prime Rose's zigzag/scallop shape language
+   — a plain straight edge matches its own editorial, photo-led design. */
+.mkt-footer--straight {
+  clip-path: none;
+  padding-top: 0;
 }
 .mkt-footer::before {
   background:
-    radial-gradient(800px 360px at 100% -10%, rgba(31, 184, 173, 0.14), transparent 60%),
-    radial-gradient(640px 340px at 0% 110%, rgba(240, 86, 74, 0.12), transparent 55%);
+    radial-gradient(800px 360px at 100% -10%, rgba(255, 255, 255, 0.06), transparent 60%),
+    radial-gradient(640px 340px at 0% 110%, rgba(255, 201, 77, 0.1), transparent 55%);
   opacity: 0.8;
 }
 .mkt-footer-cta {
@@ -2152,7 +2189,7 @@ textarea:focus-visible {
 /* ---------- Page hero → refined Intel band ---------- */
 .mkt-page-hero {
   background:
-    radial-gradient(700px 340px at 88% -18%, rgba(255, 205, 60, 0.16), transparent 60%),
+    radial-gradient(700px 340px at 88% -18%, rgba(201, 162, 39, 0.16), transparent 60%),
     radial-gradient(560px 300px at 0% 112%, rgba(31, 184, 173, 0.16), transparent 55%),
     linear-gradient(180deg, #fff 0%, var(--duga-surface) 100%);
   border-bottom: 1px solid rgba(36, 48, 71, 0.08);
@@ -2187,7 +2224,7 @@ textarea:focus-visible {
   background: linear-gradient(135deg, var(--duga-teal), var(--duga-sky));
   box-shadow: 0 10px 20px -8px rgba(31, 184, 173, 0.4);
 }
-.mkt-card:hover .mkt-icon { background: linear-gradient(135deg, var(--duga-coral-2), var(--duga-primary)); box-shadow: 0 10px 20px -8px rgba(240, 86, 74, 0.4); }
+.mkt-card:hover .mkt-icon { background: linear-gradient(135deg, var(--duga-coral-2), var(--duga-primary)); box-shadow: 0 10px 20px -8px rgba(200, 16, 46, 0.4); }
 .mkt-graduate {
   background: #fff;
   border: 1px solid rgba(36, 48, 71, 0.08);
@@ -2208,21 +2245,52 @@ textarea:focus-visible {
 .mkt-map { border: 1px solid rgba(36, 48, 71, 0.1); border-radius: var(--duga-radius-lg); box-shadow: var(--duga-shadow-sm); }
 .mkt-timeline-item h4 { color: var(--duga-primary-ink); }
 
-/* ---------- Primary CTA mirrors Intel pill ---------- */
+/* ---------- Primary CTA — moderate radius, not a pill ---------- */
 .duga-btn--primary {
   background: linear-gradient(135deg, var(--duga-primary), var(--duga-primary-dark));
-  box-shadow: 0 12px 26px -10px rgba(240, 86, 74, 0.5);
+  box-shadow: 0 12px 26px -10px rgba(200, 16, 46, 0.5);
 }
 .duga-btn--primary:hover {
   background: linear-gradient(135deg, var(--duga-primary-light), var(--duga-primary));
-  box-shadow: 0 18px 34px -12px rgba(240, 86, 74, 0.55);
+  box-shadow: 0 18px 34px -12px rgba(200, 16, 46, 0.55);
 }
 .duga-btn--primary,
-.duga-btn--outline { border-radius: 999px; }
+.duga-btn--outline { border-radius: var(--duga-radius-lg); }
 
 /* ===========================================================================
-   Homepage refinement — calm, editorial hierarchy while retaining DUGA colour
+   Homepage refinement — calm, editorial hierarchy for the two sub-brands
    =========================================================================== */
+
+/* ---------- Brand bar — the Prime Rose / Unicorn Cosmopolitan switch ---------- */
+.mkt-brandbar {
+  background: var(--duga-ink);
+  font-size: 11px;
+}
+.mkt-brandbar-inner {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.mkt-brand-switch { display: flex; gap: 2px; background: rgba(255, 255, 255, 0.08); border-radius: var(--duga-radius-sm); padding: 3px; }
+.mkt-brand-switch__opt {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  font-family: var(--duga-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 5px 12px;
+  border-radius: calc(var(--duga-radius-sm) - 2px);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.mkt-brand-switch__opt:hover { color: #fff; }
+.mkt-brand-switch__opt.active { background: var(--duga-primary); color: #fff; }
+
 .mkt-announce {
   background: var(--duga-primary-ink);
   font-size: 11px;
@@ -2232,13 +2300,16 @@ textarea:focus-visible {
   min-height: 34px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 18px;
 }
 .mkt-announce-message { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mkt-announce-contact { display: flex; gap: 9px; flex-shrink: 0; opacity: .9; }
 .mkt-announce-contact a { color: inherit; text-decoration: none; }
 .mkt-announce-contact a:hover { color: var(--duga-gold); }
+@media (max-width: 640px) {
+  .mkt-brandbar-inner .mkt-announce-contact { display: none; }
+}
 
 .mkt-header {
   border-bottom: 1px solid rgba(36, 48, 71, .10);
@@ -2327,4 +2398,45 @@ textarea:focus-visible {
   .mkt-hero-photos { display: none; }
   .mkt-section { padding: 70px 0; }
   .mkt-hero-media { height: 360px; min-height: 0; }
+}
+
+/* ---------- Rolling photo carousel (hero, offer photo, testimonial backdrops) ---------- */
+.photo-carousel { position: absolute; inset: 0; overflow: hidden; }
+.photo-carousel img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; opacity: 0; transform: scale(1.03);
+  transition: opacity 0.9s ease;
+}
+.photo-carousel img.is-active { opacity: 1; animation: photo-carousel-drift 5s linear both; }
+@keyframes photo-carousel-drift { from { transform: scale(1.03); } to { transform: scale(1.12); } }
+
+/* Testimonials over a rolling photo background */
+.t-backdrop { position: relative; isolation: isolate; overflow: hidden; }
+.t-backdrop > .photo-carousel { z-index: -2; }
+.t-backdrop__scrim {
+  position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(180deg, rgba(8, 18, 38, 0.72) 0%, rgba(8, 18, 38, 0.82) 100%);
+}
+.t-backdrop__inner { position: relative; }
+/* Doubled class beats .pr2-section h2 / .uc2-head h2, which load later */
+.t-backdrop.t-backdrop h2 { color: #fff; }
+.t-backdrop .pr2-lead-center, .t-backdrop .uc2-head p { color: rgba(255, 255, 255, 0.82); }
+.t-backdrop .uc2-kicker { color: var(--duga-gold); }
+.t-backdrop .tcarousel__card { box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
+.t-backdrop .tcarousel__nav button { background: rgba(255, 255, 255, 0.9); }
+.t-backdrop .tcarousel__nav button.active { background: var(--duga-gold); color: var(--duga-primary-ink); }
+
+/* Carousel dots are real buttons now */
+.pr2-dots button, .uc2-hero__dots button {
+  border: 0; padding: 0; cursor: pointer; transition: width 0.3s ease, background 0.3s ease;
+  width: 8px; height: 8px; border-radius: 50%;
+}
+.pr2-dots { z-index: 2; }
+.pr2-dots button { background: rgba(255, 255, 255, 0.6); }
+.pr2-dots button.active { background: #fff; width: 22px; border-radius: 4px; }
+.uc2-hero__dots button { background: rgba(255, 255, 255, 0.4); }
+.uc2-hero__dots button.active { background: var(--duga-gold); width: 24px; border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-carousel img.is-active { animation: none; transform: none; }
 }

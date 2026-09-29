@@ -1,7 +1,7 @@
 @import "@duga/ui/styles.css";
 
 /* ==========================================================================
-   DUGA Portal — navy + white + silver
+   Prime Rose & Unicorn Cosmopolitan Academy Portal — royal blue + green, top nav
    ========================================================================== */
 
 /* Safety net: this app has ~40 portal pages and not every one has been
@@ -47,60 +47,157 @@ html, body {
   min-height: 100vh;
 }
 
-/* ---------- Sidebar ----------
-   Was `position: sticky` inside a CSS Grid track — sticky's containing-
-   block calculation inside a grid item is inconsistent across engines, and
-   in practice it wasn't sticking at all: scrolling the main content moved
-   the sidebar with it instead of pinning it, leaving it blank/off-screen.
-   `position: fixed` (already how the mobile slide-in drawer below works)
-   sidesteps the grid entirely and reliably stays put; `.portal-main` gets
-   matching margin-left so it doesn't sit underneath it. */
-.portal-sidebar {
-  background: linear-gradient(180deg, var(--duga-primary-dark), var(--duga-primary-ink));
-  color: rgba(255, 255, 255, 0.78);
-  display: flex;
-  flex-direction: column;
-  position: fixed;
+/* ---------- Top navigation ----------
+   No sidebar: a sticky two-row top bar (utility row + category row) and a
+   third contextual sub-nav row for the active category's pages. Everything
+   scrolls with the page except the top bar itself. */
+.portal-topnav {
+  position: sticky;
   top: 0;
-  left: 0;
-  width: 258px;
-  height: 100vh;
-  overflow-y: auto;
-  z-index: 30;
+  z-index: 50;
+  background: linear-gradient(180deg, var(--duga-primary-dark), var(--duga-primary-ink));
+  box-shadow: var(--duga-shadow-md);
 }
-.portal-sidebar__brand {
+.portal-topnav__row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 20px 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  gap: 14px;
+  padding: 10px 22px;
+  min-height: 60px;
 }
-.portal-sidebar__brand img { height: 40px; width: auto; border-radius: 8px; }
-.portal-sidebar__logo {
-  width: 38px; height: 38px;
-  border-radius: 10px;
-  background: #fff;
-  color: var(--duga-primary);
-  display: flex; align-items: center; justify-content: center;
-  font-weight: 800;
+.portal-topnav__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  text-decoration: none;
 }
-.portal-sidebar__name {
+.portal-topnav__brand img { height: 36px; width: auto; border-radius: 8px; background: #fff; padding: 2px; }
+.portal-topnav__name {
+  display: block;
   color: #fff;
   font-family: var(--duga-font-display);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 560;
-  line-height: 1.2;
+  line-height: 1.15;
+  max-width: 190px;
 }
-.portal-sidebar__sub {
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.5);
+.portal-topnav__sub {
+  display: block;
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.55);
   text-transform: uppercase;
   letter-spacing: 0.12em;
   margin-top: 2px;
 }
+.portal-topnav__burger {
+  display: none;
+  appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--duga-radius-sm);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.portal-topnav__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
 
-.portal-nav { flex: 1; padding: 14px 12px; }
-.portal-nav__section {
+/* Category row */
+.portal-topnav__cats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 18px 10px;
+}
+.portal-cat {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  font-family: var(--duga-font-sans);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  padding: 6px 12px;
+  border-radius: var(--duga-radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.portal-cat:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.portal-cat.active { background: var(--duga-accent); color: #fff; }
+.portal-cat--account { margin-left: 6px; border-left: 1px solid rgba(255, 255, 255, 0.16); border-radius: 0; padding-left: 14px; }
+
+/* Sub-nav: pages within the active category */
+.portal-subnav {
+  position: sticky;
+  top: 106px;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 10px 22px;
+  background: #fff;
+  border-bottom: 1px solid var(--duga-border);
+}
+.portal-subnav__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--duga-ink-2);
+  white-space: nowrap;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.portal-subnav__item:hover { background: var(--duga-surface); }
+.portal-subnav__item.active { background: var(--duga-primary-soft); color: var(--duga-primary-dark); border-color: var(--duga-primary-pale); }
+
+/* Mobile full-screen nav drawer (replaces the old permanent sidebar) */
+.portal-mobile-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 290;
+  background: rgba(10, 15, 30, 0.55);
+  backdrop-filter: blur(2px);
+  display: none;
+}
+.portal-mobile-menu {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(300px, 86vw);
+  background: var(--duga-primary-ink);
+  color: rgba(255, 255, 255, 0.86);
+  z-index: 300;
+  overflow-y: auto;
+  padding: 76px 14px 24px;
+  transform: translateX(100%);
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  display: none;
+}
+.portal-mobile-menu.open { transform: translateX(0); }
+.portal-mobile-menu__section {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.16em;
@@ -108,7 +205,7 @@ html, body {
   padding: 16px 12px 7px;
   font-weight: 700;
 }
-.portal-nav a {
+.portal-mobile-menu a {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -118,63 +215,23 @@ html, body {
   font-weight: 650;
   color: rgba(255, 255, 255, 0.86);
   margin-bottom: 2px;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  text-decoration: none;
 }
-.portal-nav a:hover { background: rgba(255, 255, 255, 0.08); color: #fff; transform: translateX(2px); }
-.portal-nav a.active {
-  background: var(--duga-primary-light);
-  color: #fff;
-  font-weight: 600;
-  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.5);
-}
-
-.portal-sidebar__foot {
-  padding: 14px 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.4);
-}
+.portal-mobile-menu a:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.portal-mobile-menu a.active { background: var(--duga-accent); color: #fff; font-weight: 700; }
 
 /* ---------- Main column ---------- */
-.portal-main { display: flex; flex-direction: column; min-width: 0; margin-left: 258px; }
+.portal-main { display: flex; flex-direction: column; min-width: 0; }
 
-.portal-topbar {
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--duga-border);
-  padding: 0 26px;
-  height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  position: sticky;
-  top: 0;
-  z-index: 50;
-}
-.portal-topbar__title {
-  font-family: var(--duga-font-display);
-  font-size: 17px;
-  font-weight: 560;
-  color: var(--duga-primary-ink);
-  /* Always truncate with an ellipsis, at every width — not just the ≤560px
-     override below — and actually shrink to allow it: text-overflow does
-     nothing on a flex item that's still sized to its own content (that's
-     what min-width:0 above already fixes generally, flex-shrink is the
-     other half — without it this title simply refuses to give up space to
-     its flex siblings, i.e. exactly how the sign-out button was ending up
-     pushed off-screen/hidden behind a long page title). */
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .portal-topbar__actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .portal-topbar__user { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .portal-topbar__user-details { line-height: 1.3; min-width: 0; overflow: hidden; }
-.portal-topbar__user-name { font-size: 13.5px; font-weight: 600; color: var(--duga-primary-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.portal-topbar__user-role { font-size: 11.5px; color: var(--duga-muted); text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* These sit on the topnav's dark navy gradient, not a white card — using
+   var(--duga-primary-ink)/var(--duga-muted) here (both near-dark, meant for
+   text on white) made the name and role nearly invisible against the dark
+   background, which is what looked like "missing" text in the bar. */
+.portal-topbar__user-name { font-size: 13.5px; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portal-topbar__user-role { font-size: 11.5px; color: rgba(255, 255, 255, 0.7); text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 620px) {
   .portal-topbar__user-details { display: none; }
 }
@@ -210,23 +267,7 @@ html, body {
      rule's wider 150px simply because that base rule comes later in the
      file. Keeping the two in one place avoids that trap recurring. */
 }
-@media (max-width: 400px) {
-  /* Very narrow phones (iPhone SE and similar): the section switcher select
-     itself is the next-biggest claim on space after the add button is gone. */
-  .duga-section-switcher__select { max-width: 68px; min-width: 56px; }
-}
 
-.portal-sidebar-scrim {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 290;
-  background: rgba(10, 15, 30, 0.55);
-  backdrop-filter: blur(2px);
-}
-@media (max-width: 900px) {
-  .portal-sidebar-scrim { display: block; }
-}
 
 .portal-content { padding: 28px; max-width: 1240px; width: 100%; }
 .portal-content::before {
@@ -244,6 +285,28 @@ html, body {
 @media (max-width: 480px) {
   .portal-content { padding: 16px; }
 }
+
+/* Groups a page's editable fields by which school they belong to (currently
+   just the Academics page, which mixes shared copy with a primary-section
+   and a secondary-section half) — a left accent bar + logo + name, in each
+   school's own colour regardless of the portal's current theme, so it's
+   obvious which school's content is being edited without needing to switch
+   the section pill first. */
+.pr2p-brand-group { border-left: 3px solid transparent; padding-left: 16px; margin-top: 18px; }
+.pr2p-brand-group--primary { border-left-color: #3b9fe0; }
+.pr2p-brand-group--secondary { border-left-color: #4a5560; }
+.pr2p-brand-group__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--duga-ink-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 12px;
+}
+.pr2p-brand-group__label img { height: 20px; width: auto; border-radius: 4px; }
 
 /* ---------- Notifications ---------- */
 .portal-bell { position: relative; }
@@ -305,7 +368,7 @@ html, body {
   padding: 12px 18px;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(135deg, var(--duga-primary, #1e3a8a), var(--duga-gold, #d4af37));
+  background: linear-gradient(135deg, var(--duga-primary, #9c3653), var(--duga-gold, #c1873f));
   color: #fff;
   font-weight: 700;
   font-size: 14px;
@@ -331,7 +394,7 @@ html, body {
   align-items: center;
   gap: 10px;
   padding: 14px 16px;
-  background: linear-gradient(135deg, var(--duga-primary, #1e3a8a), var(--duga-gold, #d4af37));
+  background: linear-gradient(135deg, var(--duga-primary, #9c3653), var(--duga-gold, #c1873f));
   color: #fff;
 }
 .duga-ai__title { font-weight: 800; font-size: 15px; }
@@ -350,7 +413,7 @@ html, body {
   width: 48px; height: 48px;
   margin: 6px auto 10px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--duga-primary, #1e3a8a), var(--duga-gold, #d4af37));
+  background: linear-gradient(135deg, var(--duga-primary, #9c3653), var(--duga-gold, #c1873f));
   color: #fff;
   display: grid;
   place-items: center;
@@ -372,7 +435,7 @@ html, body {
   word-break: break-word;
 }
 .duga-ai__msg.user .duga-ai__bubble {
-  background: var(--duga-primary, #1e3a8a);
+  background: var(--duga-primary, #9c3653);
   color: #fff;
   border-bottom-right-radius: 4px;
 }
@@ -422,7 +485,7 @@ html, body {
   display: inline-block;
   width: 16px; height: 16px;
   border: 2px solid rgba(126, 138, 160, 0.25);
-  border-top-color: var(--duga-primary, #1e3a8a);
+  border-top-color: var(--duga-primary, #9c3653);
   border-radius: 50%;
   animation: duga-spin 0.7s linear infinite;
   vertical-align: middle;
@@ -467,18 +530,34 @@ html, body {
   padding: 18px;
   box-shadow: 0 18px 60px rgba(16, 24, 40, 0.18);
 }
-.duga-global-loader__box video {
-  width: 190px;
-  height: 190px;
-  object-fit: contain;
-  border-radius: 14px;
-}
 .duga-global-loader__label {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--duga-muted, #6b7280);
+}
+
+/* ---------- Bloom loader (Prime Rose Academy mark) ---------- */
+.pra-bloom {
+  animation: pra-bloom-spin 4.5s linear infinite;
+}
+.pra-bloom__petal {
+  fill: var(--duga-primary, #9c3653);
+  opacity: 0.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pra-bloom-pulse 1.3s ease-in-out infinite;
+}
+.pra-bloom__center {
+  fill: var(--duga-gold, #c1873f);
+}
+@keyframes pra-bloom-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes pra-bloom-pulse {
+  0%, 100% { transform: scale(0.55); opacity: 0.45; }
+  50% { transform: scale(1); opacity: 1; }
 }
 
 /* ---------- Score / entry grid ---------- */
@@ -629,7 +708,8 @@ html, body {
 }
 
 /* ==========================================================================
-   Login — editorial split
+   Login — playful split, matching the public site's Prime Rose UI
+   (zigzag edge, dotted texture, blob decorations, scalloped card)
    ========================================================================== */
 .login-wrap {
   min-height: 100vh;
@@ -645,16 +725,41 @@ html, body {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 56px;
+  padding: 56px 84px 56px 56px;
+  clip-path: url(#pr-login-zigzag);
 }
-.login-visual::after {
-  content: "";
+.login-visual__pattern {
   position: absolute;
   inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
-  opacity: 0.12;
-  pointer-events: none;
+  opacity: 0.1;
+  background-image: radial-gradient(circle, #fff 1.5px, transparent 1.5px);
+  background-size: 26px 26px;
   z-index: 1;
+  pointer-events: none;
+}
+.login-visual__blob {
+  position: absolute;
+  border-radius: 50%;
+  z-index: 1;
+  pointer-events: none;
+}
+.login-visual__blob--a { width: 220px; height: 220px; top: -60px; right: -40px; background: var(--duga-gold); opacity: 0.16; }
+.login-visual__blob--b { width: 140px; height: 140px; bottom: 18%; right: 6%; background: #fff; opacity: 0.08; }
+.login-visual__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fff;
+  margin-bottom: 16px;
+  position: relative;
+  z-index: 2;
 }
 
 /* ---------- Login Carousel styles ---------- */
@@ -706,15 +811,25 @@ html, body {
 .login-visual p { color: #ffffff; margin-top: 16px; max-width: 460px; line-height: 1.7; font-weight: 700; font-size: 17px; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.4); }
 
 .login-panel {
-  background: #fff;
+  background: var(--duga-surface);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 40px;
 }
-.login-card { width: 100%; max-width: 400px; }
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  background: #fff;
+  padding: 20px 20px;
+  box-shadow: var(--duga-shadow-lg);
+  border-radius: var(--duga-radius-lg);
+}
 @media (max-width: 480px) {
   .login-panel { padding: 24px; }
+}
+@media (min-width: 640px) {
+  .login-card { max-width: 500px; padding: 46px 44px; clip-path: url(#pr-login-scallop); border-radius: 0; }
 }
 
 .login-brand {
@@ -722,17 +837,234 @@ html, body {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  margin-bottom: 30px;
+  margin-bottom: 10px;
 }
-.login-brand img { height: 64px; width: auto; margin-bottom: 14px; }
+.login-brand img { height: 46px; width: auto; margin-bottom: 10px; }
+.login-brand__logos { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 10px; }
+.login-brand__logos img { height: 42px; width: auto; margin-bottom: 0; }
 .login-brand h1 {
   font-family: var(--duga-font-display);
-  font-size: 24px;
-  font-weight: 560;
+  font-size: 18px;
+  font-weight: 600;
   color: var(--duga-primary-ink);
   letter-spacing: -0.01em;
+  line-height: 1.2;
 }
-.login-brand p { color: var(--duga-muted); font-size: 13.5px; margin-top: 6px; }
+.login-brand p { color: var(--duga-muted); font-size: 12.5px; margin-top: 4px; }
+@media (min-width: 640px) {
+  .login-brand { margin-bottom: 30px; }
+  .login-brand img { height: 64px; margin-bottom: 14px; }
+  .login-brand__logos { gap: 18px; margin-bottom: 14px; }
+  .login-brand__logos img { height: 60px; }
+  .login-brand h1 { font-size: 24px; }
+  .login-brand p { font-size: 13.5px; margin-top: 6px; }
+}
+.login-submit { border-radius: var(--duga-radius-xl) !important; background: var(--duga-gold) !important; color: var(--duga-primary-ink) !important; margin-top: 12px; padding: 11px 20px !important; font-size: 14px !important; }
+.login-submit:hover { background: var(--duga-gold-dark) !important; }
+.login-back-link { color: var(--duga-primary-dark); font-weight: 800; text-decoration: none; }
+.login-back-link:hover { text-decoration: underline; }
+.login-field-gap { margin-top: 10px; }
+.login-back-row { font-size: 12.5px; font-weight: 700; color: var(--duga-ink-2); margin-top: 12px; text-align: center; }
+@media (min-width: 640px) {
+  .login-submit { margin-top: 20px; padding: 15px 26px !important; font-size: 16px !important; }
+  .login-field-gap { margin-top: 14px; }
+  .login-back-row { font-size: 13.5px; margin-top: 20px; }
+}
+
+/* ==========================================================================
+   Family login (student/parent/teacher) — single-column hero band with a
+   smooth wavy bottom edge (not sharp zigzag), a blob-framed photo carousel
+   inset in the wave, tiny scattered stars, and a small corner badge — the
+   card sits low in the white area below with room to breathe above it.
+   ========================================================================== */
+/* Majority of real users are on phones — often small ones — so this whole
+   page is designed mobile-first to fit one screen with no scrolling, then
+   enhanced for larger screens via min-width queries. */
+.login-page { min-height: 100dvh; display: flex; flex-direction: column; background: #fff; }
+.login-hero-band {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(150deg, var(--duga-primary-dark), var(--duga-primary));
+  color: #fff;
+  padding: 16px 16px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-bottom: 4px solid var(--duga-gold);
+}
+.login-hero-band__pattern {
+  position: absolute;
+  inset: 0;
+  opacity: 0.1;
+  background-image: radial-gradient(circle, #fff 1.5px, transparent 1.5px);
+  background-size: 26px 26px;
+  pointer-events: none;
+}
+.login-hero-band__corner-badge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff;
+}
+.login-hero-band__mini-star {
+  position: absolute;
+  color: var(--duga-gold);
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.85;
+}
+.login-hero-band__mini-star--1 { top: 10%; left: 6%; font-size: 14px; }
+.login-hero-band__mini-star--2 { top: 40%; left: 3%; font-size: 10px; opacity: 0.6; }
+.login-hero-band__mini-star--3 { top: 16%; right: 8%; font-size: 11px; }
+.login-hero-band__mini-star--4 { bottom: 14%; right: 4%; font-size: 15px; }
+.login-hero-band__mini-star--5 { display: none; }
+.login-hero-band__content { position: relative; z-index: 2; max-width: 480px; width: 100%; }
+.login-hero-band__eyebrow {
+  display: inline-block;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+/* The photo carousel, framed in an organic "blob" shape — wide enough for
+   16:9 photos to actually read, not a near-square blob. */
+.login-hero-band__frame {
+  position: relative;
+  width: 100%;
+  max-width: 210px;
+  aspect-ratio: 16 / 9;
+  margin: 0 auto 6px;
+  border-radius: 46% 54% 40% 60% / 58% 46% 54% 42%;
+  overflow: hidden;
+  border: 3px solid rgba(255, 255, 255, 0.4);
+  box-shadow: var(--duga-shadow-lg);
+}
+.login-hero-band__frame .login-carousel-container { position: absolute; inset: 0; background: var(--duga-primary-dark); }
+.login-hero-band__frame .login-carousel-media { object-fit: cover; opacity: 0; }
+.login-hero-band__frame .login-carousel-media.active { opacity: 1; filter: none; }
+.login-hero-band__content h1 {
+  font-family: var(--duga-font-display);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.2;
+  margin: 0 0 3px;
+  color: #fff;
+}
+.login-hero-band__content p { display: none; }
+
+.login-form-zone {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 10px 16px 14px;
+}
+.login-form-zone .login-card { margin-top: 0; position: relative; z-index: 4; width: 100%; }
+
+/* ---------- Desktop/tablet (>=640px): the hero and the form-zone are both
+   flex children of .login-page with flex-grow set (5 : 3) — so ANY extra
+   space beyond what each needs for its own content is handed out mostly to
+   the hero. This is what guarantees blue stays visually bigger than white
+   at every viewport height, including very tall monitors: a padding-only
+   approach (dvh units) tops out once the carousel frame hits its size cap
+   and stops growing, but a flex-grow ratio keeps giving the hero the
+   majority share of any leftover space forever, with no ceiling. The card
+   (pulled up via the form-zone's negative margin) overlaps down into the
+   blue so it visibly straddles both. ---------- */
+@media (min-width: 640px) {
+  .login-hero-band {
+    flex: 5 1 auto;
+    padding: 3dvh 24px 9dvh;
+    clip-path: url(#pr-login-wave-bottom);
+    border-bottom: none;
+  }
+  .login-hero-band__corner-badge { top: 18px; right: 18px; padding: 7px 14px; font-size: 11.5px; }
+  .login-hero-band__mini-star--1 { font-size: 18px; }
+  .login-hero-band__mini-star--2 { font-size: 12px; }
+  .login-hero-band__mini-star--3 { font-size: 14px; }
+  .login-hero-band__mini-star--4 { font-size: 20px; }
+  .login-hero-band__mini-star--5 { display: block; bottom: 10%; left: 14%; font-size: 12px; opacity: 0.55; }
+  .login-hero-band__content { max-width: 680px; }
+  .login-hero-band__eyebrow { padding: 6px 15px; font-size: 12px; letter-spacing: 0.13em; margin-bottom: 1dvh; }
+  /* Bigger, wider frame — scales with viewport width AND height (each
+     capped independently) so the 16:9 photo has real room to read clearly.
+     Height-capped so it can never grow enough to crowd the heading below
+     it against the hero's bottom padding. */
+  .login-hero-band__frame { max-width: min(620px, 46vw, 60dvh); border-width: 6px; margin-bottom: 1.1dvh; }
+  .login-hero-band__content h1 { font-size: clamp(19px, 2.4vw, 25px); margin-bottom: 0.5dvh; }
+  .login-form-zone {
+    flex: 3 1 auto;
+    justify-content: center;
+    padding: 0 24px 2dvh;
+    /* Pulls the card up into the hero's bottom padding — enough overlap
+       that the card straddles blue and white, while staying safely inside
+       the padding-bottom zone so it never covers the frame or heading. */
+    margin-top: -8dvh;
+  }
+  .login-card { max-width: 460px; padding: 26px 32px; }
+  .login-brand { margin-bottom: 1.6dvh; }
+  .login-brand img { height: clamp(32px, 6dvh, 48px); margin-bottom: 0.8dvh; }
+  .login-brand__logos { gap: 14px; margin-bottom: 0.8dvh; }
+  .login-brand__logos img { height: clamp(30px, 5.6dvh, 46px); }
+  .login-brand h1 { font-size: 20px; }
+  .login-brand p { font-size: 12.5px; margin-top: 4px; }
+  .login-submit { margin-top: 14px; padding: 12px 22px !important; font-size: 14.5px !important; }
+  .login-field-gap { margin-top: 11px; }
+  .login-back-row { font-size: 12.5px; margin-top: 14px; }
+}
+
+/* ---------- Short browser windows: below a certain height there's no
+   surplus space left for the flex-grow ratio above to hand out, so the
+   hero and card need to shrink for real instead. ---------- */
+@media (min-width: 640px) and (max-height: 800px) {
+  .login-hero-band { padding: 1.5dvh 24px 6dvh; }
+  .login-hero-band__eyebrow { display: none; }
+  /* The frame stays big here — it's the padding around it that shrinks to
+     make room, not the photo itself. */
+  .login-hero-band__frame { max-width: min(460px, 48vw, 62dvh); margin-bottom: 5px; }
+  .login-hero-band__content h1 { font-size: 17px; margin-bottom: 2px; }
+  .login-form-zone { margin-top: -4.5dvh; padding-bottom: 1dvh; }
+  .login-card { padding: 12px 24px; }
+  .login-brand { margin-bottom: 4px; }
+  .login-brand img { height: 26px; margin-bottom: 3px; }
+  .login-brand__logos { gap: 8px; margin-bottom: 3px; }
+  .login-brand__logos img { height: 24px; }
+  .login-brand h1 { font-size: 16px; }
+  /* The "Student · Primary · sign in to continue" tagline is the cheapest
+     thing to drop when height is this tight — everything else here is a
+     form field or the school name, neither of which can go. */
+  .login-brand p { display: none; }
+  .login-submit { margin-top: 8px; padding: 9px 18px !important; font-size: 13px !important; }
+  .login-field-gap { margin-top: 8px; }
+  .login-back-row { font-size: 11px; margin-top: 8px; }
+}
+
+@media (min-width: 640px) and (max-height: 600px) {
+  .login-hero-band__frame { max-width: min(340px, 42vw, 50dvh); }
+  .login-hero-band { padding-bottom: 8dvh; }
+  .login-form-zone { margin-top: -4.5dvh; }
+  .login-card { padding: 8px 20px; }
+}
+
+/* ---------- Tall desktop monitors: the paragraph under the heading only
+   earns its keep once there's real room for it. ---------- */
+@media (min-width: 640px) and (min-height: 820px) {
+  .login-hero-band__content p { display: block; color: rgba(255, 255, 255, 0.86); font-size: 14.5px; line-height: 1.6; margin: 8px auto 0; }
+}
 
 .role-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 20px; }
 .role-picker button {
@@ -765,7 +1097,11 @@ html, body {
     height: 210px;
     min-height: 210px;
     padding: 22px 24px;
+    clip-path: none;
+    border-bottom: 4px solid var(--duga-gold);
   }
+  .login-visual__blob--a { width: 140px; height: 140px; top: -40px; right: -20px; }
+  .login-visual__blob--b { display: none; }
   .login-visual .login-visual-content { width: 100%; }
   .login-visual h2 { font-size: clamp(19px, 4.6vw, 26px); max-width: none; margin-top: 4px; }
   .login-visual p { display: none; }
@@ -778,10 +1114,16 @@ html, body {
     object-fit: cover;
   }
   .login-card { max-width: 420px; }
+  /* Admin banner's logo slide: small crest in the corner so it never covers the heading */
+  .login-visual .login-carousel-media.is-logo {
+    width: 84px; height: 84px; inset: 14px 14px auto auto; margin: 0;
+    background: #fff; border-radius: 16px; padding: 8px;
+  }
 }
 @media (max-width: 520px) {
   .login-visual { height: 180px; min-height: 180px; padding: 18px 20px; }
   .login-visual h2 { font-size: 19px; }
+  .login-visual .login-carousel-media.is-logo { width: 68px; height: 68px; }
 }
 
 /* ==========================================================================
@@ -790,7 +1132,7 @@ html, body {
 .role-landing {
   position: relative;
   min-height: 100vh;
-  background: #0a1524;
+  background: var(--duga-primary-ink, #14213a);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 440px;
 }
@@ -800,6 +1142,18 @@ html, body {
   position: relative;
   overflow: hidden;
   min-height: 100vh;
+  clip-path: url(#pr-login-zigzag);
+}
+.role-stage__blob {
+  position: absolute;
+  border-radius: 50%;
+  z-index: 2;
+  pointer-events: none;
+}
+.role-stage__blob--a { width: 260px; height: 260px; top: -70px; left: -60px; background: var(--duga-gold); opacity: 0.18; }
+.role-stage__blob--b { width: 160px; height: 160px; bottom: 10%; left: 8%; background: #fff; opacity: 0.1; }
+@media (max-width: 860px) {
+  .role-stage { clip-path: none; }
 }
 .role-stage-slide {
   position: absolute;
@@ -816,8 +1170,8 @@ html, body {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(1200px 600px at 50% 50%, rgba(10, 21, 36, 0.2) 0%, rgba(10, 21, 36, 0.7) 75%),
-    linear-gradient(180deg, rgba(10, 21, 36, 0.35) 0%, rgba(10, 21, 36, 0.45) 100%);
+    radial-gradient(1200px 600px at 50% 50%, rgba(20, 33, 58, 0.2) 0%, rgba(20, 33, 58, 0.7) 75%),
+    linear-gradient(180deg, rgba(20, 33, 58, 0.35) 0%, rgba(20, 33, 58, 0.45) 100%);
 }
 .role-stage-caption {
   position: absolute;
@@ -991,20 +1345,29 @@ html, body {
 }
 
 @media (max-width: 900px) {
-  .portal-main { margin-left: 0; }
-  .portal-sidebar {
-    left: 0; top: 0; bottom: 0; height: auto;
-    z-index: 300;
-    transform: translateX(-100%);
-    transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
-    width: min(264px, 85vw);
-    box-shadow: var(--duga-shadow-xl);
-  }
-  .portal-sidebar.open { transform: translateX(0); }
-  .portal-mobile-toggle { display: inline-flex; }
+  .portal-topnav__cats { display: none; }
+  /* The hamburger drawer already lists every page grouped by category, so
+     the sub-nav row would just be a second, redundant way to browse the
+     same active category on a screen with no room to spare for it. */
+  .portal-subnav { display: none; }
+  .portal-topnav__burger { display: inline-flex; }
+  .portal-mobile-scrim { display: block; }
+  .portal-mobile-menu { display: block; }
 }
 @media (min-width: 901px) {
-  .portal-mobile-toggle { display: none !important; }
+  .portal-topnav__burger { display: none !important; }
+}
+@media (max-width: 900px) {
+  /* One line for brand + burger, everything else (section switcher, user
+     name, bell, sign-out) wraps to its own row below instead of being
+     clipped off the right edge of a narrow viewport. */
+  .portal-topnav__row { flex-wrap: wrap; padding: 10px 14px; gap: 8px 10px; }
+  .portal-topnav__name { max-width: 200px; }
+  .portal-topnav__actions { margin-left: 0; width: 100%; justify-content: space-between; order: 3; }
+}
+@media (max-width: 480px) {
+  .portal-topnav__name { font-size: 13px; max-width: 150px; }
+  .portal-topnav__sub { display: none; }
 }
 
 /* ==========================================================================
@@ -1019,16 +1382,19 @@ body {
 }
 
 /* Sidebar */
-.portal-sidebar__name { font-weight: 800; font-size: 16.5px; }
-.portal-sidebar__sub { font-size: 12px; color: rgba(255, 255, 255, 0.78); font-weight: 700; }
-.portal-sidebar__foot { font-size: 14px; color: rgba(255, 255, 255, 0.66); }
-.portal-nav__section { font-size: 12px; color: rgba(255, 255, 255, 0.6); }
-.portal-nav a { font-size: 15px; font-weight: 700; }
+.portal-topnav__name { font-weight: 700; font-size: 15px; }
+.portal-topnav__sub { font-size: 11px; color: rgba(255, 255, 255, 0.78); font-weight: 700; }
+.portal-cat { font-size: 13.5px; font-weight: 700; }
+.portal-subnav__item { font-size: 13.5px; font-weight: 700; }
+.portal-mobile-menu__section { font-size: 12px; color: rgba(255, 255, 255, 0.6); }
+.portal-mobile-menu a { font-size: 15px; font-weight: 700; }
 
 /* Topbar */
-.portal-topbar__title { font-size: 18px; font-weight: 750; }
 .portal-topbar__user-name { font-size: 14px; font-weight: 700; }
-.portal-topbar__user-role { font-size: 12px; font-weight: 650; color: var(--duga-ink-2); }
+/* No color here — this rule runs after the topbar's own (correct, white-on-
+   navy) color rule above and would silently win the cascade and override it
+   back to a dark, near-invisible color if it set one. */
+.portal-topbar__user-role { font-size: 12px; font-weight: 650; }
 
 /* Notifications */
 .portal-notif-item { font-size: 15px; font-weight: 650; }
@@ -1102,8 +1468,8 @@ body {
   text-align: center;
   min-width: 0;
 }
-.parent-child-stat__value { font-weight: 800; font-size: 15px; color: var(--duga-ink-1, #0f172a); }
-.parent-child-stat__label { font-size: 10.5px; color: var(--duga-muted, #64748b); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
+.parent-child-stat__value { font-weight: 800; font-size: 15px; color: var(--duga-ink, #2c1620); }
+.parent-child-stat__label { font-size: 10.5px; color: var(--duga-muted, #6b5a60); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
 
 /* ---------- Classes drill-down ---------- */
 .classes-crumb {
@@ -1117,7 +1483,7 @@ body {
   border: 0;
   background: none;
   padding: 2px 4px;
-  color: var(--duga-primary, #1e3a8a);
+  color: var(--duga-primary, #9c3653);
   font-weight: 700;
   font-size: 13px;
   font-family: inherit;
@@ -1125,8 +1491,8 @@ body {
   border-radius: 6px;
 }
 .classes-crumb__link:hover { background: var(--duga-info-soft, #eef2ff); }
-.classes-crumb__sep { color: var(--duga-muted, #64748b); }
-.classes-crumb__current { font-weight: 700; color: var(--duga-ink-1, #0f172a); }
+.classes-crumb__sep { color: var(--duga-muted, #6b5a60); }
+.classes-crumb__current { font-weight: 700; color: var(--duga-ink, #2c1620); }
 .classes-drill {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
@@ -1148,20 +1514,20 @@ body {
 .classes-drill-card:hover {
   transform: translateY(-2px);
   box-shadow: var(--duga-shadow, 0 8px 24px rgba(15, 23, 42, 0.12));
-  border-color: var(--duga-gold, #d4af37);
+  border-color: var(--duga-gold, #c1873f);
 }
 .classes-drill-card__icon {
   width: 42px; height: 42px;
   border-radius: 12px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, var(--duga-primary, #1e3a8a), var(--duga-gold, #d4af37));
+  background: linear-gradient(135deg, var(--duga-primary, #9c3653), var(--duga-gold, #c1873f));
   color: #fff;
   margin-bottom: 4px;
 }
 .classes-drill-card--primary .classes-drill-card__icon { background: linear-gradient(135deg, var(--duga-teal, #0f766e), var(--duga-sky, #38bdf8)); }
-.classes-drill-card__title { font-weight: 800; font-size: 16px; color: var(--duga-ink-1, #0f172a); }
-.classes-drill-card__sub { font-size: 12.5px; color: var(--duga-muted, #64748b); line-height: 1.5; min-height: 38px; }
+.classes-drill-card__title { font-weight: 800; font-size: 16px; color: var(--duga-ink, #2c1620); }
+.classes-drill-card__sub { font-size: 12.5px; color: var(--duga-muted, #6b5a60); line-height: 1.5; min-height: 38px; }
 
 /* Dashboard monitoring cards: compact, readable operational signals. */
 .portal-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
@@ -1186,7 +1552,7 @@ body {
   margin-top: auto;
   padding-top: 8px;
 }
-.classes-drill-card__manage { font-size: 12.5px; font-weight: 700; color: var(--duga-primary, #1e3a8a); }
+.classes-drill-card__manage { font-size: 12.5px; font-weight: 700; color: var(--duga-primary, #9c3653); }
 
 .subject-list { display: grid; gap: 7px; }
 .subject-list__item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 0 9px 10px; border-bottom: 1px solid var(--duga-border); }
@@ -1293,7 +1659,9 @@ body {
 .duga-section-switcher__label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--duga-muted);
+  /* Sits on the topnav's dark navy gradient — var(--duga-muted) is a
+     dark-on-white color and was nearly unreadable here. */
+  color: rgba(255, 255, 255, 0.7);
   white-space: nowrap;
 }
 .duga-section-switcher__select {
@@ -1318,17 +1686,20 @@ body {
    order — an identical override living earlier in the file (inside the
    ≤560px block near .portal-topbar) was being silently beaten by this
    same-specificity base rule simply for coming first. */
-@media (max-width: 560px) {
-  .duga-section-switcher__select { max-width: 92px; min-width: 72px; flex-shrink: 0; }
+/* Below 900px the actions sit on their own full-width row, so the section
+   chooser can take the spare room instead of being squeezed to "All se…". */
+@media (max-width: 900px) {
+  .duga-section-switcher { flex: 1 1 auto; min-width: 0; max-width: 260px; margin-right: 0; }
+  .duga-section-switcher__select { max-width: none; min-width: 0; width: 100%; font-size: 14px !important; min-height: 40px; }
 }
 
 /* Print: strip portal chrome so in-page content (invoices, timetables,
-   report cards) prints cleanly without the sidebar, topbar or AI assistant. */
+   report cards) prints cleanly without the top nav or AI assistant. */
 @media print {
-  .portal-sidebar,
-  .portal-topbar,
-  .portal-sidebar-scrim,
-  .portal-mobile-toggle,
+  .portal-topnav,
+  .portal-subnav,
+  .portal-mobile-scrim,
+  .portal-mobile-menu,
   .portal-bell,
   .duga-ai,
   .duga-ai__fab,
@@ -1374,3 +1745,9 @@ body {
   font-weight: 700; text-decoration: none;
 }
 .lesson-content-html a:hover, .lesson-editor .ql-editor a:hover { text-decoration: underline; }
+
+/* Report sheet viewer — the rendered A4 sheet as a crisp image, scrollable,
+   never wider than the screen (works on phones, unlike an embedded PDF). */
+.rc-sheet-view { max-height: min(78vh, 1100px); overflow: auto; background: #e9edf3; border: 1px solid var(--duga-border); border-radius: 10px; padding: 12px; -webkit-overflow-scrolling: touch; }
+.rc-sheet-view img { display: block; width: 100%; max-width: 860px; height: auto; margin: 0 auto; background: #fff; box-shadow: 0 6px 22px rgba(20, 33, 58, 0.18); }
+@media (max-width: 600px) { .rc-sheet-view { padding: 6px; max-height: 72vh; } }

@@ -429,8 +429,8 @@ export default function ClassesPage() {
             <div className="classes-drill">
               <DrillCard icon="classes" title="Classes" subtitle="Class groups organised by school section" count={classes.length} label="classes" onClick={() => setView(section ? { name: "classes-list", section } : { name: "classes" })} />
               <DrillCard icon="notes" title="Subjects" subtitle="Subjects taught across your school sections" count={subjects.length} label="subjects" onClick={() => setView(section ? { name: "subjects-list", section } : { name: "subjects" })} />
-              <DrillCard icon="classes" title="Levels" subtitle="Stages per section, e.g. Basic 1, JSS 1" count={levels.length} label="levels" onClick={() => setView(section ? { name: "levels-list", section } : { name: "levels" })} />
-              <DrillCard icon="timetable" title="Sessions" subtitle="Academic years, e.g. 2025/2026" count={sessions.length} label="sessions" onClick={() => setView({ name: "sessions" })} />
+              <DrillCard icon="classes" title="Levels" subtitle="Stages per section, e.g. Primary 1, JSS 1" count={levels.length} label="levels" onClick={() => setView(section ? { name: "levels-list", section } : { name: "levels" })} />
+              <DrillCard icon="timetable" title="Sessions" subtitle="Academic years, e.g. 2026/2027" count={sessions.length} label="sessions" onClick={() => setView({ name: "sessions" })} />
               <DrillCard icon="classes" title="Sections" subtitle="Add, rename or remove your school sections" count={schoolSections.length} label="sections" onClick={() => setView({ name: "sections" })} />
             </div>
           )}
@@ -633,7 +633,7 @@ export default function ClassesPage() {
               return (
                 <Card title={`${view.section} levels`}>
                   <div style={{ fontSize: 13.5, color: "var(--duga-ink-2)", marginBottom: 12 }}>
-                    Levels group classes by stage (e.g. Basic 1, JSS 1, SS 1). Rename, reorder or remove them here — removing a level is blocked while it still has classes.
+                    Levels group classes by stage (e.g. Primary 1, JSS 1, SSS 1). Rename, reorder or remove them here — removing a level is blocked while it still has classes.
                   </div>
                   {sectionLevels.length === 0 ? (
                     <EmptyState title={`No ${view.section.toLowerCase()} levels yet`} hint={isAdmin ? "Create one with the “Add level” button above." : "Check back later."} />
@@ -728,8 +728,8 @@ export default function ClassesPage() {
         {!editingClass && (
           <>
             <div style={{ marginBottom: 12 }}>
-              {levels.length === 0 && <Alert tone="warning">No levels yet — add a level first (e.g. Basic 1, JSS 1) using the &quot;Add level&quot; button.</Alert>}
-              {sessions.length === 0 && <Alert tone="warning">No sessions yet — add a session first (e.g. 2025/2026) using the &quot;Add session&quot; button.</Alert>}
+              {levels.length === 0 && <Alert tone="warning">No levels yet — add a level first (e.g. Primary 1, JSS 1) using the &quot;Add level&quot; button.</Alert>}
+              {sessions.length === 0 && <Alert tone="warning">No sessions yet — add a session first (e.g. 2026/2027) using the &quot;Add session&quot; button.</Alert>}
             </div>
             <Field label="Level" required>
               <Select value={form.levelId ?? ""} onChange={(e) => setForm({ ...form, levelId: e.target.value })}>
@@ -824,19 +824,19 @@ export default function ClassesPage() {
       >
         {addKind === "level" && (
           <div style={{ marginBottom: 12 }}>
-            <Alert tone="info">Levels group classes by stage, e.g. Basic 1, JSS 1, SS 1.</Alert>
+            <Alert tone="info">Levels group classes by stage, e.g. Primary 1, JSS 1, SSS 1.</Alert>
           </div>
         )}
         {addKind === "session" && (
           <div style={{ marginBottom: 12 }}>
-            <Alert tone="info">Sessions are school years, e.g. 2025/2026.</Alert>
+            <Alert tone="info">Sessions are school years, e.g. 2026/2027.</Alert>
           </div>
         )}
         <Field label={addKind === "session" ? "Session name" : addKind === "section" ? "Section name" : "Name"} required>
           <Input
             value={addForm.name ?? ""}
             onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
-            placeholder={addKind === "session" ? "e.g. 2025/2026" : addKind === "section" ? "e.g. Nursery, Junior School" : addKind === "level" ? "e.g. Basic 1" : "e.g. Mathematics"}
+            placeholder={addKind === "session" ? "e.g. 2026/2027" : addKind === "section" ? "e.g. Nursery, Junior School" : addKind === "level" ? "e.g. Primary 1" : "e.g. Mathematics"}
           />
         </Field>
         {addKind !== "session" && addKind !== "section" && (

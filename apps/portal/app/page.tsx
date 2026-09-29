@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "@/components/icons";
-import { siteHomeUrl } from "@/lib/client/site";
+import ScallopDefs from "@/components/ScallopDefs";
+import LoginCarousel from "@/components/LoginCarousel";
 
 interface RoleOption {
   role: string;
@@ -22,24 +22,9 @@ const OPTIONS: RoleOption[] = [
   { role: "TEACHER", label: "Teacher", desc: "Scores, classes & learning content" },
 ];
 
-const FEATURED = [
-  { src: "/images/group pupils.png", label: "Primary students" },
-  { src: "/images/group 1 sec.png", label: "Secondary students" },
-  { src: "/images/sec reading.png", label: "Learning in action" },
-  { src: "/images/parent.png", label: "Parents & families" },
-  { src: "/images/teacher.jpg", label: "Our teachers" },
-  { src: "/images/single pupil.png", label: "Every child matters" },
-];
-
 export default function PortalLandingPage() {
   const router = useRouter();
   const [selected, setSelected] = useState<RoleOption | null>(null);
-  const [activeSlide, setActiveSlide] = useState(0);
-
-  useEffect(() => {
-    const interval = window.setInterval(() => setActiveSlide((s) => (s + 1) % FEATURED.length), 3500);
-    return () => window.clearInterval(interval);
-  }, []);
 
   function onSelect(value: string) {
     const opt = OPTIONS.find((o) => `${o.role}:${o.section ?? ""}` === value);
@@ -60,68 +45,72 @@ export default function PortalLandingPage() {
   }
 
   return (
-    <div className="role-landing">
-      <div className="role-stage">
-        {FEATURED.map((s, i) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={s.src}
-            src={s.src}
-            alt={s.label}
-            className={`role-stage-slide ${i === activeSlide ? "active" : ""}`}
-          />
-        ))}
-        <div className="role-stage-scrim" />
+    <div className="login-page" data-brand="primary">
+      <ScallopDefs />
 
-        <div className="role-stage-caption">
-          <span>School Portal</span>
-          <p>For students, teachers &amp; parents</p>
-        </div>
+      <section className="login-hero-band">
+        <div className="login-hero-band__pattern" aria-hidden="true" />
+        <span className="login-hero-band__corner-badge">School Portal</span>
 
-        <div className="role-stage-dots" aria-hidden="true">
-          {FEATURED.map((s, i) => (
-            <span key={s.src} title={s.label} className={i === activeSlide ? "active" : ""} />
-          ))}
-        </div>
-      </div>
+        <span className="login-hero-band__mini-star login-hero-band__mini-star--1" aria-hidden="true">✦</span>
+        <span className="login-hero-band__mini-star login-hero-band__mini-star--2" aria-hidden="true">✦</span>
+        <span className="login-hero-band__mini-star login-hero-band__mini-star--3" aria-hidden="true">✧</span>
+        <span className="login-hero-band__mini-star login-hero-band__mini-star--4" aria-hidden="true">✦</span>
+        <span className="login-hero-band__mini-star login-hero-band__mini-star--5" aria-hidden="true">✧</span>
 
-      <div className="role-card">
-        <div className="role-card-head">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="De Ultimate Glory Academy home">
-            <img src="/images/logo.png" alt="De Ultimate Glory Academy logo" />
-          </Link>
-          <h1>De Ultimate Glory Academy</h1>
-          <p>Welcome. Choose who you are to open the student &amp; family portal.</p>
-        </div>
+        <div className="login-hero-band__content">
+          <span className="login-hero-band__eyebrow">Welcome</span>
 
-        <div className="role-drop-field">
-          <select
-            className="role-drop-select"
-            onChange={(e) => onSelect(e.target.value)}
-            value={selected ? `${selected.role}:${selected.section ?? ""}` : ""}
-          >
-            <option value="" disabled>
-              Select your role…
-            </option>
-            <optgroup label="Students">
-              <option value="STUDENT:PRIMARY">Student — Primary</option>
-              <option value="STUDENT:SECONDARY">Student — Secondary</option>
-            </optgroup>
-            <option value="PARENT:">Parent</option>
-            <option value="TEACHER:">Teacher</option>
-          </select>
-        </div>
-
-        {selected && (
-          <div className="role-card-selected">
-            <strong>{selected.label}</strong>
-            <span>{selected.desc}</span>
-            <button type="button" className="duga-btn duga-btn--primary duga-btn--lg duga-btn--arrow" onClick={choose}>
-              Continue to sign in <ArrowRight size={16} className="mkt-arrow" />
-            </button>
+          <div className="login-hero-band__frame">
+            <LoginCarousel type="PRIMARY" />
           </div>
-        )}
+
+          <h1>For students, teachers &amp; parents</h1>
+          <p>Choose who you are to open the student &amp; family portal.</p>
+        </div>
+      </section>
+
+      <div className="login-form-zone">
+        <div className="login-card">
+          <div className="login-brand">
+            <div className="login-brand__logos">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/images/logo-prime-rose.png" alt="Prime Rose Academy logo" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/images/logo-unicorn.png" alt="Unicorn Cosmopolitan College logo" />
+            </div>
+            <h1>Prime Rose and Unicorn Cosmopolitan Academy</h1>
+            <p>Select your role to continue</p>
+          </div>
+
+          <div className="role-drop-field">
+            <select
+              className="role-drop-select"
+              onChange={(e) => onSelect(e.target.value)}
+              value={selected ? `${selected.role}:${selected.section ?? ""}` : ""}
+            >
+              <option value="" disabled>
+                Select your role…
+              </option>
+              <optgroup label="Students">
+                <option value="STUDENT:PRIMARY">Student — Primary</option>
+                <option value="STUDENT:SECONDARY">Student — Secondary</option>
+              </optgroup>
+              <option value="PARENT:">Parent</option>
+              <option value="TEACHER:">Teacher</option>
+            </select>
+          </div>
+
+          {selected && (
+            <div className="role-card-selected">
+              <strong>{selected.label}</strong>
+              <span>{selected.desc}</span>
+              <button type="button" className="duga-btn duga-btn--primary duga-btn--lg duga-btn--arrow login-submit" style={{ width: "100%", justifyContent: "center" }} onClick={choose}>
+                Continue to sign in <ArrowRight size={16} className="mkt-arrow" />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

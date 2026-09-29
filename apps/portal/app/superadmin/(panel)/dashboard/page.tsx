@@ -477,7 +477,7 @@ export default function SuperAdminDashboard() {
             <div className="portal-sidebar__logo">SA</div>
             <div>
               <div className="portal-topbar__title">Platform Admin Console</div>
-              <div style={{ fontSize: 11.5, color: "var(--duga-muted)" }}>De Ultimate Glory Academy</div>
+              <div style={{ fontSize: 11.5, color: "var(--duga-muted)" }}>Prime Rose & Unicorn Cosmopolitan Academy</div>
             </div>
           </div>
           <div className="portal-topbar__actions">
@@ -833,10 +833,10 @@ export default function SuperAdminDashboard() {
         </Field>
         {!ownerForm.schoolId && (
           <>
-            <Field label="New school name" hint="e.g. De Ultimate Glory Academy">
+            <Field label="New school name" hint="e.g. Prime Rose & Unicorn Cosmopolitan Academy">
               <Input value={ownerForm.schoolName ?? ""} onChange={(e) => setOwnerForm({ ...ownerForm, schoolName: e.target.value })} />
             </Field>
-            <Field label="Short name" hint="e.g. DUGA">
+            <Field label="Short name" hint="e.g. PRA">
               <Input value={ownerForm.schoolShortName ?? ""} onChange={(e) => setOwnerForm({ ...ownerForm, schoolShortName: e.target.value })} />
             </Field>
           </>
@@ -866,10 +866,10 @@ export default function SuperAdminDashboard() {
       {/* Add school modal */}
       <Modal open={schoolOpen} onClose={() => setSchoolOpen(false)} title="Add school">
         <Field label="School name">
-          <Input value={schoolForm.name ?? ""} onChange={(e) => setSchoolForm({ ...schoolForm, name: e.target.value })} placeholder="e.g. De Ultimate Glory Academy" />
+          <Input value={schoolForm.name ?? ""} onChange={(e) => setSchoolForm({ ...schoolForm, name: e.target.value })} placeholder="e.g. Prime Rose & Unicorn Cosmopolitan Academy" />
         </Field>
         <Field label="Short name">
-          <Input value={schoolForm.shortName ?? ""} onChange={(e) => setSchoolForm({ ...schoolForm, shortName: e.target.value })} placeholder="e.g. DUGA" />
+          <Input value={schoolForm.shortName ?? ""} onChange={(e) => setSchoolForm({ ...schoolForm, shortName: e.target.value })} placeholder="e.g. PRA" />
         </Field>
         <Field label="Domain" hint="Optional — a unique one is generated if left blank.">
           <Input value={schoolForm.domain ?? ""} onChange={(e) => setSchoolForm({ ...schoolForm, domain: e.target.value })} placeholder="school.example.com" />

@@ -7,7 +7,7 @@ import { assertSitePage } from "@/lib/site-gate";
 export const metadata: Metadata = {
   title: "News & Announcements",
   description:
-    "Latest news, announcements, achievements and updates from De Ultimate Glory Academy.",
+    "Latest news, announcements, achievements and updates from Prime Rose and Unicorn Cosmopolitan Academy.",
 };
 
 export default async function NewsPage() {
@@ -23,8 +23,8 @@ export default async function NewsPage() {
         title={heroTitle}
         subtitle={heroSubtitle}
       />
-      <section className="mkt-section">
-        <div className="mkt-container">
+      <section className="pr2p-section">
+        <div className="pr2p-container">
           <NewsList />
         </div>
       </section>

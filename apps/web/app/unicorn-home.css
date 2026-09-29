@@ -1,0 +1,118 @@
+/* ==========================================================================
+   Unicorn Cosmopolitan College homepage — a distinct, editorial/photo-led
+   template (guided by the school's own reference: full-bleed hero photo,
+   tri-panel strip, director's message with photo collage, icon-row
+   programme list, dark "why choose us" band, teacher grid). Slate-grey +
+   gold, NOT the Prime Rose playful blob/scallop language.
+   ========================================================================== */
+
+.uc2-container { max-width: 1180px; margin: 0 auto; padding: 0 max(20px, 4vw); }
+.uc2-section { padding: 84px 0; }
+.uc2-section--soft { background: var(--duga-surface); }
+.uc2-section--dark { background: var(--duga-primary-ink); }
+.uc2-head { text-align: center; max-width: 620px; margin: 0 auto 48px; }
+.uc2-kicker { display: inline-flex; align-items: center; gap: 8px; color: var(--duga-gold-dark); font-weight: 700; font-size: 12.5px; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 12px; }
+.uc2-kicker::before, .uc2-kicker::after { content: ""; width: 20px; height: 2px; background: var(--duga-gold); display: inline-block; }
+.uc2-head h2 { font-family: var(--duga-font-display); font-size: clamp(26px, 3.2vw, 38px); font-weight: 600; color: var(--duga-primary-ink); line-height: 1.2; margin: 0; }
+.uc2-head p { color: var(--duga-muted); margin-top: 12px; line-height: 1.7; }
+.uc2-btn { display: inline-flex; align-items: center; gap: 8px; padding: 14px 28px; font-weight: 700; font-size: 13.5px; letter-spacing: 0.02em; text-transform: uppercase; text-decoration: none; border: none; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.2s ease; }
+.uc2-btn:hover { transform: translateY(-2px); }
+.uc2-btn--solid { background: var(--duga-gold); color: var(--duga-primary-ink); box-shadow: 0 10px 24px -10px rgba(0,0,0,0.35); }
+.uc2-btn--outline { background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,0.6); }
+.uc2-btn--dark { background: var(--duga-primary-ink); color: #fff; }
+
+/* ---------- Hero ---------- */
+.uc2-hero { position: relative; min-height: 640px; display: flex; align-items: flex-end; overflow: hidden; background: var(--duga-primary-ink); }
+.uc2-hero__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.5; }
+.uc2-hero__scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(33,38,43,0.55) 0%, rgba(33,38,43,0.35) 45%, rgba(33,38,43,0.92) 100%); }
+.uc2-hero__inner { position: relative; z-index: 2; width: 100%; padding: 160px 0 0; text-align: center; }
+.uc2-hero__badge { width: 74px; height: 74px; border-radius: 50%; background: rgba(255,255,255,0.1); border: 1.5px solid rgba(255,255,255,0.4); display: grid; place-items: center; margin: 0 auto 22px; overflow: hidden; }
+.uc2-hero__badge img { width: 100%; height: 100%; object-fit: cover; }
+.uc2-hero__eyebrow { display: block; color: var(--duga-gold); font-size: 12.5px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 14px; }
+.uc2-hero h1 { font-family: var(--duga-font-display); font-size: clamp(32px, 5vw, 58px); font-weight: 600; color: #fff; line-height: 1.1; margin: 0 0 16px; }
+.uc2-hero p { color: rgba(255,255,255,0.82); font-size: 15.5px; max-width: 560px; margin: 0 auto 30px; line-height: 1.7; }
+.uc2-hero__cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.uc2-hero__dots { display: flex; gap: 8px; justify-content: center; margin-top: 40px; padding-bottom: 28px; position: relative; z-index: 2; }
+.uc2-hero__dots span { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.35); }
+.uc2-hero__dots span.active { background: var(--duga-gold); width: 22px; border-radius: 4px; }
+
+/* ---------- Tri-panel strip ---------- */
+.uc2-strip { display: grid; grid-template-columns: repeat(3, 1fr); }
+.uc2-strip__item { padding: 26px 20px; text-align: center; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.uc2-strip__item:nth-child(1) { background: var(--duga-primary); }
+.uc2-strip__item:nth-child(2) { background: var(--duga-gold-dark); }
+.uc2-strip__item:nth-child(3) { background: var(--duga-primary-ink); }
+.uc2-strip__item span { font-weight: 700; font-size: 13.5px; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* ---------- Director's message ---------- */
+.uc2-director { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr); gap: 56px; align-items: center; }
+.uc2-director__body p { color: var(--duga-ink-2); line-height: 1.8; margin: 18px 0; }
+.uc2-director__sign { font-family: var(--duga-font-display); font-size: 22px; color: var(--duga-primary-ink); margin-top: 10px; }
+.uc2-director__role { display: block; font-size: 13px; color: var(--duga-muted); margin-top: 2px; }
+.uc2-collage { position: relative; height: 420px; }
+.uc2-collage__main { position: absolute; left: 0; top: 10px; width: 62%; height: 84%; border-radius: 10px; overflow: hidden; box-shadow: var(--duga-shadow-lg); border: 6px solid #fff; }
+.uc2-collage__a { position: absolute; right: 0; top: 0; width: 44%; height: 46%; border-radius: 10px; overflow: hidden; box-shadow: var(--duga-shadow-md); border: 6px solid #fff; }
+.uc2-collage__b { position: absolute; right: 6%; bottom: 0; width: 40%; height: 42%; border-radius: 10px; overflow: hidden; box-shadow: var(--duga-shadow-md); border: 6px solid #fff; }
+.uc2-collage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.uc2-collage__badge { position: absolute; left: 8%; bottom: -6%; background: var(--duga-gold); color: var(--duga-primary-ink); padding: 14px 20px; border-radius: 10px; font-weight: 700; font-size: 13px; box-shadow: var(--duga-shadow-md); z-index: 2; text-align: center; line-height: 1.3; }
+
+/* ---------- What We Offer — icon row list ---------- */
+.uc2-offer-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 34px 48px; }
+.uc2-offer-item { display: flex; gap: 18px; align-items: flex-start; }
+.uc2-offer-item__icon { flex-shrink: 0; width: 52px; height: 52px; border-radius: 12px; background: var(--duga-primary-soft); color: var(--duga-primary); display: grid; place-items: center; }
+.uc2-offer-item h3 { font-family: var(--duga-font-display); font-size: 17px; font-weight: 600; color: var(--duga-primary-ink); margin: 0 0 6px; }
+.uc2-offer-item p { color: var(--duga-muted); font-size: 14px; line-height: 1.6; margin: 0; }
+
+/* ---------- Why choose us — dark band ---------- */
+.uc2-why { color: #fff; }
+.uc2-why .uc2-head h2 { color: #fff; }
+.uc2-why .uc2-head p { color: rgba(255,255,255,0.65); }
+.uc2-why-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px; }
+.uc2-why-item { text-align: center; padding: 8px 16px; }
+.uc2-why-item__icon { width: 64px; height: 64px; border-radius: 50%; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: var(--duga-gold); display: grid; place-items: center; margin: 0 auto 18px; }
+.uc2-why-item h3 { font-family: var(--duga-font-display); font-size: 17px; font-weight: 600; color: #fff; margin: 0 0 8px; }
+.uc2-why-item p { color: rgba(255,255,255,0.62); font-size: 13.5px; line-height: 1.65; margin: 0; }
+
+/* ---------- Testimonial — single quote card ---------- */
+.uc2-quote { max-width: 640px; margin: 0 auto; text-align: center; position: relative; }
+.uc2-quote__mark { font-family: var(--duga-font-display); font-size: 70px; color: var(--duga-gold); line-height: 1; opacity: 0.7; }
+.uc2-quote p { font-family: var(--duga-font-display); font-size: 20px; line-height: 1.6; color: var(--duga-primary-ink); margin: 0 0 24px; }
+.uc2-quote__author { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.uc2-quote__avatar { width: 46px; height: 46px; border-radius: 50%; background: var(--duga-primary); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.uc2-quote__author strong { display: block; font-size: 14.5px; color: var(--duga-primary-ink); }
+.uc2-quote__author span { font-size: 12.5px; color: var(--duga-muted); }
+.uc2-quote__nav { display: flex; gap: 10px; justify-content: center; margin-top: 30px; }
+.uc2-quote__nav button { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--duga-border-strong); background: #fff; color: var(--duga-primary-ink); cursor: pointer; display: grid; place-items: center; transition: background 0.2s ease, color 0.2s ease; }
+.uc2-quote__nav button.active { background: var(--duga-primary-ink); border-color: var(--duga-primary-ink); color: #fff; }
+
+/* ---------- Teacher grid ---------- */
+.uc2-team-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+.uc2-team-card { text-align: center; }
+.uc2-team-card__photo { aspect-ratio: 1/1.05; border-radius: 10px; overflow: hidden; background: var(--duga-primary-soft); margin-bottom: 14px; }
+.uc2-team-card__photo--fallback { display: grid; place-items: center; }
+.uc2-team-card__photo--fallback span { width: 64px; height: 64px; border-radius: 50%; background: var(--duga-primary); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+.uc2-team-card h3 { font-family: var(--duga-font-display); font-size: 15.5px; font-weight: 600; color: var(--duga-primary-ink); margin: 0 0 4px; }
+.uc2-team-card span { font-size: 12.5px; color: var(--duga-muted); }
+
+/* ---------- Enrolment advert banner (replaces a fabricated staff grid) ---------- */
+.uc2-ad { position: relative; overflow: hidden; padding: 72px 0; text-align: center; }
+.uc2-ad__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.5; }
+.uc2-ad__scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(33,38,43,0.82) 0%, rgba(33,38,43,0.9) 100%); }
+.uc2-ad__inner { position: relative; z-index: 2; }
+.uc2-ad__inner h2 { font-family: var(--duga-font-display); font-size: clamp(22px, 3vw, 32px); font-weight: 600; color: #fff; margin: 14px 0 10px; }
+.uc2-ad__inner p { color: rgba(255,255,255,0.72); margin: 0 0 26px; }
+
+/* ---------- Final CTA ---------- */
+.uc2-cta { background: var(--duga-primary-ink); color: #fff; text-align: center; padding: 64px 32px; }
+.uc2-cta h2 { font-family: var(--duga-font-display); font-size: clamp(24px, 3.2vw, 36px); font-weight: 600; color: #fff; margin: 0 0 14px; }
+.uc2-cta p { color: rgba(255,255,255,0.68); max-width: 480px; margin: 0 auto 28px; line-height: 1.7; }
+.uc2-cta__row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+
+@media (max-width: 860px) {
+  .uc2-director, .uc2-offer-grid, .uc2-why-grid { grid-template-columns: 1fr; }
+  /* width: its children are all absolutely positioned, so without an explicit
+     width the stacked grid item shrinks to 0 and the photos vanish. */
+  .uc2-collage { height: 340px; width: 100%; max-width: 420px; margin: 0 auto; }
+  .uc2-team-grid { grid-template-columns: repeat(2, 1fr); }
+  .uc2-strip { grid-template-columns: 1fr; }
+}

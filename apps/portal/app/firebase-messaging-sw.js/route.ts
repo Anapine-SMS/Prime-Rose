@@ -27,7 +27,7 @@ const messaging = firebase.messaging();
 // gets auto-displayed by Firebase's own SDK instead, silently skipping this
 // entirely on some Android/Chrome combinations.
 messaging.onBackgroundMessage((payload) => {
-  const title = payload.data?.title || "DUGA Portal";
+  const title = payload.data?.title || "PRA Portal";
   const body = payload.data?.body || "";
   const link = payload.data?.link || "/portal";
   self.registration.showNotification(title, {

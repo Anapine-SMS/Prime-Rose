@@ -302,8 +302,13 @@ export async function collateReportCards(opts: CollateOptions) {
     }
   }
   const classAverageBySubject: Record<string, number> = {};
+  // Highest-first copy of each subject's totals — a subject position is the
+  // score's place in this list (ties share a place), not its index in the
+  // class-register order subjectStudents is built in.
+  const rankedBySubject: Record<string, number[]> = {};
   for (const [key, totals] of Object.entries(subjectStudents)) {
     classAverageBySubject[key] = totals.length ? Math.round((totals.reduce((a: number, b: number) => a + b, 0) / totals.length) * 100) / 100 : 0;
+    rankedBySubject[key] = [...totals].sort((a: number, b: number) => b - a);
   }
 
   const allAverages = students.map((s: StudentRow) => {
@@ -397,8 +402,7 @@ export async function collateReportCards(opts: CollateOptions) {
     const ca = row?.ca ?? 0;
     const exam = row?.exam ?? 0;
     const score = row?.total ?? 0;
-    const subjScores = subjectStudents[subjectKey] ?? [];
-    const subjPosition = subjScores.indexOf(score) + 1;
+    const subjPosition = (rankedBySubject[subjectKey] ?? []).indexOf(score) + 1;
     const { grade, remark } = computeGrade(score, scale);
     const itemData = {
       ca,

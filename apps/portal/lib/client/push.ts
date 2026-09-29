@@ -145,7 +145,7 @@ export async function startForegroundPushListener(): Promise<void> {
     // Data-only message (see push.ts server-side) — title/body/link all
     // live under data, not the (unused) notification field.
     const data = payload.data as Record<string, string> | undefined;
-    const title = data?.title || "DUGA Portal";
+    const title = data?.title || "PRA Portal";
     const body = data?.body || "";
     const link = data?.link || "/portal";
     // vibrate on the Notification options only takes effect on platforms

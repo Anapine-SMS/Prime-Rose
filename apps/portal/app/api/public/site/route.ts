@@ -29,7 +29,7 @@ async function loadPta(schoolId: string) {
 
 export async function GET(request: NextRequest) {
   try {
-    const domain = String(request.nextUrl.searchParams.get("domain") || "").trim().toLowerCase() || "dugaakwanga.com";
+    const domain = String(request.nextUrl.searchParams.get("domain") || "").trim().toLowerCase() || "primeroseandunicorncosmopolitanacademy.com";
     const school = await prisma.school.findFirst({
       where: { domain },
       select: {
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
       prisma.galleryImage.findMany({
         where: { schoolId: school.id },
         orderBy: { createdAt: "desc" },
-        select: { id: true, title: true, category: true, url: true, alt: true, createdAt: true },
+        select: { id: true, title: true, category: true, section: true, url: true, alt: true, createdAt: true },
       }),
       prisma.newsPost.findMany({
         where: { schoolId: school.id, isPublished: true },

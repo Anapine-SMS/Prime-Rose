@@ -33,7 +33,7 @@ export default function HomeGalleryPreview() {
               Photos coming soon
             </h3>
             <p style={{ color: "var(--duga-muted)", maxWidth: 420, margin: "0 auto", lineHeight: 1.7 }}>
-              We are capturing moments from campus life — classes, events and everyday joy at DUGA.
+              We are capturing moments from campus life — classes, events and everyday joy at Prime Rose.
               They will appear here shortly.
             </p>
           </div>

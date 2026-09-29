@@ -5,8 +5,8 @@ import { useSiteContent } from "@/lib/use-site";
 import type { SiteStat } from "@/lib/site-data";
 
 const FALLBACK = {
-  eyebrow: "Admissions Open · 2025/2026 Session",
-  lead: "Imparting the Winning Wisdom. A co-educational Primary and Secondary school in Akwanga, Nasarawa State — where academic rigour, modern technology and strong moral values come together to shape the next generation of Nigerian leaders.",
+  eyebrow: "Admissions Open · 2026/2027 Session",
+  lead: "Prime Rose and Unicorn Cosmopolitan Academy is a co-educational Kindergarten, Nursery, Primary and Secondary school in Akobo, Ibadan — where academic rigour, modern technology and strong moral values come together to shape the next generation of Nigerian leaders.",
   stats: [
     { value: 20, suffix: "+", label: "Years" },
     { value: 1200, suffix: "+", label: "Students" },

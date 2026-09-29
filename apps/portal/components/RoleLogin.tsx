@@ -5,40 +5,43 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { postForm } from "@/lib/client/api";
 import { ArrowRight } from "@/components/icons";
-import LoginCarousel from "@/components/LoginCarousel";
 import { PasswordInput } from "@/components/PasswordInput";
+import ScallopDefs from "@/components/ScallopDefs";
+import LoginCarousel from "@/components/LoginCarousel";
 
 export interface RoleLoginConfig {
   /** Auth role sent to the API */
   role: "STUDENT" | "PARENT" | "TEACHER";
   /** Section for students (primary / secondary) */
   section?: "PRIMARY" | "SECONDARY";
-  /** Carousel set to show (strictly matches this role) */
+  /** Carousel set to show (strictly matches this role) — kept for prop
+   * compatibility with the login routes; no longer rendered. */
   carouselType: "PRIMARY" | "SECONDARY" | "PARENT" | "TEACHER";
-  /** Demo credentials shown on this page */
-  email: string;
-  password: string;
   /** Card heading */
   title: string;
   /** Breadcrumb-ish label on top of the panel */
   tag: string;
-  /** Headline on the visual side */
+  /** Headline on the hero band */
   kicker: string;
 }
 
-const DEMO: RoleLoginConfig = {
+const DEFAULTS: RoleLoginConfig = {
   role: "STUDENT",
   section: "PRIMARY",
   carouselType: "PRIMARY",
-  email: "student@deultimateglory.com",
-  password: "password123",
   title: "Student Portal",
   tag: "Student · Primary",
   kicker: "Primary Portal",
 };
 
-export default function RoleLogin({ config = DEMO }: { config?: Partial<RoleLoginConfig> }) {
-  const cfg: RoleLoginConfig = { ...DEMO, ...config };
+export default function RoleLogin({ config = DEFAULTS }: { config?: Partial<RoleLoginConfig> }) {
+  const cfg: RoleLoginConfig = { ...DEFAULTS, ...config };
+  // A parent/teacher login isn't tied to one section, so it defaults to
+  // Prime Rose — only the two student logins know their section for sure.
+  const brand = cfg.section === "SECONDARY" ? "secondary" : "primary";
+  const schoolName = brand === "secondary" ? "Unicorn Cosmopolitan College" : "Prime Rose Academy";
+  const logo = brand === "secondary" ? "/images/logo-unicorn.png" : "/images/logo-prime-rose.png";
+
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -66,30 +69,40 @@ export default function RoleLogin({ config = DEMO }: { config?: Partial<RoleLogi
   }
 
   return (
-    <div className="login-wrap">
-      <div className="login-visual">
-        <LoginCarousel type={cfg.carouselType} />
-        <div className="login-visual-content">
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 14, fontWeight: 800, letterSpacing: "0.16em", textTransform: "uppercase", color: "#ffffff", textShadow: "0 1px 8px rgba(0,0,0,0.45)" }}>
-            Welcome back
-          </span>
-          <h2>{cfg.kicker} — everything you need, <em>in one place</em></h2>
-          <p>
-            Securely sign in to view results, fees, attendance, timetables, assignments and school
-            messages — a private space for the De Ultimate Glory Academy family.
-          </p>
-        </div>
-      </div>
+    <div className="login-page" data-brand={brand}>
+      <ScallopDefs />
 
-      <div className="login-panel">
+      <section className="login-hero-band">
+        <div className="login-hero-band__pattern" aria-hidden="true" />
+
+        <span className="login-hero-band__corner-badge">{schoolName.split(" ")[0]} Portal</span>
+
+        {/* Scattered decorative stars — kept still, not part of the carousel */}
+        <span className="login-hero-band__mini-star login-hero-band__mini-star--1" aria-hidden="true">✦</span>
+        <span className="login-hero-band__mini-star login-hero-band__mini-star--2" aria-hidden="true">✦</span>
+        <span className="login-hero-band__mini-star login-hero-band__mini-star--3" aria-hidden="true">✧</span>
+        <span className="login-hero-band__mini-star login-hero-band__mini-star--4" aria-hidden="true">✦</span>
+        <span className="login-hero-band__mini-star login-hero-band__mini-star--5" aria-hidden="true">✧</span>
+
+        <div className="login-hero-band__content">
+          <span className="login-hero-band__eyebrow">Welcome back</span>
+
+          <div className="login-hero-band__frame">
+            <LoginCarousel type={cfg.carouselType} />
+          </div>
+
+          <h1>{cfg.kicker}</h1>
+          <p>Sign in to view results, fees, attendance, timetables, assignments and school messages.</p>
+        </div>
+      </section>
+
+      <div className="login-form-zone">
         <div className="login-card">
           <div className="login-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <Link href="/" aria-label="Back to portal home">
-              <img src="/images/logo.png" alt="De Ultimate Glory Academy logo" />
-            </Link>
-            <h1>De Ultimate Glory Academy</h1>
-            <p>{cfg.tag} — sign in to continue</p>
+            <img src={logo} alt={`${schoolName} logo`} />
+            <h1>{schoolName}</h1>
+            <p>{cfg.tag} &middot; sign in to continue</p>
           </div>
 
           <form onSubmit={submit} autoComplete="off">
@@ -110,7 +123,7 @@ export default function RoleLogin({ config = DEMO }: { config?: Partial<RoleLogi
               required
             />
 
-            <label className="duga-field__label" htmlFor="role-password" style={{ marginTop: 14 }}>Password</label>
+            <label className="duga-field__label login-field-gap" htmlFor="role-password">Password</label>
             <PasswordInput
               id="role-password"
               value={password}
@@ -121,23 +134,23 @@ export default function RoleLogin({ config = DEMO }: { config?: Partial<RoleLogi
             />
 
             {error && (
-              <div className="duga-alert" style={{ background: "var(--duga-danger-soft)", color: "var(--duga-danger)", marginTop: 14 }}>
+              <div className="duga-alert login-field-gap" style={{ background: "var(--duga-danger-soft)", color: "var(--duga-danger)" }}>
                 {error}
               </div>
             )}
 
             <button
-              className="duga-btn duga-btn--primary duga-btn--lg duga-btn--arrow"
+              className="duga-btn duga-btn--primary duga-btn--lg duga-btn--arrow login-submit"
               type="submit"
               disabled={loading}
-              style={{ width: "100%", marginTop: 20, justifyContent: "center" }}
+              style={{ width: "100%", justifyContent: "center" }}
             >
               {loading ? "Signing in…" : <>Sign in <ArrowRight size={16} className="mkt-arrow" /></>}
             </button>
           </form>
 
-          <p style={{ fontSize: 13.5, fontWeight: 700, color: "var(--duga-ink-1)", marginTop: 20, textAlign: "center" }}>
-            <Link href="/" className="mkt-link-arrow" style={{ display: "inline-flex", fontWeight: 800 }}>
+          <p className="login-back-row">
+            <Link href="/" className="login-back-link">
               Choose a different role
             </Link>
           </p>

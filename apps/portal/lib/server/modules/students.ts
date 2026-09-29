@@ -266,7 +266,7 @@ export const studentsModule: Module = {
 
     const admissionNumber =
       str(b.admissionNumber) ??
-      `DUGA/${classGroup.levelId.slice(0, 3).toUpperCase()}/${new Date().getFullYear()}/${String(
+      `PRA/${classGroup.levelId.slice(0, 3).toUpperCase()}/${new Date().getFullYear()}/${String(
         (await prisma.student.count({ where: { schoolId } })) + 1,
       ).padStart(4, "0")}`;
 

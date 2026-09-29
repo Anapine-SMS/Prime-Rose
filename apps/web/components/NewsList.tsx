@@ -4,9 +4,11 @@ import Link from "next/link";
 import { Reveal } from "@/components/motion";
 import { ArrowRight } from "@/components/icons";
 import { useSiteContent } from "@/lib/use-site";
+import { useBrand } from "@/lib/brand-context";
 
 export default function NewsList() {
   const { news, loading } = useSiteContent();
+  const { config } = useBrand();
 
   if (loading) {
     return <p style={{ textAlign: "center", color: "var(--duga-muted)", padding: "40px 0" }}>Loading news…</p>;
@@ -20,7 +22,7 @@ export default function NewsList() {
             No news yet
           </h3>
           <p style={{ color: "var(--duga-muted)", maxWidth: 420, margin: "0 auto", lineHeight: 1.7 }}>
-            Announcements, achievements and updates from De Ultimate Glory Academy will be posted here
+            Announcements, achievements and updates from {config.name} will be posted here
             soon. Check back shortly.
           </p>
         </div>
@@ -29,18 +31,18 @@ export default function NewsList() {
   }
 
   return (
-    <div className="mkt-grid mkt-grid--3">
+    <div className="pr2p-grid-3">
       {news.map((n, i) => (
         <Reveal key={n.slug} delay={(i % 3) * 90}>
-          <Link href={`/news/${n.slug}`} className="mkt-card" style={{ display: "block", minHeight: 220 }}>
+          <Link href={`/news/${n.slug}`} className="pr2p-card" style={{ display: "block", minHeight: 220, textDecoration: "none" }}>
             <div style={{ display: "flex", gap: 12, fontSize: 12, color: "var(--duga-muted)", marginBottom: 12 }}>
-              <span style={{ fontWeight: 700, color: "var(--duga-primary)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{n.category}</span>
+              <span style={{ fontWeight: 700, color: "var(--duga-primary-dark)", textTransform: "uppercase", letterSpacing: "0.08em" }}>{n.category}</span>
               <span>{n.publishedAt ? new Date(n.publishedAt).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" }) : ""}</span>
             </div>
-            <h3 style={{ fontFamily: "var(--duga-font-display)", fontSize: 21, fontWeight: 640, color: "var(--duga-primary-ink)", lineHeight: 1.25 }}>{n.title}</h3>
+            <h3>{n.title}</h3>
             <p style={{ marginTop: 10 }}>{n.excerpt}</p>
-            <span className="mkt-link-arrow">
-              Read story <ArrowRight size={15} className="mkt-arrow" />
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 14, fontWeight: 700, fontSize: 13.5, color: "var(--duga-primary-dark)" }}>
+              Read story <ArrowRight size={15} />
             </span>
           </Link>
         </Reveal>

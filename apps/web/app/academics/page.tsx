@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import PageHero from "@/components/PageHero";
+import AcademicsPageHero from "@/components/AcademicsPageHero";
 import Photo from "@/components/Photo";
 import { Reveal } from "@/components/motion";
 import { getPageContent } from "@/lib/site-data";
 import { assertSitePage } from "@/lib/site-gate";
-import { ArrowRight, Beaker } from "@/components/icons";
+import { ArrowRight } from "@/components/icons";
+import { BrandOnly } from "@/lib/brand-context";
+import SubjectsGrid from "@/components/SubjectsGrid";
+import BeyondClassroom from "@/components/BeyondClassroom";
 import type { PageCard } from "@duga/core";
 
 export const metadata: Metadata = {
   title: "Academics",
   description:
-    "Overview of the Primary and Secondary academic programmes at De Ultimate Glory Academy, Akwanga.",
+    "Overview of the Primary and Secondary academic programmes at Prime Rose and Unicorn Cosmopolitan Academy, Akobo, Ibadan.",
 };
 
 function cards(value: unknown): PageCard[] {
@@ -19,19 +22,21 @@ function cards(value: unknown): PageCard[] {
 }
 
 const SUBJECTS_PRIMARY = [
-  "English Studies", "Mathematics", "Basic Science & Technology", "Computer Studies",
+  "English Studies", "Mathematics", "Basic Science", "Computer Studies",
   "Social Studies", "Civic Education", "Christian Religious Studies", "Quantitative & Verbal Reasoning",
-  "Creative Arts", "Physical & Health Education", "Hausa / Arabic (optional)",
+  "Creative Arts", "Physical & Health Education", "Coding & Robotics",
 ];
 
 const SUBJECTS_JSS = [
   "English Language", "Mathematics", "Basic Science", "Basic Technology", "Computer Studies",
   "Social Studies", "Civic Education", "CRS", "Business Studies", "Fine Arts", "Physical & Health Education",
+  "Coding & Robotics",
 ];
 
 const SUBJECTS_SSS = [
   "English Language", "Mathematics", "Biology", "Physics", "Chemistry", "Further Mathematics",
   "Economics", "Commerce", "Literature-in-English", "Government", "CRS", "Geography", "Computer Studies",
+  "Coding & Robotics",
 ];
 
 function strList(value: string | string[] | PageCard[] | undefined, fallback: string[]): string[] {
@@ -40,15 +45,13 @@ function strList(value: string | string[] | PageCard[] | undefined, fallback: st
 
 function ProgramCards({ programs, delayBase }: { programs: PageCard[]; delayBase: number }) {
   return (
-    <div className="mkt-grid mkt-grid--3">
+    <div className="pr2p-grid-3">
       {programs.map((p, i) => (
         <Reveal key={p.id} delay={delayBase + i * 90}>
-          <div className="mkt-card">
-            <span className="mkt-kicker" style={{ marginBottom: 10, display: "inline-flex" }}>
-              {p.subtitle}
-            </span>
-            <h3 style={{ fontSize: 19 }}>{p.title}</h3>
-            <ul className="mkt-check-list" style={{ marginTop: 14 }}>
+          <div className="pr2p-card">
+            <span className="pr2p-tag">{p.subtitle}</span>
+            <h3>{p.title}</h3>
+            <ul className="pr2p-check-list" style={{ marginTop: 14 }}>
               {(p.list ?? []).map((pt) => (
                 <li key={pt}>{pt}</li>
               ))}
@@ -63,8 +66,6 @@ function ProgramCards({ programs, delayBase }: { programs: PageCard[]; delayBase
 export default async function AcademicsPage() {
   await assertSitePage("academics");
   const { page } = await getPageContent("academics");
-  const heroTitle = String(page.heroTitle ?? "");
-  const heroSubtitle = String(page.heroSubtitle ?? "");
   const primaryKicker = String(page.primaryKicker ?? "");
   const primaryHeading = String(page.primaryHeading ?? "");
   const primaryText = String(page.primaryText ?? "");
@@ -84,136 +85,108 @@ export default async function AcademicsPage() {
   const ctaLabel = String(page.ctaLabel ?? "");
   const primaryPrograms = cards(page.primaryProgramCards);
   const secondaryPrograms = cards(page.secondaryProgramCards);
-  const extraCards = cards(page.extraCards);
-  const primaryImage1 = String(page.primaryImage1 ?? "") || "/images/pupil hands up.png";
-  const primaryImage2 = String(page.primaryImage2 ?? "") || "/images/single pupil.png";
-  const secondaryImage1 = String(page.secondaryImage1 ?? "") || "/images/sec reading.png";
-  const secondaryImage2 = String(page.secondaryImage2 ?? "") || "/images/single sec girl.png";
-  const extraImage1 = String(page.extraImage1 ?? "") || "/images/single sec boy.png";
-  const extraImage2 = String(page.extraImage2 ?? "") || "/images/sec reading.png";
+  const primaryImage1 = String(page.primaryImage1 ?? "") || "/images/prime-rose/hands-up-class.jpg";
+  const primaryImage2 = String(page.primaryImage2 ?? "") || "/images/prime-rose/writing-class.jpg";
+  const secondaryImage1 = String(page.secondaryImage1 ?? "") || "/images/unicorn/classroom.jpg";
+  const secondaryImage2 = String(page.secondaryImage2 ?? "") || "/images/unicorn/computer-lab.jpg";
+  const extraImage1 = String(page.extraImage1 ?? "") || "/images/unicorn/flying-colours.jpg";
+  const extraImage2 = String(page.extraImage2 ?? "") || "/images/unicorn/students-laughing.jpg";
 
   return (
     <>
-      <PageHero
-        kicker="Academics"
-        title={heroTitle}
-        subtitle={heroSubtitle}
-      />
+      <AcademicsPageHero />
 
-      {/* Primary */}
-      <section className="mkt-section" id="primary">
-        <div className="mkt-container">
-          <div className="mkt-section-head">
-            <Reveal>
-              <span className="mkt-kicker">{primaryKicker}</span>
-              <h2 className="mkt-h2">{primaryHeading}</h2>
-              <p>{primaryText}</p>
-            </Reveal>
-          </div>
-          <ProgramCards programs={primaryPrograms} delayBase={0} />
-          <Reveal delay={80}>
-            <div className="mkt-grid mkt-grid--editorial" style={{ marginTop: 40 }}>
-              <Photo src={primaryImage1} alt="Primary pupils raising their hands" ratio="wide" caption="Engaged, eager learners" fit />
-              <Photo src={primaryImage2} alt="A primary pupil concentrating" ratio="wide" caption="Focused learning" fit />
-            </div>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* Secondary */}
-      <section className="mkt-section mkt-section--soft" id="secondary">
-        <div className="mkt-container">
-          <div className="mkt-section-head">
-            <Reveal>
-              <span className="mkt-kicker">{secondaryKicker}</span>
-              <h2 className="mkt-h2">{secondaryHeading}</h2>
-              <p>{secondaryText}</p>
-            </Reveal>
-          </div>
-          <ProgramCards programs={secondaryPrograms} delayBase={0} />
-          <Reveal delay={80}>
-            <div className="mkt-grid mkt-grid--editorial" style={{ marginTop: 40 }}>
-              <Photo src={secondaryImage1} alt="A secondary student reading" ratio="wide" caption="Independent study" fit />
-              <Photo src={secondaryImage2} alt="A secondary school girl" ratio="wide" caption="Ambition, daily" fit />
-            </div>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* Subjects offered */}
-      <section className="mkt-section">
-        <div className="mkt-container">
-          <div className="mkt-section-head mkt-section-head--center">
-            <Reveal>
-              <span className="mkt-kicker">{subjectsKicker}</span>
-              <h2 className="mkt-h2">{subjectsHeading}</h2>
-            </Reveal>
-          </div>
-          <div className="mkt-grid mkt-grid--3">
-            {[
-              { title: "Primary (1 – 6)", items: subjectsPrimary },
-              { title: "Junior Secondary (JSS)", items: subjectsJss },
-              { title: "Senior Secondary (SSS)", items: subjectsSss },
-            ].map((s, i) => (
-              <Reveal key={s.title} delay={i * 100}>
-                <div className="mkt-card">
-                  <h3 style={{ fontFamily: "var(--duga-font-display)", fontSize: 21, fontWeight: 640 }}>{s.title}</h3>
-                  <ul className="mkt-check-list" style={{ marginTop: 16 }}>
-                    {s.items.map((sub) => (
-                      <li key={sub}>{sub}</li>
-                    ))}
-                  </ul>
-                </div>
+      {/* Primary — Prime Rose Academy only */}
+      <BrandOnly brand="PRIMARY">
+        <section className="pr2p-section" id="primary">
+          <div className="pr2p-container">
+            <div className="pr2p-head">
+              <Reveal>
+                <span className="pr2p-kicker">{primaryKicker}</span>
+                <h2 className="pr2p-h2">{primaryHeading}</h2>
+                <p className="pr2p-lead">{primaryText}</p>
               </Reveal>
-            ))}
+            </div>
+            <ProgramCards programs={primaryPrograms} delayBase={0} />
+            <Reveal delay={80}>
+              <div className="pr2p-grid-2" style={{ marginTop: 40 }}>
+                <div className="pr2p-map-wrap"><Photo src={primaryImage1} alt="Primary pupils raising their hands" ratio="wide" caption="Engaged, eager learners" fit /></div>
+                <div className="pr2p-map-wrap"><Photo src={primaryImage2} alt="A primary pupil concentrating" ratio="wide" caption="Focused learning" fit /></div>
+              </div>
+            </Reveal>
           </div>
+        </section>
+      </BrandOnly>
+
+      {/* Secondary — Unicorn Cosmopolitan College only */}
+      <BrandOnly brand="SECONDARY">
+        <section className="pr2p-section pr2p-section--soft" id="secondary">
+          <div className="pr2p-container">
+            <div className="pr2p-head">
+              <Reveal>
+                <span className="pr2p-kicker">{secondaryKicker}</span>
+                <h2 className="pr2p-h2">{secondaryHeading}</h2>
+                <p className="pr2p-lead">{secondaryText}</p>
+              </Reveal>
+            </div>
+            <ProgramCards programs={secondaryPrograms} delayBase={0} />
+            <Reveal delay={80}>
+              <div className="pr2p-grid-2" style={{ marginTop: 40 }}>
+                <div className="pr2p-map-wrap"><Photo src={secondaryImage1} alt="A secondary student reading" ratio="wide" caption="Independent study" fit /></div>
+                <div className="pr2p-map-wrap"><Photo src={secondaryImage2} alt="A secondary school girl" ratio="wide" caption="Ambition, daily" fit /></div>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+      </BrandOnly>
+
+      {/* Subjects offered — only the columns relevant to the selected school */}
+      <section className="pr2p-section">
+        <div className="pr2p-container">
+          <div className="pr2p-head">
+            <Reveal>
+              <span className="pr2p-kicker">{subjectsKicker}</span>
+              <h2 className="pr2p-h2">{subjectsHeading}</h2>
+            </Reveal>
+          </div>
+          <SubjectsGrid primary={subjectsPrimary} jss={subjectsJss} sss={subjectsSss} />
         </div>
       </section>
 
       {/* Beyond the classroom */}
-      <section className="mkt-section mkt-section--soft">
-        <div className="mkt-container">
-          <div className="mkt-section-head mkt-section-head--center">
+      <section className="pr2p-section pr2p-section--soft">
+        <div className="pr2p-container">
+          <div className="pr2p-head">
             <Reveal>
-              <span className="mkt-kicker">{extraKicker}</span>
-              <h2 className="mkt-h2">{extraHeading}</h2>
-              <p>{extraText}</p>
+              <span className="pr2p-kicker">{extraKicker}</span>
+              <h2 className="pr2p-h2">{extraHeading}</h2>
+              <p className="pr2p-lead">{extraText}</p>
             </Reveal>
           </div>
-          <div className="mkt-grid mkt-grid--3">
-            {extraCards.map((e, i) => (
-              <Reveal key={e.id} delay={(i % 3) * 90}>
-                <div className="mkt-card">
-                  <div className="mkt-icon"><Beaker size={23} /></div>
-                  <h3>{e.title}</h3>
-                  <p>{e.text}</p>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-          <Reveal delay={100}>
-            <div className="mkt-grid mkt-grid--editorial" style={{ marginTop: 44 }}>
-              <Photo src={extraImage1} alt="A secondary school boy in uniform" ratio="wide" caption="Pride in uniform" fit />
-              <Photo src={extraImage2} alt="A secondary student reading" ratio="wide" caption="The joy of learning" fit />
-            </div>
-          </Reveal>
+          <BeyondClassroom
+            primaryImage1="/images/prime-rose/music-ensemble.jpg"
+            primaryImage2="/images/prime-rose/handprint-joy.jpg"
+            secondaryImage1={extraImage1}
+            secondaryImage2={extraImage2}
+          />
         </div>
       </section>
 
       {/* CTA */}
-      <section className="mkt-section mkt-section--dark">
-        <div className="mkt-container" style={{ textAlign: "center" }}>
-          <Reveal>
-            <span className="mkt-kicker mkt-kicker--light" style={{ justifyContent: "center" }}>{ctaKicker}</span>
-            <h2 className="mkt-h2" style={{ marginTop: 14 }}>
-              {ctaHeading}
-            </h2>
-            <div style={{ marginTop: 28 }}>
-              <Link href="/apply" className="duga-btn mkt-btn--light duga-btn--lg duga-btn--arrow">
-                {ctaLabel} <ArrowRight size={17} className="mkt-arrow" />
-              </Link>
+      <section className="pr2-section pr2-section--soft">
+        <div className="pr2-container">
+          <div className="pr2-cta">
+            <div className="pr2-cta__blob" aria-hidden="true" />
+            <div className="pr2-cta__body" style={{ maxWidth: "none", textAlign: "center", margin: "0 auto" }}>
+              <span className="pr2p-hero__kicker">{ctaKicker}</span>
+              <h2>{ctaHeading}</h2>
+              <div style={{ marginTop: 12 }}>
+                <Link href="/apply" className="pr2-btn pr2-btn--light">
+                  {ctaLabel} <ArrowRight size={17} />
+                </Link>
+              </div>
             </div>
-          </Reveal>
+          </div>
         </div>
       </section>
     </>

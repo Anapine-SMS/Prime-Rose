@@ -9,27 +9,29 @@ interface CarouselItem {
 
 const CAROUSEL_DATA: Record<string, CarouselItem[]> = {
   PRIMARY: [
-    { type: "video", src: "/videos/pupils group video.mp4" },
-    { type: "image", src: "/images/group pupils.png" },
-    { type: "image", src: "/images/pupil hands up.png" },
-    { type: "image", src: "/images/single pupil.png" },
-    { type: "image", src: "/images/primarypupil.png" },
+    { type: "image", src: "/images/prime-rose/hands-up-class.jpg" },
+    { type: "image", src: "/images/prime-rose/handprint-joy.jpg" },
+    { type: "image", src: "/images/prime-rose/colouring-fun.jpg" },
+    { type: "image", src: "/images/prime-rose/classroom-clapping.jpg" },
+    { type: "image", src: "/images/prime-rose/music-ensemble.jpg" },
   ],
   SECONDARY: [
-    { type: "video", src: "/videos/sec video.mp4" },
-    { type: "image", src: "/images/sec group 2.png" },
-    { type: "image", src: "/images/sec reading.png" },
-    { type: "image", src: "/images/group 1 sec.png" },
-    { type: "image", src: "/images/single sec boy.png" },
-    { type: "image", src: "/images/single sec girl.png" },
+    { type: "image", src: "/images/unicorn/students-laughing.jpg" },
+    { type: "image", src: "/images/unicorn/classroom.jpg" },
+    { type: "image", src: "/images/unicorn/computer-lab.jpg" },
+    { type: "image", src: "/images/unicorn/flying-colours.jpg" },
+    { type: "image", src: "/images/unicorn/students-chatting.jpg" },
   ],
   PARENT: [
-    { type: "image", src: "/images/parent.jpg" },
-    { type: "image", src: "/images/parent.png" },
+    { type: "image", src: "/images/prime-rose/hands-up-paint.jpg" },
+    { type: "image", src: "/images/unicorn/students-laughing.jpg" },
+    { type: "image", src: "/images/shared/spelling-bee-team.jpg" },
   ],
   TEACHER: [
-    { type: "image", src: "/images/teacher.jpg" },
-    { type: "image", src: "/images/teacher.png" },
+    { type: "image", src: "/images/prime-rose/teacher-guiding.jpg" },
+    { type: "image", src: "/images/unicorn/computer-lab-2.jpg" },
+    { type: "image", src: "/images/prime-rose/art-class-teacher.jpg" },
+    { type: "image", src: "/images/prime-rose/music-lesson.jpg" },
   ],
   ADMIN: [
     { type: "image", src: "/images/logo.png" },
@@ -73,7 +75,7 @@ export default function LoginCarousel({ type }: LoginCarouselProps) {
 
     intervalRef.current = setInterval(() => {
       setActive((a) => (a + 1) % items.length);
-    }, 6000); // 6 seconds per slide for login panel to keep it lively but readable
+    }, 4000); // 4 seconds per slide
 
     return () => {
       if (intervalRef.current) {

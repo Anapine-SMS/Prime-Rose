@@ -6,8 +6,6 @@ export default function ParentLoginPage() {
       config={{
         role: "PARENT",
         carouselType: "PARENT",
-        email: "parent@deultimateglory.com",
-        password: "password123",
         title: "Parent Portal",
         tag: "Parent",
         kicker: "Parent Portal",

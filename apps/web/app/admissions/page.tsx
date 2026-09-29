@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHero from "@/components/PageHero";
-import Photo from "@/components/Photo";
 import { Reveal } from "@/components/motion";
 import { admissionRequirements } from "@/lib/content";
 import { getPageContent } from "@/lib/site-data";
 import { assertSitePage } from "@/lib/site-gate";
-import { ArrowRight, Spark, Leaf, Cap } from "@/components/icons";
+import { ArrowRight, Spark } from "@/components/icons";
+import RequirementsList from "@/components/RequirementsList";
+import AdmissionsFeeImages from "@/components/AdmissionsFeeImages";
+import FeePlans from "@/components/FeePlans";
 import type { PageCard } from "@duga/core";
 
 export const metadata: Metadata = {
   title: "Admissions",
   description:
-    "How to apply to De Ultimate Glory Academy — online application, requirements, assessment and resumption.",
+    "How to apply to Prime Rose and Unicorn Cosmopolitan Academy — online application, requirements, assessment and resumption.",
 };
 
 function strList(value: string | string[] | PageCard[] | undefined, fallback: string[]): string[] {
@@ -46,8 +48,8 @@ export default async function AdmissionsPage() {
   const plan3Title = String(page.plan3Title ?? "");
   const plan3Text = String(page.plan3Text ?? "");
   const steps = cards(page.stepsCards);
-  const feesImage1 = String(page.feesImage1 ?? "") || "/images/group pupils.png";
-  const feesImage2 = String(page.feesImage2 ?? "") || "/images/group 1 sec.png";
+  const feesImage1 = String(page.feesImage1 ?? "") || "/images/prime-rose/classroom-clapping.jpg";
+  const feesImage2 = String(page.feesImage2 ?? "") || "/images/unicorn/students-chatting.jpg";
 
   return (
     <>
@@ -57,16 +59,16 @@ export default async function AdmissionsPage() {
         subtitle={heroSubtitle}
       />
 
-      <section className="mkt-section">
-        <div className="mkt-container">
-          <div className="mkt-grid mkt-grid--editorial">
+      <section className="pr2p-section">
+        <div className="pr2p-container">
+          <div className="pr2p-grid-2">
             <Reveal variant="left">
               <div>
-                <span className="mkt-kicker">{stepsKicker}</span>
-                <h2 className="mkt-h2" style={{ marginBottom: 34 }}>{stepsHeading}</h2>
-                <div className="mkt-timeline">
+                <span className="pr2p-kicker">{stepsKicker}</span>
+                <h2 className="pr2p-h2" style={{ marginBottom: 34 }}>{stepsHeading}</h2>
+                <div className="pr2p-timeline">
                   {steps.map((s, i) => (
-                    <div key={s.id} className="mkt-timeline-item">
+                    <div key={s.id} className="pr2p-timeline-item">
                       <h4>
                         {String(i + 1).padStart(2, "0")}. {s.title}
                       </h4>
@@ -78,26 +80,22 @@ export default async function AdmissionsPage() {
             </Reveal>
             <Reveal variant="right" delay={100}>
               <div>
-                <span className="mkt-kicker">{reqsKicker}</span>
-                <h2 className="mkt-h2" style={{ marginBottom: 30 }}>
+                <span className="pr2p-kicker">{reqsKicker}</span>
+                <h2 className="pr2p-h2" style={{ marginBottom: 30 }}>
                   {reqsHeading}
                 </h2>
-                <div className="mkt-form-card">
-                  <ul className="mkt-check-list">
-                    {requirements.map((r) => (
-                      <li key={r}>{r}</li>
-                    ))}
-                  </ul>
+                <div className="pr2p-form-card">
+                  <RequirementsList requirements={requirements} />
                 </div>
-                <div className="mkt-card" style={{ marginTop: 24, background: "var(--duga-primary)", border: "none", color: "#fff" }}>
+                <div className="pr2p-card" style={{ marginTop: 24, background: "var(--duga-primary)", color: "#fff" }}>
                   <h3 style={{ color: "#fff", display: "flex", gap: 10, alignItems: "center" }}>
                     <Spark size={18} /> {ctaTitle}
                   </h3>
-                  <p style={{ color: "rgba(255,255,255,0.8)", margin: "8px 0 18px" }}>
+                  <p style={{ color: "rgba(255,255,255,0.85)", margin: "8px 0 18px" }}>
                     {ctaText}
                   </p>
-                  <Link href="/apply" className="duga-btn mkt-btn--light duga-btn--arrow" style={{ display: "inline-flex" }}>
-                    {ctaLabel} <ArrowRight size={16} className="mkt-arrow" />
+                  <Link href="/apply" className="pr2-btn pr2-btn--light" style={{ display: "inline-flex" }}>
+                    {ctaLabel} <ArrowRight size={16} />
                   </Link>
                 </div>
               </div>
@@ -107,42 +105,26 @@ export default async function AdmissionsPage() {
       </section>
 
       {/* Fees */}
-      <section className="mkt-section mkt-section--soft">
-        <div className="mkt-container">
-          <div className="mkt-section-head mkt-section-head--center">
+      <section className="pr2p-section pr2p-section--soft">
+        <div className="pr2p-container">
+          <div className="pr2p-head">
             <Reveal>
-              <span className="mkt-kicker">{feesKicker}</span>
-              <h2 className="mkt-h2">{feesHeading}</h2>
-              <p>{feesText}</p>
+              <span className="pr2p-kicker">{feesKicker}</span>
+              <h2 className="pr2p-h2">{feesHeading}</h2>
+              <p className="pr2p-lead">{feesText}</p>
             </Reveal>
           </div>
-          <div className="mkt-grid mkt-grid--3">
-            <Reveal>
-              <div className="mkt-card">
-                <div className="mkt-icon"><Leaf size={23} /></div>
-                <h3>{plan1Title}</h3>
-                <p>{plan1Text}</p>
-              </div>
-            </Reveal>
-            <Reveal delay={100}>
-              <div className="mkt-card">
-                <div className="mkt-icon"><Spark size={23} /></div>
-                <h3>{plan2Title}</h3>
-                <p>{plan2Text}</p>
-              </div>
-            </Reveal>
-            <Reveal delay={200}>
-              <div className="mkt-card">
-                <div className="mkt-icon"><Cap size={23} /></div>
-                <h3>{plan3Title}</h3>
-                <p>{plan3Text}</p>
-              </div>
-            </Reveal>
-          </div>
+          <FeePlans
+            plan1Title={plan1Title}
+            plan1Text={plan1Text}
+            plan2Title={plan2Title}
+            plan2Text={plan2Text}
+            plan3Title={plan3Title}
+            plan3Text={plan3Text}
+          />
           <Reveal delay={120}>
-            <div className="mkt-grid mkt-grid--editorial" style={{ marginTop: 44 }}>
-              <Photo src={feesImage1} alt="Primary pupils smiling" ratio="wide" caption="Primary applicants welcome" />
-              <Photo src={feesImage2} alt="Secondary students together" ratio="wide" caption="Secondary applicants welcome" />
+            <div style={{ marginTop: 44, maxWidth: 640, marginLeft: "auto", marginRight: "auto" }}>
+              <AdmissionsFeeImages primaryImage={feesImage1} secondaryImage={feesImage2} />
             </div>
           </Reveal>
         </div>

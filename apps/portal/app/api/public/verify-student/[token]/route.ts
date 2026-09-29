@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, verifyGateToken } from "@duga/core/server";
 
 // Public, unauthenticated: the same signed code printed as the QR on a
-// student's ID card. Scanned inside the DUGA app it drives gate clock-in/out
+// student's ID card. Scanned inside the PRA app it drives gate clock-in/out
 // (see security/scan); scanned by any other camera or QR app it lands here
 // instead, showing just enough to confirm the card is a genuine, currently
 // active enrollment — no contact details, fees, or attendance history.

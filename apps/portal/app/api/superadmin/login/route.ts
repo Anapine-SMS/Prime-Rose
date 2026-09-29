@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma, checkRateLimit, clientIp, signSuperAdminToken } from "@duga/core/server";
 import { cookieOptions, getJwtLifetimeSeconds, COOKIE_NAMES } from "@duga/core";
+import { ciEquals } from "@/lib/server/dbFilters";
 
 // Try a handful of common phone formats so "08133402684", "2348133402684",
 // "+2348133402684" and "8133402684" all resolve to the same account.
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
       where: {
         OR: [
           { username: identifier },
-          { email: { equals: identifier.toLowerCase(), mode: "insensitive" } },
+          { email: ciEquals(identifier.toLowerCase()) },
           ...phoneVariants(identifier).map((phone) => ({ phone })),
         ],
       },

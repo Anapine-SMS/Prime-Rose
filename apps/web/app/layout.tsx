@@ -1,47 +1,55 @@
 import type { Metadata } from "next";
-import { Baloo_2, Manrope } from "next/font/google";
+import { Playfair_Display, Inter, Fredoka } from "next/font/google";
 import "./globals.css";
 import "./sleek.css";
+import "./homes.css";
+import "./pages.css";
+import "./unicorn-home.css";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { school, siteUrl } from "@/lib/content";
 import { getSiteData } from "@/lib/site-data";
+import { BrandProvider } from "@/lib/brand-context";
 
-const manrope = Manrope({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-manrope",
+  variable: "--font-inter",
   display: "swap",
 });
 
-const baloo = Baloo_2({
+const playfair = Playfair_Display({
   subsets: ["latin"],
-  variable: "--font-baloo",
+  variable: "--font-playfair",
+  display: "swap",
+});
+
+// Shared playful display font for both sub-brands — only the color differs.
+const fredoka = Fredoka({
+  subsets: ["latin"],
+  variable: "--font-fredoka",
   display: "swap",
 });
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: `${school.name} — Akwanga, Nasarawa State`,
+    default: `${school.name} — Akobo, Ibadan`,
     template: `%s | ${school.name}`,
   },
-  // Same school-crest icon as the portal app, so the browser tab matches
-  // across both.
   icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
   description:
-    "De Ultimate Glory Academy is a co-educational primary and secondary school in Akwanga, Nasarawa State, Nigeria, committed to academic excellence and character development.",
+    "Prime Rose and Unicorn Cosmopolitan Academy is a co-educational Kindergarten, Nursery, Primary and Secondary school in Akobo, Ibadan, given to raising and nurturing the prime of this generation.",
   keywords: [
-    "De Ultimate Glory Academy",
-    "school in Akwanga",
-    "primary school Nasarawa",
-    "secondary school Nasarawa",
-    "boarding school Akwanga",
+    "Prime Rose and Unicorn Cosmopolitan Academy",
+    "Unicorn Cosmopolitan College",
+    "school in Akobo Ibadan",
+    "primary school Ibadan",
+    "secondary school Ibadan",
     "Nigerian schools",
   ],
   openGraph: {
-    title: `${school.name} — Akwanga, Nasarawa State`,
-    description:
-      "Imparting the winning wisdom. Admissions open for the new academic session.",
+    title: `${school.name} — Akobo, Ibadan`,
+    description: "Where learning is as pleasant as the scent of roses, and excellence is pursued with the strength of a unicorn.",
     locale: "en_NG",
     type: "website",
   },
@@ -52,15 +60,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const logoUrl = schoolInfo?.logoUrl || "/images/logo.png";
 
   return (
-    <html lang="en" className={`${manrope.variable} ${baloo.variable}`}>
+    <html lang="en" className={`${inter.variable} ${playfair.variable} ${fredoka.variable}`}>
       <body>
         <div className="mkt-grain" aria-hidden="true" />
         {website.enabled ? (
-          <div className="mkt-shell">
-            <SiteHeader />
-            <main className="mkt-main">{children}</main>
-            <SiteFooter />
-          </div>
+          <BrandProvider>
+            <div className="mkt-shell">
+              <SiteHeader />
+              <main className="mkt-main">{children}</main>
+              <SiteFooter />
+            </div>
+          </BrandProvider>
         ) : (
           <div className="mkt-maintenance">
             <div className="mkt-maintenance-card">
@@ -70,7 +80,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </span>
               <h1>{school.name}</h1>
               <p>{website.notice || "This website is currently offline. Please check back soon."}</p>
-              <a href="mailto:info@deultimateglory.com" className="duga-btn duga-btn--outline duga-btn--sm">
+              <a href="mailto:primeroseandunicorn@gmail.com" className="duga-btn duga-btn--outline duga-btn--sm">
                 Contact the school
               </a>
             </div>

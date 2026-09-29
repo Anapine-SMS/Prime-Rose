@@ -15,7 +15,7 @@ interface VerifyResponse {
 }
 
 // Public, unauthenticated: what an ordinary camera or QR app shows when it
-// scans a student's ID card — the DUGA app's own in-app scanner recognizes
+// scans a student's ID card — the PRA app's own in-app scanner recognizes
 // this same link and uses it for gate clock-in/out instead of opening it.
 export default function VerifyStudentPage() {
   const params = useParams<{ token: string }>();
@@ -66,7 +66,7 @@ export default function VerifyStudentPage() {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={data.school.logoUrl} alt="" style={{ width: 30, height: 30, borderRadius: 6, objectFit: "contain", background: "#fff" }} />
         ) : null}
-        <div style={{ color: "#fff", fontWeight: 800, fontSize: 14, letterSpacing: 0.3 }}>{data.school?.name ?? "DUGA"}</div>
+        <div style={{ color: "#fff", fontWeight: 800, fontSize: 14, letterSpacing: 0.3 }}>{data.school?.name ?? "PRA"}</div>
       </div>
 
       <div style={{ padding: 24, textAlign: "center" }}>

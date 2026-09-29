@@ -12,13 +12,8 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  // Migrations need a direct (non-pooled) connection — pgbouncer's
-  // transaction-pooling mode (used by DATABASE_URL at runtime) doesn't
-  // support the session-level advisory locks `prisma migrate deploy`
-  // requires, which is what caused the Vercel build to hang/timeout.
-  directUrl = env("DIRECT_URL")
+  provider  = "sqlite"
+  url       = "file:./dev.db"
 }
 
 // ----------------------------------------------------------------------------
@@ -2811,6 +2806,10 @@ model GalleryImage {
   schoolId         String
   title            String
   category         String   @default("Students")
+  // Which sub-school this photo belongs to, for schools running two brands
+  // on one portal (e.g. a Primary + Secondary pair). "BOTH" shows under
+  // either brand on the public site; single-brand schools can ignore this.
+  section          String   @default("BOTH")
   url              String
   alt              String?
   uploadedByUserId String?

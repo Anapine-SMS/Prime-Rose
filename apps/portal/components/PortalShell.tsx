@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { hasPermission, type Permission, type Role } from "@duga/core";
@@ -8,6 +8,40 @@ import { Icon, Avatar } from "@duga/ui";
 import { api, getActiveSection } from "@/lib/client/api";
 import { siteHomeUrl } from "@/lib/client/site";
 import { SectionProvider, useSection } from "@/components/SectionContext";
+
+// Derives which sub-brand's colours/name to show from the active section.
+// Owners/admins/bursars viewing "All sections" (section === null) and
+// parents/teachers with no single section fall back to Prime Rose.
+function useResolvedBrand(): "primary" | "secondary" {
+  const { section } = useSection();
+  return section === "SECONDARY" ? "secondary" : "primary";
+}
+
+function BrandedShell({ children }: { children: React.ReactNode }) {
+  const brand = useResolvedBrand();
+  return (
+    <div className="portal-shell" data-brand={brand}>
+      {children}
+    </div>
+  );
+}
+
+function BrandMark() {
+  const brand = useResolvedBrand();
+  const name = brand === "secondary" ? "Unicorn Cosmopolitan" : "Prime Rose";
+  const sub = brand === "secondary" ? "College Portal" : "Academy Portal";
+  const logo = brand === "secondary" ? "/images/logo-unicorn.png" : "/images/logo-prime-rose.png";
+  return (
+    <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label={`${name} home`} className="portal-topnav__brand">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={logo} alt="" />
+      <span>
+        <span className="portal-topnav__name">{name}</span>
+        <span className="portal-topnav__sub">{sub}</span>
+      </span>
+    </Link>
+  );
+}
 import { PushInstallGate } from "@/components/PushInstallGate";
 import type { Section } from "@/lib/sections";
 
@@ -68,7 +102,13 @@ const STAFF_NAV: NavSection[] = [
     title: "Exams",
     items: [
       { href: "/portal/paper-exams", label: "Paper Exams", icon: "assignment", perm: "results:view", feature: "results" },
-      { href: "/portal/teacher/cbt", label: "CBT Exams", icon: "quiz", perm: "learning:manage", feature: "learning", subfeature: "learning:cbt", roles: ["TEACHER"] },
+      // Owner/admin need this same page, not just teachers — it's also
+      // where a teacher-submitted CBT marked "exam" gets approved/published
+      // (learning.ts's publish action is owner/admin-only, and the page's
+      // own isAdmin branch already renders a Publish button for them). The
+      // roles list previously only had TEACHER, so owner/admin had no way
+      // to reach the one screen that workflow depends on.
+      { href: "/portal/teacher/cbt", label: "CBT Exams", icon: "quiz", perm: "learning:manage", feature: "learning", subfeature: "learning:cbt", roles: ["TEACHER", "OWNER", "ADMIN"] },
     ],
   },
   {
@@ -409,6 +449,22 @@ function sectionLabel(s: Section): string {
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
+// Which nav group a path belongs to, so the top bar can highlight the right
+// category and the sub-nav row can show that category's pages. Query strings
+// on an item's href (e.g. "/portal/learning?kind=tests") are stripped before
+// matching since the path itself never contains them.
+function groupForPath(sections: NavSection[], pathname: string): string {
+  for (const s of sections) {
+    if (s.items.some((i) => {
+      const base = i.href.split("?")[0];
+      return pathname === base || pathname.startsWith(base + "/");
+    })) {
+      return s.title;
+    }
+  }
+  return sections[0]?.title ?? "";
+}
+
 // Remounts the whole page subtree whenever the active section changes, so
 // every page's data-fetching effects (almost always `useEffect(fn, [])`,
 // mount-only) run again against the new section instead of leaving stale,
@@ -474,7 +530,9 @@ function SectionSwitcher({ role }: { role?: string }) {
 export function PortalShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const catsRef = useRef<HTMLDivElement>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifs, setNotifs] = useState<Array<{ id: string; title: string; body: string; read: boolean; link?: string | null; createdAt: string }>>([]);
   const [notifCount, setNotifCount] = useState(0);
@@ -591,64 +649,51 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
 
   const pageTitle = TITLES.find((t) => pathname === t.match || pathname.startsWith(t.match + "/"))?.title ?? "Portal";
 
+  // The category row shows which group the current page belongs to by
+  // default; clicking a different category previews its pages without
+  // navigating yet. Navigating anywhere (pathname changes) drops back to
+  // "follow the current page" so the row never gets stuck on a stale pick.
+  const pathDerivedGroup = useMemo(() => groupForPath(sections, pathname), [sections, pathname]);
+  const activeGroup = openGroup ?? pathDerivedGroup;
+  useEffect(() => {
+    setOpenGroup(null);
+    setMobileNavOpen(false);
+  }, [pathname]);
+  useEffect(() => {
+    if (!openGroup) return;
+    // A click on the sub-nav row (a sibling of the category row, not a
+    // descendant of catsRef) must NOT count as "outside" — otherwise this
+    // handler clears openGroup on mousedown, the sub-nav re-renders to a
+    // different (pathname-derived) group before mouseup, and the link the
+    // user was clicking gets swapped out from under their cursor.
+    const onClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (catsRef.current?.contains(target)) return;
+      if ((target as Element).closest?.(".portal-subnav")) return;
+      setOpenGroup(null);
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, [openGroup]);
+
+  const activeItems = sections.find((s) => s.title === activeGroup)?.items ?? [];
+
   return (
     <SectionProvider available={user.sections ?? []} canSwitch={user.canSwitchSection ?? false}>
       <PushInstallGate role={user.role} />
-      <div className="portal-shell">
-      {sidebarOpen && <div className="portal-sidebar-scrim" onClick={() => setSidebarOpen(false)} />}
-      <aside className={`portal-sidebar${sidebarOpen ? " open" : ""}`}>
-        <div className="portal-sidebar__brand">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="De Ultimate Glory Academy home">
-            <img src="/images/logo.png" alt="De Ultimate Glory Academy" />
-          </Link>
-          <div>
-            <div className="portal-sidebar__name">De Ultimate Glory</div>
-            <div className="portal-sidebar__sub">Academy Portal</div>
-          </div>
-        </div>
-        <nav className="portal-nav">
-          {sections.map((section) => (
-            <div key={section.title}>
-              <div className="portal-nav__section">{section.title}</div>
-              {section.items.map((item) => {
-                const active = pathname === item.href || pathname.startsWith(item.href + "/");
-                return (
-                  <Link key={item.href} href={item.href} className={active ? "active" : ""} onClick={() => setSidebarOpen(false)}>
-                    <Icon name={item.icon} size={18} />
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
-          <div className="portal-nav__section">Account</div>
-          <Link href="/portal/profile" className={pathname === "/portal/profile" ? "active" : ""} onClick={() => setSidebarOpen(false)}>
-            <Icon name="settings" size={18} />
-            My Profile
-          </Link>
-        </nav>
-        <div className="portal-sidebar__foot">De Ultimate Glory Academy · Akwanga</div>
-      </aside>
+      <BrandedShell>
+      <header className="portal-topnav">
+        <div className="portal-topnav__row">
+          <BrandMark />
 
-      <div className="portal-main">
-        <header className="portal-topbar">
-          {/* flex + minWidth:0 so this row itself stretches to fill the
-          space .portal-topbar's space-between leaves it — without it, the
-          title inside (which shrinks/ellipsizes via CSS) has no actual
-          space to shrink FROM, since its immediate parent was sizing to
-          content instead of the row, and the title collapsed to 0 width. */}
-          <div style={{ display: "flex", alignItems: "center", gap: 14, flex: "1 1 auto", minWidth: 0 }}>
-            <button className="duga-btn duga-btn--ghost duga-btn--sm portal-mobile-toggle" onClick={() => setSidebarOpen((v) => !v)} aria-label="Toggle menu">
-              <Icon name="menu" size={18} />
-            </button>
-            <div className="portal-topbar__title">{pageTitle}</div>
-          </div>
+          <button className="portal-topnav__burger" onClick={() => setMobileNavOpen((v) => !v)} aria-label="Toggle menu" aria-expanded={mobileNavOpen}>
+            <Icon name={mobileNavOpen ? "close" : "menu"} size={20} />
+          </button>
 
-          <div className="portal-topbar__actions">
+          <div className="portal-topnav__actions">
             <SectionSwitcher role={user.role} />
             <div className="portal-topbar__user">
-              <Avatar name={user.name} src={user.photoUrl} size={38} />
+              <Avatar name={user.name} src={user.photoUrl} size={36} />
               <div className="portal-topbar__user-details">
                 <div className="portal-topbar__user-name">{user.name}</div>
                 <div className="portal-topbar__user-role">{user.role.toLowerCase()}{user.designation ? ` · ${user.designation}` : ""}</div>
@@ -691,8 +736,65 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
               <span>Sign out</span>
             </button>
           </div>
-        </header>
+        </div>
 
+        <div className="portal-topnav__cats" ref={catsRef}>
+          {sections.map((section) => (
+            <button
+              key={section.title}
+              type="button"
+              className={`portal-cat${activeGroup === section.title ? " active" : ""}`}
+              onClick={() => setOpenGroup((g) => (g === section.title ? null : section.title))}
+            >
+              {section.title}
+            </button>
+          ))}
+          <Link href="/portal/profile" className={`portal-cat portal-cat--account${pathname === "/portal/profile" ? " active" : ""}`}>
+            <Icon name="settings" size={14} /> Account
+          </Link>
+        </div>
+      </header>
+
+      {activeItems.length > 0 && (
+        <nav className="portal-subnav" aria-label={`${activeGroup} pages`}>
+          {activeItems.map((item) => {
+            const base = item.href.split("?")[0];
+            const active = pathname === base || pathname.startsWith(base + "/");
+            return (
+              <Link key={item.href} href={item.href} className={`portal-subnav__item${active ? " active" : ""}`}>
+                <Icon name={item.icon} size={15} />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
+
+      {mobileNavOpen && <div className="portal-mobile-scrim" onClick={() => setMobileNavOpen(false)} />}
+      <div className={`portal-mobile-menu${mobileNavOpen ? " open" : ""}`}>
+        {sections.map((section) => (
+          <div key={section.title}>
+            <div className="portal-mobile-menu__section">{section.title}</div>
+            {section.items.map((item) => {
+              const base = item.href.split("?")[0];
+              const active = pathname === base || pathname.startsWith(base + "/");
+              return (
+                <Link key={item.href} href={item.href} className={active ? "active" : ""} onClick={() => setMobileNavOpen(false)}>
+                  <Icon name={item.icon} size={18} />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+        <div className="portal-mobile-menu__section">Account</div>
+        <Link href="/portal/profile" className={pathname === "/portal/profile" ? "active" : ""} onClick={() => setMobileNavOpen(false)}>
+          <Icon name="settings" size={18} />
+          My Profile
+        </Link>
+      </div>
+
+      <div className="portal-main">
         <SectionKeyedContent>{children}</SectionKeyedContent>
       </div>
 
@@ -785,7 +887,7 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
           </button>
         )}
       </div>
-      </div>
+      </BrandedShell>
     </SectionProvider>
   );
 }

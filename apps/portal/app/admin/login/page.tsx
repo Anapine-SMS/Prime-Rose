@@ -9,11 +9,11 @@ import LoginCarousel from "@/components/LoginCarousel";
 import { PasswordInput } from "@/components/PasswordInput";
 import { siteHomeUrl } from "@/lib/client/site";
 
-const DEMO_ACCOUNTS: Record<string, { email: string; password: string; label: string }> = {
-  OWNER: { email: "owner@deultimateglory.com", password: "password123", label: "Proprietor" },
-  ADMIN: { email: "admin@deultimateglory.com", password: "password123", label: "Admin" },
-  BURSAR: { email: "bursar@deultimateglory.com", password: "password123", label: "Bursar" },
-  SECURITY: { email: "security@deultimateglory.com", password: "password123", label: "Security" },
+const ROLES: Record<string, { label: string }> = {
+  OWNER: { label: "Proprietor" },
+  ADMIN: { label: "Admin" },
+  BURSAR: { label: "Bursar" },
+  SECURITY: { label: "Security" },
 };
 
 export default function AdminLoginPage() {
@@ -28,7 +28,7 @@ function AdminLogin() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialRole = (searchParams.get("role") ?? "ADMIN").toUpperCase();
-  const [role, setRole] = useState<string>(Object.keys(DEMO_ACCOUNTS).find((k) => k === initialRole) ?? "ADMIN");
+  const [role, setRole] = useState<string>(Object.keys(ROLES).find((k) => k === initialRole) ?? "ADMIN");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +73,7 @@ function AdminLogin() {
           </h2>
           <p>
             Registration, hostels, transport, fees, results publishing and full school reporting —
-            a single place for the staff who keep DUGA running.
+            a single place for the staff who keep PRA running.
           </p>
         </div>
       </div>
@@ -82,15 +82,15 @@ function AdminLogin() {
         <div className="login-card">
           <div className="login-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="De Ultimate Glory Academy home">
-              <img src="/images/logo.png" alt="De Ultimate Glory Academy logo" />
+            <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="Prime Rose & Unicorn Cosmopolitan Academy home">
+              <img src="/images/logo.png" alt="Prime Rose & Unicorn Cosmopolitan Academy logo" />
             </Link>
-            <h1>De Ultimate Glory Academy</h1>
+            <h1>Prime Rose & Unicorn Cosmopolitan Academy</h1>
             <p>School Administration — sign in to continue</p>
           </div>
 
           <div className="role-picker">
-            {Object.entries(DEMO_ACCOUNTS).map(([key, acc]) => (
+            {Object.entries(ROLES).map(([key, acc]) => (
               <button key={key} type="button" className={role === key ? "active" : ""} onClick={() => pickRole(key)}>
                 {acc.label}
               </button>

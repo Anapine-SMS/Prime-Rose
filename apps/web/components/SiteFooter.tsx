@@ -4,32 +4,33 @@ import Link from "next/link";
 import { school as fallbackSchool, portalUrl } from "@/lib/content";
 import { useSiteContent } from "@/lib/use-site";
 import { Pin, Phone, Mail, Clock, ArrowRight } from "@/components/icons";
+import { useBrand } from "@/lib/brand-context";
 
 export default function SiteFooter() {
   const { content, school, website } = useSiteContent();
+  const { brand, config } = useBrand();
 
   const enabled = new Set(website.pages.length ? website.pages : ["about", "academics", "admissions", "gallery", "testimonials", "news", "contact", "apply"]);
   const show = (slug: string) => enabled.has(slug);
 
   const info = {
-    name: school?.name ?? fallbackSchool.name,
-    motto: content.contact.motto || fallbackSchool.motto,
+    name: config.name,
+    motto: config.tagline,
     address: school?.address ?? fallbackSchool.address,
     phone: school?.phone ?? fallbackSchool.phone,
+    phone2: fallbackSchool.phone2,
     email: school?.email ?? fallbackSchool.email,
     hours: content.contact.hours || "Mon – Fri · 7:30am – 4:00pm",
-    about:
-      content.footer.about ||
-      "A co-educational Primary and Secondary school in Akwanga, Nasarawa State — building tomorrow's leaders with academic excellence and strong moral values.",
-    tagline: content.footer.tagline || fallbackSchool.motto,
+    about: config.about,
+    tagline: config.tagline,
   };
 
   return (
-    <footer className="mkt-footer">
+    <footer className={`mkt-footer${brand === "SECONDARY" ? " mkt-footer--straight" : ""}`}>
       <div className="mkt-footer-cta">
         <div className="mkt-container mkt-footer-cta-inner">
           <div>
-            <span className="mkt-kicker mkt-kicker--light">Admissions Open · 2025/2026</span>
+            <span className="mkt-kicker mkt-kicker--light">Admissions Open · 2026/2027</span>
             <h3>Give your child a glorious start</h3>
             <p>{info.phone} · {info.email}</p>
           </div>
@@ -47,14 +48,14 @@ export default function SiteFooter() {
       <div className="mkt-container">
         <div className="mkt-footer-grid">
           <div className="mkt-footer-brand">
-            <Link href="/" aria-label="De Ultimate Glory Academy home" className="mkt-logo">
+            <Link href="/" aria-label={`${config.name} home`} className="mkt-logo">
               <span className="mkt-logo-badge">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={school?.logoUrl || "/images/logo.png"} alt="" />
+                <img src={config.logo} alt="" />
               </span>
               <span>
-                <span className="mkt-logo-name">De Ultimate Glory Academy</span>
-                <span className="mkt-logo-sub">{info.motto}</span>
+                <span className="mkt-logo-name">{config.shortName}</span>
+                <span className="mkt-logo-sub">{config.tagline}</span>
               </span>
             </Link>
             <p>{info.about}</p>
@@ -85,7 +86,7 @@ export default function SiteFooter() {
               <Pin size={15} style={{ marginTop: 2, flexShrink: 0 }} /> {info.address}
             </p>
             <p style={{ display: "flex", gap: 9, alignItems: "center", marginTop: 8 }}>
-              <Phone size={15} /> {info.phone}
+              <Phone size={15} /> {info.phone}{info.phone2 ? ` / ${info.phone2}` : ""}
             </p>
             <p style={{ display: "flex", gap: 9, alignItems: "center", marginTop: 8 }}>
               <Mail size={15} /> {info.email}

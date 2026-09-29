@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight } from "@/components/icons";
 
 export interface TestimonialItem {
   quote: string;
@@ -8,76 +9,76 @@ export interface TestimonialItem {
   role: string;
 }
 
-const FALLBACK_TESTIMONIALS: TestimonialItem[] = [
-  {
-    quote:
-      "What I love about De Ultimate Glory Academy is the way the teachers know my children by name and push them to be their best — academically and as people. The results speak for themselves.",
-    name: "Mrs. A. Okonkwo",
-    role: "Parent of two pupils",
-  },
-  {
-    quote:
-      "The boarding house gives me total peace of mind. Night study, caring housemasters and regular updates from the portal — my daughter is safe, happy and focused.",
-    name: "Mr. E. Ibrahim",
-    role: "Parent of a boarding student",
-  },
-  {
-    quote:
-      "From phonics to common entrance, the primary section laid a solid foundation. My son moved to secondary fully prepared and confident.",
-    name: "Mrs. F. Dangana",
-    role: "Alumna parent",
-  },
-];
-
-function initials(name: string): string {
-  return name
-    .split(" ")
-    .map((p) => p[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-}
-
-export default function TestimonialCarousel({ items }: { items?: TestimonialItem[] }) {
-  const testimonials = items && items.length > 0 ? items : FALLBACK_TESTIMONIALS;
+// A stack of overlapping cards — each card keeps its own tint (alternating
+// the brand's two accent tones) as it cycles through front/peek/hidden
+// slots, so advancing genuinely looks like "the one behind comes forward
+// and a different colour is now on top", not just a content swap.
+export default function TestimonialCarousel({ items }: { items: TestimonialItem[] }) {
   const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const n = items.length;
 
+  // Cycle on its own; hovering or focusing a card holds it still for reading.
   useEffect(() => {
-    const id = setInterval(() => setActive((a) => (a + 1) % testimonials.length), 6000);
+    if (n < 2 || paused) return;
+    const id = setInterval(() => {
+      if (!document.hidden) setActive((v) => (v + 1) % n);
+    }, 5000);
     return () => clearInterval(id);
-  }, [testimonials.length]);
+  }, [n, paused]);
+
+  if (n === 0) return null;
+
+  function slotFor(i: number): "front" | "left" | "right" | "hidden" {
+    const offset = (i - active + n) % n;
+    if (offset === 0) return "front";
+    if (offset === 1) return "right";
+    if (offset === n - 1) return "left";
+    return "hidden";
+  }
 
   return (
-    <div className="mkt-carousel">
-      <div className="mkt-carousel-track">
-        {testimonials.map((t, i) => (
-          <div key={t.name || i} className={`mkt-carousel-slide${i === active ? " is-active" : ""}`}>
-            <div className="mkt-quote">
-              <span className="mkt-quote-mark">“</span>
-              <p>{t.quote}</p>
-              <footer>
-                <span className="mkt-avatar">{initials(t.name)}</span>
+    <div
+      className="tcarousel"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
+      <div className="tcarousel__stage">
+        {items.map((t, i) => {
+          const slot = slotFor(i);
+          const tone = i % 2 === 0 ? "a" : "b";
+          return (
+            <div
+              key={`${t.name}-${i}`}
+              className={`tcarousel__card tcarousel__card--${slot} tcarousel__card--${tone}`}
+              aria-hidden={slot !== "front"}
+            >
+              <p>&ldquo;{t.quote}&rdquo;</p>
+              <div className="tcarousel__author">
+                <span className="tcarousel__avatar">
+                  {t.name.split(" ").map((w) => w[0]).filter(Boolean).slice(0, 2).join("")}
+                </span>
                 <div>
                   <strong>{t.name}</strong>
                   <span>{t.role}</span>
                 </div>
-              </footer>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
-      <div className="mkt-carousel-dots">
-        {testimonials.map((t, i) => (
-          <button
-            key={t.name || i}
-            type="button"
-            aria-label={`Show testimonial ${i + 1}`}
-            className={`mkt-carousel-dot${i === active ? " is-active" : ""}`}
-            onClick={() => setActive(i)}
-          />
-        ))}
-      </div>
+      {n > 1 && (
+        <div className="tcarousel__nav">
+          <button onClick={() => setActive((v) => (v - 1 + n) % n)} aria-label="Previous testimonial">
+            <ArrowLeft size={18} />
+          </button>
+          <button className="active" onClick={() => setActive((v) => (v + 1) % n)} aria-label="Next testimonial">
+            <ArrowRight size={18} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

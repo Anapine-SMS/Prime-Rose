@@ -130,7 +130,7 @@ export const applicationsModule: Module = {
       const existingStudent = await prisma.student.findFirst({ where: { userId: user.id, schoolId } });
       if (existingStudent) throw new Error("A student account already exists for this applicant");
 
-      const admissionNumber = `DUGA/${classGroup.levelId.slice(0, 3).toUpperCase()}/${new Date().getFullYear()}/${String(
+      const admissionNumber = `PRA/${classGroup.levelId.slice(0, 3).toUpperCase()}/${new Date().getFullYear()}/${String(
         (await prisma.student.count({ where: { schoolId } })) + 1,
       ).padStart(4, "0")}`;
 

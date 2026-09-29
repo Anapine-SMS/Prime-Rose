@@ -9,6 +9,7 @@ export interface SiteGalleryItem {
   id: string;
   title: string;
   category: string;
+  section: string;
   url: string;
   alt: string | null;
   createdAt: string;

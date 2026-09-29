@@ -12,6 +12,7 @@ import {
   type ReportCardPdfConfig,
   type ReportCardPdfComponent,
   type ReportCardPdfGradeBand,
+  type ReportSheetExtras,
 } from "@/lib/client/reportCardPdf";
 
 // A 6-step green -> red gradient keyed to a band's rank among the school's
@@ -42,7 +43,8 @@ interface ReportCardItem {
   position: number | null;
   classAverage: number | null;
   componentScores: Record<string, number> | null;
-  subject: { name: string };
+  subjectId?: string;
+  subject: { id?: string; name: string };
 }
 
 interface StudentCard {
@@ -71,12 +73,16 @@ interface StudentCard {
     principalName: string | null;
     items: ReportCardItem[];
     teacherSubmittedAt: string | null;
+    sheet?: ReportSheetExtras | null;
   } | null;
   attendance: { total: number; present: number; rate: number };
   school: ReportCardPdfSchool | null;
   reportCardConfig: ReportCardPdfConfig | null;
   gradingScale: ReportCardPdfGradeBand[];
   components: ReportCardPdfComponent[];
+  resultCaps?: { caCap: number; examCap: number };
+  section?: string | null;
+  gender?: "MALE" | "FEMALE" | null;
 }
 
 interface SubjectPerf {
@@ -135,8 +141,11 @@ export default function MyClassPage() {
         studentCard.school,
         studentCard.reportCardConfig,
         {
-          student: { ...(() => { const [firstName, ...rest] = studentCard.student.name.split(" "); return { firstName: firstName ?? studentCard.student.name, lastName: rest.join(" ") }; })(), admissionNumber: studentCard.student.admissionNumber ?? undefined, photoUrl: studentCard.student.photoUrl },
+          student: { ...(() => { const [firstName, ...rest] = studentCard.student.name.split(" "); return { firstName: firstName ?? studentCard.student.name, lastName: rest.join(" ") }; })(), admissionNumber: studentCard.student.admissionNumber ?? undefined, photoUrl: studentCard.student.photoUrl, gender: studentCard.gender ?? null },
           className: studentCard.classGroupName,
+          section: studentCard.section ?? studentCard.reportCard.sheet?.section ?? null,
+          sheet: studentCard.reportCard.sheet ?? null,
+          resultCaps: studentCard.resultCaps ?? null,
           term: studentCard.activeTerm ? { name: studentCard.activeTerm.name, startDate: studentCard.activeTerm.startDate, endDate: studentCard.activeTerm.endDate } : null,
           sessionName: studentCard.activeTerm?.sessionName ?? null,
           average: studentCard.reportCard.average,
@@ -517,7 +526,12 @@ export default function MyClassPage() {
                         <div style={{ fontWeight: 700, fontSize: 12.5, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--duga-muted)", marginBottom: 8 }}>
                           This is exactly what the student/parent will see once published
                         </div>
-                        <iframe src={previewUrl} title="Report card preview" style={{ width: "100%", height: 700, border: "1px solid var(--duga-border)", borderRadius: 8 }} />
+                        <div className="rc-sheet-view">
+                          <a href={previewUrl} target="_blank" rel="noopener noreferrer" title="Open full size">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={previewUrl} alt="Report sheet preview" />
+                          </a>
+                        </div>
                       </div>
                     )}
 

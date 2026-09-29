@@ -587,7 +587,9 @@ export default function FeesPage() {
       {summary && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginBottom: 20 }}>
           <Stat label="Total billed" value={naira(summary.total)} />
-          {paymentRecordsVisible && <Stat label="Collected" value={naira(summary.paid)} tone="success" />}
+          {paymentRecordsVisible && (
+            <Stat label={role === "STUDENT" || role === "PARENT" ? "Total paid" : "Collected"} value={naira(summary.paid)} tone="success" />
+          )}
           <Stat label="Outstanding" value={naira(summary.balance)} tone="danger" />
         </div>
       )}
@@ -993,7 +995,7 @@ export default function FeesPage() {
                   value={studentSearch}
                   onChange={(e) => setStudentSearch(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && searchStudentsForPayment()}
-                  placeholder="e.g. Chidi or DUGA/2026/001"
+                  placeholder="e.g. Chidi or PRA/2026/001"
                 />
                 <Button variant="outline" onClick={searchStudentsForPayment} loading={studentSearchBusy}>Search</Button>
               </div>

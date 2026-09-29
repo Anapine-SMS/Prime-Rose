@@ -7,7 +7,7 @@ import { assertSitePage } from "@/lib/site-gate";
 export const metadata: Metadata = {
   title: "Gallery",
   description:
-    "Photos of campus life, events and students at De Ultimate Glory Academy, Akwanga.",
+    "Photos of campus life, events and students at Prime Rose and Unicorn Cosmopolitan Academy, Akobo, Ibadan.",
 };
 
 export default async function GalleryPage() {
@@ -23,8 +23,8 @@ export default async function GalleryPage() {
         title={heroTitle}
         subtitle={heroSubtitle}
       />
-      <section className="mkt-section">
-        <div className="mkt-container">
+      <section className="pr2p-section">
+        <div className="pr2p-container">
           <GalleryGrid />
         </div>
       </section>

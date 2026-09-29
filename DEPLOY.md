@@ -1,6 +1,6 @@
 # Going Live — Step-by-Step
 
-This guide takes the DUGA monorepo online on **Vercel (free)** with **PostgreSQL + Storage on Supabase (free)**.
+This guide takes the PRA monorepo online on **Vercel (free)** with **PostgreSQL + Storage on Supabase (free)**.
 
 **Reality check up front:** the marketing website handles 5,000 visitors fine on Vercel's free tier. The portal works on free too, but **300 students taking CBT at the same time** will likely hit Vercel's free-tier concurrency limits. Plan to upgrade the portal to **Vercel Pro (~$20/mo)** when you run real CBT exams, or move the portal to a small VPS later. For now, deploy free and test.
 
@@ -39,8 +39,8 @@ This guide takes the DUGA monorepo online on **Vercel (free)** with **PostgreSQL
 |------|-------|
 | `NEXT_PUBLIC_SITE_URL` | `https://<your-app>.vercel.app` |
 | `NEXT_PUBLIC_PORTAL_URL` | `https://<portal-app>.vercel.app` |
-| `NEXT_PUBLIC_SCHOOL_NAME` | `De Ultimate Glory Academy` |
-| `NEXT_PUBLIC_SCHOOL_SHORT_NAME` | `DUGA` |
+| `NEXT_PUBLIC_SCHOOL_NAME` | `Prime Rose Academy` |
+| `NEXT_PUBLIC_SCHOOL_SHORT_NAME` | `PRA` |
 | `NEXT_PUBLIC_SCHOOL_PHONE` | your phone |
 | `NEXT_PUBLIC_SCHOOL_EMAIL` | your email |
 | `NEXT_PUBLIC_SCHOOL_ADDRESS` | your address |
@@ -64,8 +64,8 @@ This guide takes the DUGA monorepo online on **Vercel (free)** with **PostgreSQL
 | `SUPABASE_SERVICE_ROLE_KEY` | service role secret (server-side only) |
 | `NEXT_PUBLIC_SITE_URL` | `https://<website>.vercel.app` |
 | `NEXT_PUBLIC_PORTAL_URL` | `https://<portal>.vercel.app` |
-| `NEXT_PUBLIC_SCHOOL_NAME` | `De Ultimate Glory Academy` |
-| `NEXT_PUBLIC_SCHOOL_SHORT_NAME` | `DUGA` |
+| `NEXT_PUBLIC_SCHOOL_NAME` | `Prime Rose Academy` |
+| `NEXT_PUBLIC_SCHOOL_SHORT_NAME` | `PRA` |
 | `PAYSTACK_SECRET_KEY` | your **test** secret key `sk_test_...` |
 | `PAYSTACK_PUBLIC_KEY` | your **test** public key `pk_test_...` |
 | `PAYSTACK_CALLBACK_URL` | `https://<portal>.vercel.app/portal/payments/callback` |
@@ -77,18 +77,27 @@ This guide takes the DUGA monorepo online on **Vercel (free)** with **PostgreSQL
 
 ## Part D — Seed the database
 
-After the portal deploys, seed the demo school + superadmin from your machine:
+**Before deploying**, point the database layer at Postgres (the repo is currently set to the local SQLite file, which ignores `DATABASE_URL`), then commit:
 
 ```
-$env:DATABASE_URL="<the-pooler-string>"; npx tsx packages/db/scripts/seed.mjs
+node packages/db/scripts/switch-provider.mjs postgres
 ```
 
-This creates the school "De Ultimate Glory Academy" and the demo accounts (see below). For a clean production DB you may instead create accounts via the superadmin panel.
+After the portal deploys, set up the school from your machine. Choose two strong passwords first:
+
+```
+$env:DATABASE_URL="<the-pooler-string>"; $env:SEED_OWNER_PASSWORD="<proprietor password>"; $env:SEED_SUPERADMIN_PASSWORD="<super-admin password>"; npx tsx packages/db/scripts/seed.mjs
+```
+
+This creates **only the real school setup** — no demo data: the school record, contact settings, class levels (Primary 1 – SSS 3), a default grading scale, the proprietor login (`primeroseandunicorn@gmail.com`) and the super-admin login (`creator`). If a password variable is left out, a random one is generated and printed once. The proprietor must change the password at first sign-in.
+
+Students, staff, parents, subjects, fees, the academic session and news are then entered by the school in the portal.
 
 ## Part E — First accounts
 
-1. Open `https://<portal>.vercel.app/superadmin/login` — superadmin: **`creator` / `creator123`** (seed) or whatever you set.
-2. From there manage owners, users, and features as usual.
+1. Proprietor: `https://<portal>.vercel.app/admin/login` → **Proprietor** → the email and password from Part D.
+2. Super admin: `https://<portal>.vercel.app/superadmin/login` → `creator` and the password from Part D.
+3. In the portal: create the current academic session and terms, subjects, classes, fee structures, then staff and students.
 
 ---
 

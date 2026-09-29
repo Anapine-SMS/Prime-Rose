@@ -81,7 +81,7 @@ export interface SiteContent {
 export const DEFAULT_CONTENT: SiteContent = {
   tickerEnabled: true,
   ticker: [
-    "Admissions open for the 2025/2026 session",
+    "Admissions open for the 2026/2027 session",
     "BECE 2025 — 98% credit pass",
     "New integrated science laboratory commissioned",
     "Boarding & day enrolment available",
@@ -90,8 +90,8 @@ export const DEFAULT_CONTENT: SiteContent = {
   ],
   values: ["Academic Excellence", "Discipline", "Character", "Innovation", "Service", "Integrity"],
   hero: {
-    eyebrow: "Admissions Open · 2025/2026 Session",
-    lead: "Imparting the Winning Wisdom. A co-educational Primary and Secondary school in Akwanga, Nasarawa State — where academic rigour, modern technology and strong moral values come together to shape the next generation of Nigerian leaders.",
+    eyebrow: "Admissions Open · 2026/2027 Session",
+    lead: "Prime Rose and Unicorn Cosmopolitan Academy is a co-educational Kindergarten, Nursery, Primary and Secondary school in Akobo, Ibadan — where academic rigour, modern technology and strong moral values come together to shape the next generation of Nigerian leaders.",
   },
   stats: [
     { value: 20, suffix: "+", label: "Years of excellence" },
@@ -103,13 +103,13 @@ export const DEFAULT_CONTENT: SiteContent = {
     { title: "Nursery to SSS 3", text: "One campus, one family — primary and secondary education under the same roof, from first letters to final national exams." },
     { title: "Modern Facilities", text: "A new integrated science laboratory, computer studies, a growing library and bright, spacious classrooms." },
     { title: "Boarding & Day", text: "Safe, well-supervised hostels with night study, mentorship and 24/7 care from dedicated housemasters." },
-    { title: "School Transport", text: "Comfortable buses with clearly defined routes across Akwanga and its environs, morning and evening." },
+    { title: "School Transport", text: "Comfortable buses with clearly defined routes across Akobo, Ibadan and its environs, morning and evening." },
     { title: "Experienced Teachers", text: "Qualified, caring staff who know every child by name and take each one's success personally." },
     { title: "Digital Learning", text: "Online classes, digital results and a parent portal for full transparency on fees, results and attendance." },
   ],
   programmes: [
     {
-      img: "/images/primarypupil.png",
+      img: "/images/prime-rose/colouring-fun.jpg",
       tag: "Pre-School & Foundation",
       title: "Nursery to Primary 1",
       schedule: "Mon – Fri · 8:00am – 1:00pm",
@@ -119,7 +119,7 @@ export const DEFAULT_CONTENT: SiteContent = {
       cta: "Explore Primary",
     },
     {
-      img: "/images/group pupils.png",
+      img: "/images/prime-rose/writing-class.jpg",
       tag: "Primary Section",
       title: "Primary 1 – 6",
       schedule: "Mon – Fri · 8:00am – 2:30pm",
@@ -129,7 +129,7 @@ export const DEFAULT_CONTENT: SiteContent = {
       cta: "Explore Primary",
     },
     {
-      img: "/images/sec group 2.png",
+      img: "/images/unicorn/classroom.jpg",
       tag: "Secondary Section",
       title: "JSS 1 – SSS 3",
       schedule: "Mon – Fri · 8:00am – 3:30pm",
@@ -154,8 +154,8 @@ export const DEFAULT_CONTENT: SiteContent = {
       text: "A nurturing, hands-on foundation built on phonics, numeracy and good character. Our pupils are prepared for the common entrance — and for life.",
       href: "/academics#primary",
       link: "Explore primary",
-      img: "/images/group pupils.png",
-      alt: "Primary pupils of De Ultimate Glory Academy",
+      img: "/images/prime-rose/hands-up-class.jpg",
+      alt: "Primary pupils of Prime Rose & Unicorn Cosmopolitan Academy",
       caption: "Primary Section",
     },
     {
@@ -164,15 +164,15 @@ export const DEFAULT_CONTENT: SiteContent = {
       text: "From JSS 1 to SSS 3 we prepare students for BECE, WAEC, NECO and JAMB — sat at accredited examination centres — with strong teaching, science labs, ICT and career guidance.",
       href: "/academics#secondary",
       link: "Explore secondary",
-      img: "/images/sec group 2.png",
-      alt: "Secondary students of De Ultimate Glory Academy",
+      img: "/images/unicorn/students-laughing.jpg",
+      alt: "Secondary students of Prime Rose & Unicorn Cosmopolitan Academy",
       caption: "Secondary Section",
     },
   ],
   testimonials: [
     {
       quote:
-        "What I love about De Ultimate Glory Academy is the way the teachers know my children by name and push them to be their best — academically and as people. The results speak for themselves.",
+        "What I love about Prime Rose & Unicorn Cosmopolitan Academy is the way the teachers know my children by name and push them to be their best — academically and as people. The results speak for themselves.",
       name: "Mrs. A. Okonkwo",
       role: "Parent of two pupils",
     },
@@ -190,12 +190,12 @@ export const DEFAULT_CONTENT: SiteContent = {
     },
   ],
   footer: {
-    about: "A co-educational Primary and Secondary school in Akwanga, Nasarawa State — building tomorrow's leaders with academic excellence and strong moral values.",
-    tagline: "Imparting the winning wisdom in Nasarawa State.",
+    about: "Prime Rose and Unicorn Cosmopolitan Academy is a co-educational Kindergarten, Nursery, Primary and Secondary school in Akobo, Ibadan — raising and nurturing the prime of this generation since 2009.",
+    tagline: "To raise and to nurture the prime of our generation.",
   },
   contact: {
-    motto: "Imparting the Winning Wisdom",
-    founded: 2006,
+    motto: "To raise and to nurture the prime of our generation",
+    founded: 2009,
     hours: "Mon – Fri · 7:30am – 4:00pm",
   },
   pages: DEFAULT_PAGES,

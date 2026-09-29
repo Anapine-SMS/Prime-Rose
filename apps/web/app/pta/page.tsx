@@ -7,7 +7,7 @@ import { assertSitePage } from "@/lib/site-gate";
 export const metadata: Metadata = {
   title: "Parent-Teacher Association",
   description:
-    "Meet the PTA executive and follow the meetings of the De Ultimate Glory Academy Parent-Teacher Association.",
+    "Meet the PTA executive and follow the meetings of the Prime Rose and Unicorn Cosmopolitan Academy Parent-Teacher Association.",
 };
 
 export default async function PtaPage() {
@@ -26,26 +26,16 @@ export default async function PtaPage() {
         title={heroTitle}
         subtitle={heroSubtitle}
       />
-      <section className="mkt-section">
-        <div className="mkt-container">
-          <div className="mkt-section-head">
-            <div className="mkt-breadcrumb">{executivesKicker}</div>
-            <h2>{executivesHeading}</h2>
+      <section className="pr2p-section">
+        <div className="pr2p-container">
+          <div className="pr2p-head" style={{ textAlign: "left", margin: "0 0 36px" }}>
+            <span className="pr2p-kicker">{executivesKicker}</span>
+            <h2 className="pr2p-h2">{executivesHeading}</h2>
           </div>
           <PtaList />
           {joinText && (
-            <div
-              style={{
-                marginTop: 32,
-                padding: "24px 28px",
-                borderRadius: 18,
-                background: "var(--duga-surface)",
-                border: "1px solid var(--duga-border-strong)",
-                color: "var(--duga-muted)",
-                lineHeight: 1.7,
-              }}
-            >
-              {joinText}
+            <div className="pr2p-card" style={{ marginTop: 32, background: "var(--duga-surface)" }}>
+              <p style={{ margin: 0 }}>{joinText}</p>
             </div>
           )}
         </div>

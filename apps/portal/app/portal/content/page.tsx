@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Card, PageHeader, Field, Input, Select, Textarea, Button, Alert, Spinner, Badge } from "@duga/ui";
 import { PAGE_DEFS, type SitePages, type PageCard, type CardFieldDef } from "@duga/core";
 import { api } from "@/lib/client/api";
+import { ImageField } from "@/components/ImageField";
 
 interface StatItem {
   value: number;
@@ -15,43 +16,21 @@ interface RowFields {
   fields: Array<{ key: string; label: string; type?: "text" | "area" | "number" | "image" | "list" }>;
 }
 
-function ImageField({ value, onChange, hint }: { value: string; onChange: (v: string) => void; hint?: string }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const json = await res.json();
-      if (!res.ok || !json.ok) throw new Error(json.error || "Upload failed");
-      onChange(json.data.url);
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+// Some pages (currently just Academics) mix shared copy with a set of
+// fields specific to each school — keyed "primaryXxx" / "secondaryXxx" by
+// convention. Splitting those into their own labelled groups (instead of
+// one long flat list) is what makes it obvious which school you're editing;
+// pages with no such fields just render as one group, unchanged.
+function splitFieldsByBrand<F extends { key: string }>(fields: F[]): { shared: F[]; primary: F[]; secondary: F[] } {
+  const shared: F[] = [];
+  const primary: F[] = [];
+  const secondary: F[] = [];
+  for (const f of fields) {
+    if (/^primary[A-Z]/.test(f.key)) primary.push(f);
+    else if (/^secondary[A-Z]/.test(f.key)) secondary.push(f);
+    else shared.push(f);
   }
-  return (
-    <div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Paste image URL or upload from device" />
-        <label className="duga-btn duga-btn--outline duga-btn--sm" style={{ flexShrink: 0, cursor: "pointer", margin: 0 }}>
-          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" style={{ display: "none" }} onChange={(e) => pick(e.target.files?.[0])} />
-          {busy ? "Uploading…" : "Upload"}
-        </label>
-      </div>
-      {err && <span style={{ color: "var(--duga-danger)", fontSize: 12 }}>{err}</span>}
-      {value && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={value} alt="" style={{ height: 56, borderRadius: 8, marginTop: 8, border: "1px solid var(--duga-border)" }} />
-      )}
-      {hint && <span className="duga-field__hint">{hint}</span>}
-    </div>
-  );
+  return { shared, primary, secondary };
 }
 
 function RowList<T extends Record<string, unknown>>({ rows, fields, onChange, addLabel, newRow }: {
@@ -298,7 +277,7 @@ export default function ContentPage() {
     <div>
       <PageHeader
         title="Website content"
-        subtitle="Edit everything shown on the public DUGA website — announcements, hero, sections, programmes, testimonials and contact info. Changes reflect on the website immediately."
+        subtitle="Edit everything shown on the public PRA website — announcements, hero, sections, programmes, testimonials and contact info. Changes reflect on the website immediately."
         actions={<Button variant="danger" size="sm" onClick={reset}>Reset to defaults</Button>}
       />
 
@@ -390,7 +369,7 @@ export default function ContentPage() {
           </div>
         </Card>
 
-        <Card title="Why DUGA (highlights)">
+        <Card title="Why PRA (highlights)">
           <RowList
             rows={content.highlights}
             fields={[
@@ -527,8 +506,9 @@ export default function ContentPage() {
               <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14, padding: "8px 0" }}>
                 {def.label}
               </summary>
-              <div style={{ display: "grid", gap: 12, padding: "8px 0 14px" }}>
-                {def.fields.map((f) => {
+              {(() => {
+                const { shared, primary, secondary } = splitFieldsByBrand(def.fields);
+                const renderField = (f: (typeof def.fields)[number]) => {
                   const val = content.pages[def.slug]?.[f.key];
 
                   if (f.type === "cards") {
@@ -571,8 +551,36 @@ export default function ContentPage() {
                       )}
                     </Field>
                   );
-                })}
-              </div>
+                };
+
+                // Only Academics currently has primary/secondary fields —
+                // every other page just renders as one flat group, same as
+                // before.
+                if (primary.length === 0 && secondary.length === 0) {
+                  return <div style={{ display: "grid", gap: 12, padding: "8px 0 14px" }}>{shared.map(renderField)}</div>;
+                }
+                return (
+                  <div style={{ padding: "8px 0 14px" }}>
+                    {shared.length > 0 && <div style={{ display: "grid", gap: 12, marginBottom: 18 }}>{shared.map(renderField)}</div>}
+                    <div className="pr2p-brand-group pr2p-brand-group--primary">
+                      <div className="pr2p-brand-group__label">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src="/images/logo-prime-rose.png" alt="" />
+                        Prime Rose Academy (Primary section)
+                      </div>
+                      <div style={{ display: "grid", gap: 12 }}>{primary.map(renderField)}</div>
+                    </div>
+                    <div className="pr2p-brand-group pr2p-brand-group--secondary">
+                      <div className="pr2p-brand-group__label">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src="/images/logo-unicorn.png" alt="" />
+                        Unicorn Cosmopolitan College (Secondary section)
+                      </div>
+                      <div style={{ display: "grid", gap: 12 }}>{secondary.map(renderField)}</div>
+                    </div>
+                  </div>
+                );
+              })()}
             </details>
           ))}
         </Card>

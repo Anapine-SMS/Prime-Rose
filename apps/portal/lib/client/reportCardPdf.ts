@@ -1,12 +1,19 @@
-// Builds a printable A4 report card PDF that matches the school's printed
-// termly result sheet EXACTLY — not an approximation drawn with jsPDF's
-// shape primitives, but the sheet's real HTML/CSS (Georgia serif, navy
-// header, circular crest, dotted-underline id fields, a Continuous
-// Assessment/Exams-grouped subjects table, an SVG performance chart, green/
-// orange domain grids, a colored grading key) rendered off-screen and
-// snapshotted with html2canvas into the PDF page(s). Hand-drawn jsPDF shapes
-// can't reproduce flexbox/grid layout or exact typography; a real browser
-// render of the real CSS can.
+// Builds the school's A4 "Academic Report Sheet" — the exact layout of the
+// sheet Prime Rose Academy / Unicorn Cosmopolitan College print (logo left,
+// school details right, pupil details + passport, the cognitive-domain score
+// table with class report and termly columns, comments, grading key,
+// averages, resumption date and the termly performance chart). The sheet's
+// real HTML/CSS is rendered off-screen and snapshotted with html2canvas into
+// a jsPDF page, because hand-drawn jsPDF shapes can't reproduce grid layout
+// or exact typography.
+//
+// The sheet adapts to where the report sits in the session:
+//   1st term  -> TERM columns: 1ST
+//   2nd term  -> TERM columns: 1ST, 2ND
+//   3rd term  -> TERM columns: 1ST, 2ND, 3RD
+// and to the section it belongs to (Prime Rose Academy for primary/nursery,
+// Unicorn Cosmopolitan College for secondary): name, logo, "Pupil"/"Student"
+// and "Head teacher"/"Principal" wording all follow the section.
 
 import type { jsPDF as JsPDFType } from "jspdf";
 
@@ -14,6 +21,7 @@ export interface ReportCardPdfSchool {
   name: string;
   shortName: string;
   address: string | null;
+  phone?: string | null;
   logoUrl: string | null;
 }
 
@@ -45,7 +53,8 @@ export interface ReportCardPdfGradeBand {
 }
 
 export interface ReportCardPdfItem {
-  subject: { name: string };
+  subject: { id?: string; name: string };
+  subjectId?: string;
   ca: number | null;
   exam: number | null;
   total: number | null;
@@ -56,11 +65,23 @@ export interface ReportCardPdfItem {
   componentScores?: Record<string, number> | null;
 }
 
+// Computed server-side (see attachSheetExtras in results.ts).
+export interface ReportSheetExtras {
+  termNumber: number;
+  section: string | null;
+  nextTermBegins: string | null;
+  termAverages: Record<number, number | null>;
+  subjects: Record<string, { high: number | null; low: number | null; terms: Record<number, number | null> }>;
+}
+
 export interface ReportCardPdfData {
   student: { firstName: string; lastName: string; admissionNumber?: string; photoUrl?: string | null; gender?: "MALE" | "FEMALE" | null };
   className?: string | null;
   term: { name: string; startDate?: string | null; endDate?: string | null } | null;
   sessionName?: string | null;
+  section?: string | null;
+  sheet?: ReportSheetExtras | null;
+  resultCaps?: { caCap: number; examCap: number } | null;
   average: number | null;
   position: number | null;
   classSize: number | null;
@@ -87,106 +108,470 @@ export interface ReportCardPdfData {
   principalSignatureUrl?: string | null;
 }
 
-const ROOT = "duga-rc-sheet";
+// ---------------------------------------------------------------------------
+// School identity per section
+// ---------------------------------------------------------------------------
 
-// The sheet's own stylesheet, namespaced under .duga-rc-sheet so it can't
-// bleed into the live app while the off-screen render is briefly attached to
-// document.body (the reference design uses bare `body`/`table`/`th, td`
-// selectors, which would otherwise apply document-wide).
+interface Brand {
+  name: string;
+  logo: string;
+  learner: "Pupil" | "Student";
+  head: string;
+  headTitle: string;
+}
+
+const PRIME_ROSE: Brand = { name: "PRIME ROSE ACADEMY", logo: "/images/logo-prime-rose.png", learner: "Pupil", head: "Head teacher", headTitle: "Head Teacher" };
+const UNICORN: Brand = { name: "UNICORN COSMOPOLITAN COLLEGE", logo: "/images/logo-unicorn.png", learner: "Student", head: "Principal", headTitle: "Principal" };
+
+// Secondary classes belong to Unicorn Cosmopolitan College; every other
+// section (primary, nursery, kindergarten) is Prime Rose Academy.
+function brandFor(section: string | null | undefined): Brand {
+  return section && /secondary|jss|sss|senior|junior sec/i.test(section) ? UNICORN : PRIME_ROSE;
+}
+
+// ---------------------------------------------------------------------------
+// Formatting helpers
+// ---------------------------------------------------------------------------
+
+function esc(s: string | null | undefined): string {
+  if (!s) return "";
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function fmt1(v: number | null | undefined): string {
+  return v === null || v === undefined || Number.isNaN(v) ? "" : v.toFixed(1);
+}
+
+function ordinal(n: number | null | undefined): string {
+  if (n === null || n === undefined || n <= 0) return "";
+  const mod100 = n % 100;
+  const suffix = mod100 >= 11 && mod100 <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th";
+  return `${n}${suffix}`;
+}
+
+function fmtLongDate(v: string | null | undefined): string {
+  if (!v) return "";
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+function fmtMoney(v: number | null | undefined): string {
+  if (v === null || v === undefined) return "";
+  return `₦${Math.round(v).toLocaleString()}`;
+}
+
+// "53, Road 4, Omolayo Estate, Akobo, Ibadan" -> two lines, the way the
+// printed letterhead breaks it: street on the first, town + city on the second.
+function addressLines(address: string | null | undefined): [string, string] {
+  if (!address) return ["", ""];
+  const parts = address.split(",").map((p) => p.trim()).filter(Boolean);
+  if (parts.length <= 2) return [`${parts.join(", ")}.`, ""];
+  return [`${parts.slice(0, -2).join(", ")},`, `${parts.slice(-2).join(", ")}.`];
+}
+
+// "08165703262, 07069676936" -> "+234(0)816-570-3262, +234(0)706-967-6936"
+function formatPhones(phone: string | null | undefined): string {
+  if (!phone) return "";
+  const numbers = phone.match(/(?:\+?234|0)\d{10}/g);
+  if (!numbers) return phone;
+  return numbers
+    .map((n) => {
+      const local = n.replace(/^\+?234/, "").replace(/^0/, "");
+      return `+234(0)${local.slice(0, 3)}-${local.slice(3, 6)}-${local.slice(6)}`;
+    })
+    .join(", ");
+}
+
+function termNumberOf(card: ReportCardPdfData): number {
+  if (card.sheet?.termNumber) return Math.min(3, Math.max(1, card.sheet.termNumber));
+  const name = card.term?.name?.toLowerCase() ?? "";
+  if (/third|3rd|\b3\b/.test(name)) return 3;
+  if (/second|2nd|\b2\b/.test(name)) return 2;
+  return 1;
+}
+
+const mean = (values: Array<number | null | undefined>): number | null => {
+  const v = values.filter((x): x is number => typeof x === "number" && !Number.isNaN(x));
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+
+// Grade for a (possibly fractional) score from the school's own scale: the
+// best band whose minimum the score reaches. Works for any band layout,
+// including gaps like 74 -> 75 where a score of 74.5 must still land in B2.
+function gradeOf(score: number | null | undefined, bands: ReportCardPdfGradeBand[]): string {
+  if (score === null || score === undefined || Number.isNaN(score)) return "";
+  const sorted = [...bands].sort((a, b) => b.min - a.min);
+  return (sorted.find((b) => score >= b.min) ?? sorted[sorted.length - 1])?.grade ?? "";
+}
+
+// ---------------------------------------------------------------------------
+// Sheet stylesheet — namespaced so it can't leak into the live app while the
+// off-screen render is briefly attached to document.body.
+// ---------------------------------------------------------------------------
+
+const ROOT = "duga-rc-sheet";
+const FONT_HREF = "https://fonts.googleapis.com/css2?family=Lora:wght@600;700&family=Nunito+Sans:ital,wght@0,400;0,600;0,700;0,800;1,600&display=swap";
+
 const SHEET_CSS = `
 .${ROOT}, .${ROOT} *{ box-sizing:border-box; }
 .${ROOT}{
-  font-family: Georgia, 'Times New Roman', serif;
-  color:#000;
-  background:#fff;
-  width:210mm;
-  min-height:297mm;
-  padding:5mm 10mm;
-  border:2px solid #000;
-  position:relative;
+  --rose:#1F3A6B; --rose-dark:#162C52; --mid:#2E5494; --blush:#EEF3FA; --gold-soft:#DCE6F4; --ink:#1E1E1E; --line:#A9B8CF;
+  width:210mm; min-height:297mm; background:#fff; color:var(--ink);
+  padding:7mm 10mm; border-top:6px solid var(--rose); border-bottom:6px solid var(--rose);
+  font-family:"Nunito Sans", Arial, sans-serif; font-size:12px; position:relative;
 }
-.${ROOT} .header{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:10px;
-  border-bottom:2px solid #1f3a5f;
-  padding-bottom:4px;
-  margin-bottom:4px;
-}
-.${ROOT} .logo-box, .${ROOT} .photo-box{
-  width:58px;height:58px;
-  border:1px solid #1f3a5f;
-  display:flex;align-items:center;justify-content:center;
-  text-align:center;font-size:8px;color:#555;
-  flex-shrink:0;overflow:hidden;
-}
-.${ROOT} .photo-box{ height:70px; }
-.${ROOT} .logo-box{ border-radius:50%; }
-.${ROOT} .logo-box img, .${ROOT} .photo-box img{ width:100%;height:100%;object-fit:cover; }
-.${ROOT} .school-name{ flex-grow:1; text-align:center; }
-.${ROOT} .school-name h1{ margin:0; font-size:20px; letter-spacing:1px; color:#1f3a5f; }
-.${ROOT} .school-name .motto{ font-style:italic; font-size:11px; margin:1px 0; }
-.${ROOT} .school-name .section{ font-weight:bold; font-size:12.5px; letter-spacing:2px; margin-top:1px; }
+.${ROOT} .frame{ border:1px dashed var(--line); padding:4mm 5mm; min-height:calc(297mm - 14mm - 12px); position:relative; }
+.${ROOT} .serif{ font-family:"Lora", Georgia, serif; }
 
-.${ROOT} h2.section-title{
-  text-align:center;
-  font-size:12.5px;
-  margin:4px 0 3px;
-  font-weight:bold;
-  color:#1f3a5f;
-  /* html2canvas mismeasures word-space width for bold Georgia at small
-     sizes and renders words with no gap between them ("ACADEMICREPORT") —
-     a documented html2canvas quirk. A non-zero letter-spacing forces it
-     onto its accurate per-glyph text path instead of the collapsed one. */
-  letter-spacing:0.3px;
-}
-.${ROOT} h2.section-title .title-ul{
-  border-bottom:1.5px solid #1f3a5f;
-  padding-bottom:2px;
-}
+/* html2canvas draws text a few px lower than the browser lays it out, so
+   anything sitting on a rule or cell border gets extra bottom padding (and
+   a line-height of 1) to keep text clear of the line in the final image. */
 
-.${ROOT} .id-block{
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:1px 20px;
-  font-size:10.5px;
-  margin-bottom:3px;
-}
-.${ROOT} .field{ border-bottom:1px dotted #000; display:flex; gap:4px; line-height:1.25; padding-bottom:0.5px; }
-.${ROOT} .field label{ font-weight:bold; white-space:nowrap; }
-.${ROOT} .field span{ flex-grow:1; }
+/* Header */
+/* Two header rows — logo | school details, then pupil details | report title —
+   each laid out independently so a long school name uses all the width
+   beside the logo instead of being squeezed into half the page. */
+.${ROOT} .head .row{ display:flex; justify-content:space-between; gap:6mm; }
+.${ROOT} .head .row1{ align-items:center; }
+.${ROOT} .head .row2{ align-items:flex-end; margin-top:3mm; }
+.${ROOT} .logo{ flex:none; width:34mm; height:34mm; border-radius:50%; border:2px solid var(--line); background:#fff; overflow:hidden;
+  display:flex; align-items:center; justify-content:center; }
+.${ROOT} .logo img{ width:88%; height:88%; object-fit:contain; }
+.${ROOT} .school{ flex:1; min-width:0; text-align:right; }
+.${ROOT} .school h1{ font-family:"Lora", Georgia, serif; font-size:25px; font-weight:700; white-space:nowrap; margin:0 0 4px; color:var(--rose); letter-spacing:0.3px; }
+.${ROOT} .school p{ margin:1px 0; font-size:12px; }
+.${ROOT} .school .phone{ color:var(--rose); font-weight:700; margin-top:5px; white-space:nowrap; }
 
-.${ROOT} table{ width:100%; border-collapse:collapse; font-size:10px; }
-.${ROOT} th, .${ROOT} td{ border:1px solid #000; padding:0.15em 0.4em; text-align:center; line-height:1.22; }
-.${ROOT} thead th{ background:#eaf0f6; color:#1f3a5f; }
-.${ROOT} td.subject-name{ text-align:left; font-weight:bold; font-size:1.05em; }
-.${ROOT} tr.total-row td{ font-weight:bold; background:#eaf0f6; }
-.${ROOT} .domain-table tr:first-child th{ background:#e6f2ea; color:#2c6e49; }
-.${ROOT} .behaviour-table tr:first-child th{ background:#fdf1de; color:#a1651a; }
+.${ROOT} .student{ flex:0 1 auto; min-width:0; display:flex; gap:3mm; align-items:flex-end; }
+.${ROOT} .student table{ border-collapse:collapse; }
+.${ROOT} .student td{ padding:1.5px 0; font-weight:800; font-size:12px; white-space:nowrap; vertical-align:bottom; }
+.${ROOT} .student td.k{ color:var(--rose); padding-right:5px; }
+.${ROOT} .student .v{ display:inline-block; min-width:30mm; border-bottom:1px dotted #8a8a8a; padding:0 2px 4px; line-height:1; text-transform:uppercase; }
+.${ROOT} .student .v.sm{ min-width:9mm; text-align:center; }
+.${ROOT} .photo{ width:22mm; height:27mm; flex:none; border:2px dashed var(--line); border-radius:4px; overflow:hidden; background:var(--blush);
+  display:flex; align-items:center; justify-content:center; color:var(--rose); font-size:9px; font-weight:700; text-align:center; }
+.${ROOT} .photo.filled{ border-style:solid; }
+.${ROOT} .photo img{ width:100%; height:100%; object-fit:cover; }
 
-.${ROOT} .two-col{ display:flex; gap:16px; margin-top:6px; }
-.${ROOT} .two-col > div{ flex:1; }
-.${ROOT} .mini-table th, .${ROOT} .mini-table td{ font-size:9.5px; padding:1.5px 3px; }
+.${ROOT} .report-title{ flex:none; text-align:right; border-top:1px dashed var(--line); padding-top:2mm; white-space:nowrap; }
+.${ROOT} .report-title h2{ font-family:"Lora", Georgia, serif; font-size:20px; font-weight:700; margin:0; color:var(--rose-dark); letter-spacing:0.3px; }
+.${ROOT} .report-title p{ margin:3px 0 0; font-size:12px; }
+.${ROOT} .report-title b{ display:inline-block; min-width:12mm; border-bottom:1px dotted #8a8a8a; text-align:center; font-weight:800; padding-bottom:3px; line-height:1; }
 
-.${ROOT} .remarks{ margin-top:4px; font-size:10px; }
-.${ROOT} .remarks .line{ border-bottom:1px dotted #000; min-height:10px; line-height:1.25; padding-bottom:0.5px; margin-bottom:2px; }
-.${ROOT} .sig-row{ display:flex; justify-content:space-between; margin-top:1px; font-size:10px; gap:20px; }
-.${ROOT} .sig-row .field{ flex:1; }
-.${ROOT} .sig-img{ height:20px; max-width:100px; object-fit:contain; vertical-align:middle; margin-right:6px; }
+/* Score table */
+.${ROOT} table.scores{ width:100%; border-collapse:collapse; margin-top:3mm; table-layout:auto; }
+.${ROOT} .scores th, .${ROOT} .scores td{ border:1px solid var(--line); text-align:center; padding:0 2px; height:var(--row-h, 21px); }
+.${ROOT} .scores thead th{ background:var(--rose); color:#fff; font-size:9.5px; font-weight:800; padding:2px 2px 5px; line-height:1.1; letter-spacing:0.2px; }
+.${ROOT} .scores thead th.cls, .${ROOT} .scores thead th.trm{ background:var(--mid); }
+.${ROOT} .scores thead tr.max th{ background:var(--gold-soft); color:var(--rose-dark); font-size:10.5px; }
+.${ROOT} .scores tbody td{ font-weight:600; font-size:var(--row-fs, 12px); line-height:1; padding-bottom:4px; vertical-align:middle; }
+.${ROOT} .scores tbody tr:nth-child(even) td{ background:var(--blush); }
+.${ROOT} .scores td.sn{ font-weight:700; color:var(--rose); width:24px; }
+.${ROOT} .scores td.subj{ text-align:left; padding-left:5px; text-transform:uppercase; font-size:calc(var(--row-fs, 12px) - 1px); font-weight:700; white-space:nowrap; }
+.${ROOT} .scores td.calc{ font-weight:800; color:var(--rose-dark); }
+.${ROOT} .scores td.muted{ color:#9aa6b8; }
 
-.${ROOT} .footer-note{
-  margin-top:4px; font-size:9.5px;
-  display:flex; justify-content:space-between; gap:16px;
-  border-top:1px solid #000; padding-top:2px;
-}
+/* Comments */
+.${ROOT} .comment{ display:flex; align-items:baseline; gap:8px; margin-top:3mm; border-bottom:1px solid var(--line); padding-bottom:6px; }
+.${ROOT} .comment label{ font-style:italic; font-weight:800; color:var(--rose); white-space:nowrap; width:42mm; flex:none; }
+.${ROOT} .comment span{ flex:1; font-style:italic; font-weight:600; font-size:12.5px; min-height:16px; }
 
-.${ROOT} .chart-wrap{ margin-top:4px; }
-.${ROOT} .chart-note{ font-size:8.5px; margin-top:1px; }
-.${ROOT} #chartSvg text{ font-family: Georgia, serif; }
+.${ROOT} .traits{ display:flex; flex-wrap:wrap; gap:3px 12px; margin-top:2.5mm; font-size:10.5px; }
+.${ROOT} .traits strong{ color:var(--rose); font-weight:800; margin-right:4px; }
+.${ROOT} .traits span b{ color:var(--rose-dark); }
+
+/* Lower section: grading | signatures | averages */
+.${ROOT} .lower{ display:grid; grid-template-columns:1.15fr 1fr 1.15fr; gap:4mm; margin-top:4mm; align-items:start; }
+.${ROOT} table.grading{ border-collapse:collapse; width:100%; }
+.${ROOT} .grading caption{ font-weight:800; color:#fff; background:var(--rose); padding:3px 4px 7px; line-height:1; font-size:10.5px; letter-spacing:0.2px; }
+.${ROOT} .grading td{ padding:1px 5px 4px; line-height:1; font-size:10.5px; border-bottom:1px dotted var(--line); }
+.${ROOT} .grading td:first-child{ font-weight:800; color:var(--rose); width:24px; }
+.${ROOT} .grading td:nth-child(2){ font-style:italic; }
+.${ROOT} .grading td:last-child{ text-align:right; white-space:nowrap; }
+
+.${ROOT} .signs{ display:flex; flex-direction:column; justify-content:flex-end; gap:5mm; min-height:30mm; padding-top:2mm; }
+.${ROOT} .sign{ text-align:center; font-size:10px; }
+.${ROOT} .sign .line{ border-bottom:1px solid var(--line); height:13mm; display:flex; align-items:flex-end; justify-content:center; }
+.${ROOT} .sign .line img{ max-height:12mm; max-width:40mm; object-fit:contain; }
+.${ROOT} .sign .who{ margin-top:2px; font-weight:700; color:var(--rose); }
+.${ROOT} .sign .name{ font-size:9.5px; color:#555; }
+
+.${ROOT} table.averages{ border-collapse:collapse; width:100%; }
+.${ROOT} .averages td{ padding:4px 4px 8px; line-height:1; font-style:italic; font-weight:700; text-align:right; font-size:12px; }
+.${ROOT} .averages td:last-child{ font-style:normal; font-weight:800; color:var(--rose); width:22mm; font-size:13px; }
+.${ROOT} .averages tr:nth-child(odd) td{ background:var(--blush); }
+.${ROOT} .averages tr.strong td:first-child{ font-weight:800; color:var(--rose-dark); }
+
+.${ROOT} .resume{ display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:2mm; border-top:1px solid var(--line); padding-top:4px; }
+.${ROOT} .resume label{ font-weight:800; color:var(--rose); font-size:11px; letter-spacing:0.2px; white-space:nowrap; }
+.${ROOT} .resume span{ font-style:italic; font-weight:700; font-size:12px; border-bottom:1px dotted #8a8a8a; min-width:60mm; text-align:right; padding:0 2px 4px; line-height:1; }
+.${ROOT} .resume .fees{ font-size:10.5px; font-weight:700; color:var(--rose-dark); }
+
+/* Chart */
+.${ROOT} .chart-wrap{ margin-top:5mm; }
+.${ROOT} .chart-wrap h3{ text-align:center; margin:0 0 3mm; color:var(--rose); font-size:12.5px; font-weight:800; letter-spacing:0.3px; }
+.${ROOT} .chart{ display:grid; grid-template-columns:14mm 1fr; }
+.${ROOT} .yaxis{ display:flex; flex-direction:column; justify-content:space-between; height:var(--chart-h, 40mm); font-size:9.5px; text-align:right; padding-right:4px; color:#555; transform:translateY(-5px); }
+.${ROOT} .plot{ position:relative; height:var(--chart-h, 40mm); border-left:1px solid #999; border-bottom:1px solid #999; display:flex; justify-content:space-around; align-items:flex-end; }
+.${ROOT} .plot .grid{ position:absolute; left:0; right:0; border-top:1px dotted #d6d6d6; }
+.${ROOT} .col{ height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; z-index:1; }
+.${ROOT} .bar{ width:15mm; }
+.${ROOT} .val{ font-size:10.5px; font-weight:800; margin-bottom:5px; color:var(--rose-dark); line-height:1; }
+.${ROOT} .b1{ background:#8FA8CE; } .${ROOT} .b2{ background:#5B7DB5; } .${ROOT} .b3{ background:#2E5494; } .${ROOT} .bc{ background:#162C52; }
+.${ROOT} .xrow{ display:grid; grid-template-columns:14mm 1fr; margin-top:4px; }
+.${ROOT} .xrow .cells{ display:flex; justify-content:space-around; }
+.${ROOT} .xrow .cells span{ text-align:center; font-size:9.5px; font-weight:800; color:var(--rose-dark); letter-spacing:0.2px; }
+
+.${ROOT} .watermark{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; overflow:hidden; pointer-events:none; }
+.${ROOT} .watermark div{ transform:rotate(-30deg); font-family:"Lora", Georgia, serif; font-size:72px; font-weight:700; color:#1F3A6B; opacity:0.06; white-space:nowrap; }
 `;
 
-async function toDataUrl(url: string | null): Promise<string | null> {
+// ---------------------------------------------------------------------------
+// Sheet HTML
+// ---------------------------------------------------------------------------
+
+const TERM_LABELS = ["1ST", "2ND", "3RD"];
+
+interface Assets {
+  logo: string | null;
+  photo: string | null;
+  formSig: string | null;
+  headSig: string | null;
+}
+
+function buildSheetHtml(
+  school: ReportCardPdfSchool,
+  config: ReportCardPdfConfig,
+  card: ReportCardPdfData,
+  components: ReportCardPdfComponent[],
+  bands: ReportCardPdfGradeBand[],
+  assets: Assets,
+): string {
+  const section = card.section ?? card.sheet?.section ?? config.sectionLabel;
+  const brand = brandFor(section);
+  const termNumber = termNumberOf(card);
+  const shownTerms = Array.from({ length: termNumber }, (_, i) => i + 1);
+  // A steady subject order on every sheet: English and Mathematics first
+  // (as on the printed sheet), then the rest alphabetically.
+  const priority = (name: string) => (/^english/i.test(name) ? 0 : /^math/i.test(name) ? 1 : 2);
+  const items = [...(card.items ?? [])].sort(
+    (a, b) => priority(a.subject.name) - priority(b.subject.name) || a.subject.name.localeCompare(b.subject.name),
+  );
+
+  // Header maximums follow the school's own result configuration: each
+  // category's components, capped at its ceiling.
+  const caSum = components.filter((c) => c.category === "CA").reduce((a, c) => a + c.max, 0);
+  const examSum = components.filter((c) => c.category === "EXAM").reduce((a, c) => a + c.max, 0);
+  const caMax = card.resultCaps ? Math.min(caSum || card.resultCaps.caCap, card.resultCaps.caCap) : caSum;
+  const examMax = card.resultCaps ? Math.min(examSum || card.resultCaps.examCap, card.resultCaps.examCap) : examSum;
+
+  // Per-subject termly totals: earlier terms from the student's previous
+  // report cards this session, the current term from this card itself.
+  const rows = items.map((item) => {
+    const subjectId = item.subject.id ?? item.subjectId ?? "";
+    const extra = card.sheet?.subjects[subjectId];
+    const terms: Record<number, number | null> = {};
+    for (const t of shownTerms) terms[t] = t === termNumber ? item.total : extra?.terms[t] ?? null;
+    const cumulative = mean(shownTerms.map((t) => terms[t]));
+    return { item, extra, terms, cumulative };
+  });
+
+  const termAverage = card.average ?? mean(items.map((i) => i.total));
+  const cumulativeAverage = mean(rows.map((r) => r.cumulative));
+  const termBarValues = shownTerms.map((t) => (t === termNumber ? termAverage : card.sheet?.termAverages[t] ?? mean(rows.map((r) => r.terms[t]))));
+
+  // Row height scales down for long subject lists so the sheet stays on one page.
+  const n = Math.max(items.length, 1);
+  const rowH = n > 16 ? 15 : n > 13 ? 16.5 : n > 10 ? 18 : n > 9 ? 19.5 : 21;
+  const rowFs = n > 16 ? 10 : n > 13 ? 11 : 12;
+  const chartH = n > 16 ? 24 : n > 13 ? 27 : n > 10 ? 31 : n > 9 ? 36 : 40;
+  const minRows = 9;
+
+  const blank = (v: string, cls = "") => `<td${cls ? ` class="${cls}"` : ""}>${v}</td>`;
+  const bodyRows = rows
+    .map(({ item, extra, terms, cumulative }, i) => {
+      const termCells = shownTerms
+        .map((t) => (terms[t] === null || terms[t] === undefined ? blank("—", "muted") : blank(fmt1(terms[t]))))
+        .join("");
+      return `<tr>
+        <td class="sn">${i + 1}</td>
+        <td class="subj">${esc(item.subject.name)}</td>
+        ${blank(fmt1(item.ca))}${blank(fmt1(item.exam))}${blank(fmt1(item.total), "calc")}
+        ${blank(fmt1(extra?.high))}${blank(fmt1(extra?.low))}${blank(fmt1(item.classAverage))}
+        ${blank(esc(item.grade || gradeOf(item.total, bands)), "calc")}${blank(ordinal(item.position))}
+        ${termCells}
+        ${blank(fmt1(cumulative), "calc")}${blank(esc(gradeOf(cumulative, bands)), "calc")}
+      </tr>`;
+    })
+    .join("");
+  const colCount = 11 + shownTerms.length;
+  const padRows = Array.from({ length: Math.max(0, minRows - rows.length) }, () => `<tr>${"<td></td>".repeat(colCount)}</tr>`).join("");
+
+  const learner = brand.learner;
+  const genderLabel = card.student.gender === "MALE" ? "Male" : card.student.gender === "FEMALE" ? "Female" : "";
+  const showAttendance = config.showAttendance && !!card.daysRecorded;
+  const [addr1, addr2] = addressLines(school.address);
+
+  // Grading key: from the school's own scale, best band first, with each
+  // band's upper bound shown the way the printed key does (74.9% - 70.0%).
+  const sortedBands = [...bands].sort((a, b) => b.min - a.min);
+  const isWaec = sortedBands.length > 0 && sortedBands.every((b) => /^[A-F]\d$/.test(b.grade));
+  const gradingRows = sortedBands
+    .map((b, i) => {
+      const upper = i === 0 ? b.max : sortedBands[i - 1]!.min - 0.1;
+      return `<tr><td>${esc(b.grade)}</td><td>${esc(b.remark)}</td><td>${fmt1(upper)}% - ${fmt1(b.min)}%</td></tr>`;
+    })
+    .join("");
+
+  const traits = config.showPsychomotor
+    ? [...Object.entries(card.coCurricular ?? {}), ...Object.entries(card.psychomotor ?? {})].filter(([, g]) => g)
+    : [];
+  const traitsHtml = traits.length
+    ? `<div class="traits"><strong>Affective &amp; psychomotor:</strong>${traits.map(([t, g]) => `<span>${esc(t)} <b>${esc(g)}</b></span>`).join("")}</div>`
+    : "";
+
+  // A date the admin set on the card wins; otherwise the next term's start.
+  const resumption = fmtLongDate(card.feesPayableBy ?? card.sheet?.nextTermBegins);
+  const feesBits = config.showFees
+    ? [card.feesOwed ? `OUTSTANDING: ${fmtMoney(card.feesOwed)}` : "", card.nextTermFees ? `NEXT TERM FEES: ${fmtMoney(card.nextTermFees)}` : ""].filter(Boolean)
+    : [];
+
+  const chartCols = [...shownTerms.map((t, i) => ({ label: `${TERM_LABELS[t - 1]} TERM`, value: termBarValues[i] ?? null, cls: `b${t}` })), { label: "CUMULATIVE AVERAGE", value: cumulativeAverage, cls: "bc" }];
+  const colWidth = `${Math.floor(100 / chartCols.length)}%`;
+  const chartBars = chartCols
+    .map(
+      (c) => `<div class="col" style="width:${colWidth}">
+        <div class="val">${c.value === null ? "" : `${fmt1(c.value)}%`}</div>
+        <div class="bar ${c.cls}" style="height:${c.value === null ? 0 : Math.max(0.5, Math.min(100, c.value))}%"></div>
+      </div>`,
+    )
+    .join("");
+  const chartLabels = chartCols.map((c) => `<span style="width:${colWidth}">${c.label}</span>`).join("");
+
+  const termHeaderCells = shownTerms.map((t) => `<th class="trm">${TERM_LABELS[t - 1]}</th>`).join("");
+  const termMaxCells = shownTerms.map(() => "<th>100.0</th>").join("");
+
+  return `<div class="${ROOT}" style="--row-h:${rowH}px; --row-fs:${rowFs}px; --chart-h:${chartH}mm;"><div class="frame">
+    ${config.showWatermark ? `<div class="watermark"><div>${esc(brand.name)}</div></div>` : ""}
+    <div class="head">
+     <div class="row row1">
+      ${config.showLogo && assets.logo ? `<div class="logo"><img src="${assets.logo}" alt=""></div>` : "<div></div>"}
+      <div class="school">
+        <h1>${esc(brand.name)}</h1>
+        ${addr1 ? `<p>${esc(addr1)}</p>` : ""}${addr2 ? `<p>${esc(addr2)}</p>` : ""}
+        ${school.phone ? `<p class="phone">${esc(formatPhones(school.phone))}</p>` : ""}
+      </div>
+     </div>
+
+     <div class="row row2">
+      <div class="student">
+        <table>
+          <tr><td class="k">NAME:</td><td><span class="v">${esc(`${card.student.firstName} ${card.student.lastName}`)}</span></td></tr>
+          <tr><td class="k">CLASS:</td><td><span class="v">${esc(card.className ?? "")}</span></td></tr>
+          <tr><td class="k">SEX:</td><td><span class="v">${esc(genderLabel)}</span></td></tr>
+          <tr><td class="k">NUMBER IN CLASS:</td><td><span class="v sm">${esc(ordinal(card.position))}</span>&nbsp;of&nbsp;<span class="v sm">${card.classSize ?? ""}</span></td></tr>
+          ${card.student.admissionNumber ? `<tr><td class="k">ADMISSION NO.:</td><td><span class="v">${esc(card.student.admissionNumber)}</span></td></tr>` : ""}
+          ${showAttendance ? `<tr><td class="k">ATTENDANCE:</td><td><span class="v sm">${card.daysPresent ?? 0}</span>&nbsp;of&nbsp;<span class="v sm">${card.daysRecorded}</span>&nbsp;days</td></tr>` : ""}
+        </table>
+        <div class="photo${assets.photo ? " filled" : ""}">${assets.photo ? `<img src="${assets.photo}" alt="">` : `${learner}'s<br>photo`}</div>
+      </div>
+      <div class="report-title">
+        <h2>ACADEMIC REPORT SHEET</h2>
+        <p>Term <b>${ordinal(termNumber)}</b> of <b style="min-width:22mm">${esc(card.sessionName ?? "")}</b> Academic Session</p>
+        <p>Assessment of Cognitive Domain</p>
+      </div>
+     </div>
+    </div>
+
+    ${config.showCognitive ? `<table class="scores">
+      <thead>
+        <tr>
+          <th rowspan="3">S/N</th>
+          <th rowspan="3" style="min-width:32mm">SUBJECT</th>
+          <th rowspan="2">CA</th>
+          <th rowspan="2">EXAM.</th>
+          <th rowspan="2">TOTAL</th>
+          <th colspan="3" class="cls">CLASS REPORT</th>
+          <th rowspan="3">SUBJECT<br>GRADE</th>
+          <th rowspan="3">POS.</th>
+          <th colspan="${shownTerms.length}" class="trm">TERM</th>
+          <th rowspan="2">AVG</th>
+          <th rowspan="3">CUMUL.<br>SUBJECT<br>GRADE</th>
+        </tr>
+        <tr>
+          <th class="cls">HIGH.</th><th class="cls">LOW.</th><th class="cls">AVG</th>
+          ${termHeaderCells}
+        </tr>
+        <tr class="max">
+          <th>${fmt1(caMax)}</th><th>${fmt1(examMax)}</th><th>${fmt1(caMax + examMax)}</th>
+          <th>100.0</th><th>100.0</th><th>100.0</th>
+          ${termMaxCells}
+          <th>100.0</th>
+        </tr>
+      </thead>
+      <tbody>${bodyRows}${padRows}</tbody>
+    </table>` : ""}
+
+    <div class="comment"><label>Class teacher's comment:</label><span>${esc(card.remark)}</span></div>
+    <div class="comment"><label>${esc(brand.head)}'s comment:</label><span>${esc(card.principalComment)}</span></div>
+    ${traitsHtml}
+
+    <div class="lower">
+      <table class="grading">
+        <caption>${isWaec ? "WAEC OFFICIAL GRADING SYSTEM" : "GRADING SYSTEM"}</caption>
+        ${gradingRows}
+      </table>
+
+      <div class="signs">
+        <div class="sign">
+          <div class="line">${assets.formSig ? `<img src="${assets.formSig}" alt="">` : ""}</div>
+          <div class="who">Class Teacher</div>
+          ${card.formMasterName ? `<div class="name">${esc(card.formMasterName)}</div>` : ""}
+        </div>
+        <div class="sign">
+          <div class="line">${assets.headSig ? `<img src="${assets.headSig}" alt="">` : ""}</div>
+          <div class="who">${esc(brand.headTitle)}</div>
+          ${card.principalName ? `<div class="name">${esc(card.principalName)}</div>` : ""}
+        </div>
+      </div>
+
+      <div>
+        <table class="averages">
+          <tr><td>Term Average:</td><td>${termAverage === null ? "" : `${fmt1(termAverage)}%`}</td></tr>
+          <tr class="strong"><td>Cumulative Average:</td><td>${cumulativeAverage === null ? "" : `${fmt1(cumulativeAverage)}%`}</td></tr>
+          <tr><td>Term Grade:</td><td>${esc(gradeOf(termAverage, bands))}</td></tr>
+          <tr class="strong"><td>Cumulative Grade:</td><td>${esc(gradeOf(cumulativeAverage, bands))}</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="resume">
+      <label>RESUMPTION DATE:</label>
+      ${feesBits.length ? `<div class="fees">${feesBits.map(esc).join("&nbsp;&nbsp;·&nbsp;&nbsp;")}</div>` : ""}
+      <span>${esc(resumption)}</span>
+    </div>
+
+    <div class="chart-wrap">
+      <h3>${learner.toUpperCase()}'S TERMLY PERFORMANCE CHART</h3>
+      <div class="chart">
+        <div class="yaxis"><span>100.0%</span><span>80.0%</span><span>60.0%</span><span>40.0%</span><span>20.0%</span><span>0.0%</span></div>
+        <div class="plot">
+          <div class="grid" style="top:0"></div><div class="grid" style="top:20%"></div><div class="grid" style="top:40%"></div>
+          <div class="grid" style="top:60%"></div><div class="grid" style="top:80%"></div>
+          ${chartBars}
+        </div>
+      </div>
+      <div class="xrow"><span></span><div class="cells">${chartLabels}</div></div>
+    </div>
+  </div></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Rendering pipeline
+// ---------------------------------------------------------------------------
+
+async function toDataUrl(url: string | null | undefined): Promise<string | null> {
   if (!url) return null;
   try {
     const res = await fetch(url, { mode: "cors" });
@@ -203,384 +588,46 @@ async function toDataUrl(url: string | null): Promise<string | null> {
   }
 }
 
-// A section title with its navy underline drawn via border-bottom on an
-// inner <span> rather than CSS text-decoration — html2canvas's text layout
-// silently collapses the space between words in bold text-decoration:underline
-// headings (confirmed: "PERFORMANCE CHART" rendered as "PERFORMANCECHART"),
-// but a border-bottom on a wrapping span doesn't touch text layout at all.
-function titleHtml(text: string, fontSize?: string): string {
-  const style = fontSize ? ` style="font-size:${fontSize};"` : "";
-  return `<h2 class="section-title"${style}><span class="title-ul">${text}</span></h2>`;
-}
-
-function esc(s: string | null | undefined): string {
-  if (!s) return "";
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-function fmtDate(v: string | null | undefined): string {
-  if (!v) return "";
-  const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-}
-
-function fmtMoney(v: number | null | undefined): string {
-  if (v === null || v === undefined) return "";
-  return `₦${Math.round(v).toLocaleString()}`;
-}
-
-// Strips a trailing ordinal number ("Assignment 1" -> "Assignment") so
-// same-family components (Assignment 1/2, Test 1/2, ...) group together
-// under one spanning header cell, the way the printed sheet does — while
-// still working for a school with only one CA or EXAM component (no group
-// to strip, it just becomes its own group of one).
-function componentBaseName(name: string): string {
-  return name.replace(/\s*\d+\s*$/, "").trim() || name;
-}
-
-function componentOrdinal(name: string): string {
-  const m = name.match(/(\d+)\s*$/);
-  if (!m) return name;
-  const n = parseInt(m[1]!, 10);
-  const suffix = n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th";
-  return `${n}${suffix}`;
-}
-
-function groupComponents(comps: ReportCardPdfComponent[]): Array<{ label: string; comps: ReportCardPdfComponent[] }> {
-  const groups: Array<{ label: string; comps: ReportCardPdfComponent[] }> = [];
-  for (const c of comps) {
-    const label = componentBaseName(c.name).toUpperCase();
-    const existing = groups.find((g) => g.label === label);
-    if (existing) existing.comps.push(c);
-    else groups.push({ label, comps: [c] });
-  }
-  return groups;
-}
-
-// A 6(+)-step green -> red gradient keyed to a band's RANK among the
-// school's own configured grade bands (best band first), not hardcoded
-// score thresholds — stays correct whatever cutoffs a school configures
-// (A/B/C/D/E/F today, but works for any band count).
-function gradientColorForRank(rank: number, totalBands: number): string {
-  if (totalBands <= 1) return "#e5f3e8";
-  const t = rank / (totalBands - 1);
-  const hue = 120 - 120 * t;
-  return `hsl(${hue}, 62%, 86%)`;
-}
-
-function bandRankFor(total: number | null | undefined, gradeBands: ReportCardPdfGradeBand[]): number | null {
-  if (total === null || total === undefined) return null;
-  const idx = gradeBands.findIndex((b) => total >= b.min && total <= b.max);
-  return idx === -1 ? null : idx;
-}
-
-function bandColorFor(total: number | null | undefined, gradeBands: ReportCardPdfGradeBand[]): string {
-  if (total === null || total === undefined || total <= 0) return "";
-  const rank = bandRankFor(total, gradeBands);
-  return rank === null ? "" : gradientColorForRank(rank, gradeBands.length);
-}
-
-// Builds the "SUBJECTS | CONTINUOUS ASSESSMENT | EXAMS | TOTAL | ..." table,
-// with Assignment 1/2, Test 1/2, ... grouped under their own spanning header
-// cell exactly like the printed sheet — generically, from whatever CA/EXAM
-// components this school's ResultConfig defines, not hardcoded to one shape.
-function buildAcademicTableHtml(components: ReportCardPdfComponent[], items: ReportCardPdfItem[], gradeBands: ReportCardPdfGradeBand[]): string {
-  const caComponents = components.filter((c) => c.category === "CA").sort((a, b) => a.order - b.order);
-  const examComponents = components.filter((c) => c.category === "EXAM").sort((a, b) => a.order - b.order);
-  const compCols = [...caComponents, ...examComponents];
-
-  function categoryHeaderCells(comps: ReportCardPdfComponent[], literalLabel: string): { row1: string; row2: string; row3: string } {
-    if (!comps.length) return { row1: "", row2: "", row3: "" };
-    if (comps.length === 1) {
-      const c = comps[0]!;
-      return { row1: `<th rowspan="3">${esc(literalLabel)}<br>${c.max}</th>`, row2: "", row3: "" };
+// The sheet's typefaces (Lora for headings, Nunito Sans for body) are loaded
+// once, on first render; html2canvas draws with whatever the page has loaded,
+// so we wait for them — but never more than a few seconds, falling back to
+// Georgia/Arial if the network is slow.
+let fontsReady: Promise<void> | null = null;
+function ensureSheetFonts(): Promise<void> {
+  if (fontsReady) return fontsReady;
+  fontsReady = (async () => {
+    if (!document.querySelector(`link[data-rc-fonts]`)) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = FONT_HREF;
+      link.setAttribute("data-rc-fonts", "");
+      document.head.appendChild(link);
+      await new Promise<void>((resolve) => {
+        link.onload = () => resolve();
+        link.onerror = () => resolve();
+        setTimeout(resolve, 3000);
+      });
     }
-    const row1 = `<th colspan="${comps.length}">${esc(literalLabel)}</th>`;
-    let row2 = "";
-    let row3 = "";
-    for (const g of groupComponents(comps)) {
-      if (g.comps.length === 1) {
-        const c = g.comps[0]!;
-        row2 += `<th rowspan="2">${esc(g.label)}<br>${c.max}</th>`;
-      } else {
-        row2 += `<th colspan="${g.comps.length}">${esc(g.label)}</th>`;
-        for (const c of g.comps) row3 += `<th>${esc(componentOrdinal(c.name))}<br>${c.max}</th>`;
-      }
+    if (document.fonts?.load) {
+      await Promise.race([
+        Promise.all([
+          document.fonts.load('700 25px "Lora"'),
+          document.fonts.load('600 12px "Nunito Sans"'),
+          document.fonts.load('800 12px "Nunito Sans"'),
+          document.fonts.load('italic 600 12px "Nunito Sans"'),
+        ]).catch(() => undefined),
+        new Promise((r) => setTimeout(r, 3000)),
+      ]);
     }
-    return { row1, row2, row3 };
-  }
-
-  const ca = categoryHeaderCells(caComponents, "CONTINUOUS ASSESSMENT");
-  const exam = categoryHeaderCells(examComponents, "EXAMS");
-
-  const thead = `
-    <tr>
-      <th rowspan="3">SUBJECTS</th>
-      ${ca.row1}${exam.row1}
-      <th rowspan="3">TOTAL<br>SCORE</th>
-      <th rowspan="3">CLASS<br>AVERAGE</th>
-      <th rowspan="3">GRADE</th>
-      <th rowspan="3">REMARK</th>
-    </tr>
-    <tr>${ca.row2}${exam.row2}</tr>
-    <tr>${ca.row3}${exam.row3}</tr>
-  `;
-
-  const bodyRows = items
-    .map((item) => {
-      const compCells = compCols
-        .map((c) => {
-          const v = item.componentScores?.[c.name];
-          return `<td>${v === undefined || v === null ? "—" : v}</td>`;
-        })
-        .join("");
-      const bg = bandColorFor(item.total, gradeBands);
-      return `<tr>
-        <td class="subject-name">${esc(item.subject.name)}</td>
-        ${compCells}
-        <td class="readonly total-cell" style="font-weight:bold;${bg ? ` background:${bg};` : ""}">${item.total ?? "—"}</td>
-        <td>${item.classAverage !== null && item.classAverage !== undefined ? item.classAverage.toFixed(1) : "—"}</td>
-        <td style="font-weight:bold;${bg ? ` background:${bg};` : ""}">${esc(item.grade) || "—"}</td>
-        <td>${esc(item.remark) || "—"}</td>
-      </tr>`;
-    })
-    .join("");
-
-  const totalSum = items.reduce((a, i) => a + (i.total ?? 0), 0);
-  const avg = items.length ? Math.round((totalSum / items.length) * 10) / 10 : 0;
-  const totalRow = `<tr class="total-row">
-    <td class="subject-name">TOTAL / AVERAGE</td>
-    ${compCols.length ? `<td colspan="${compCols.length}"></td>` : ""}
-    <td>${Math.round(totalSum)}</td>
-    <td>${avg}</td>
-    <td colspan="2"></td>
-  </tr>`;
-
-  // A card with many subjects (a secondary-school class often has 12+)
-  // shrinks its own font-size — table padding/line-height are set in `em`
-  // (see SHEET_CSS) so they scale down with it — rather than letting row
-  // count alone push the sheet onto a second page.
-  const n = items.length;
-  const fontSize = n > 16 ? 8 : n > 13 ? 8.6 : n > 10 ? 9.2 : 10;
-  return `<table id="academicTable" style="font-size:${fontSize}px;"><thead>${thead}</thead><tbody>${bodyRows}${totalRow}</tbody></table>`;
+  })();
+  return fontsReady;
 }
 
-// One bar per subject's Total score (0-100), color-banded the same as the
-// grading key, with a dashed pass-mark line at 50 — a direct port of the
-// reference sheet's own drawChart(), using real subject totals instead of a
-// static demo array.
-function buildChartSvg(items: ReportCardPdfItem[], gradeBands: ReportCardPdfGradeBand[]): string {
-  const w = 700;
-  const h = 96;
-  const padL = 28;
-  const padB = 36;
-  const padT = 10;
-  const padR = 10;
-  const chartW = w - padL - padR;
-  const chartH = h - padT - padB;
-  const n = Math.max(items.length, 1);
-  const barGap = 10;
-  const barW = chartW / n - barGap;
-
-  let svg = `<svg id="chartSvg" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:${h}px;border:1px solid #000;background:#fff;">`;
-  svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + chartH}" stroke="#000"/>`;
-  svg += `<line x1="${padL}" y1="${padT + chartH}" x2="${w - padR}" y2="${padT + chartH}" stroke="#000"/>`;
-  for (let v = 0; v <= 100; v += 20) {
-    const y = padT + chartH - (v / 100) * chartH;
-    svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#ccc" stroke-width="0.5"/>`;
-    svg += `<text x="${padL - 6}" y="${y + 3}" font-size="8" text-anchor="end">${v}</text>`;
-  }
-  const passY = padT + chartH - 0.5 * chartH;
-  svg += `<line x1="${padL}" y1="${passY}" x2="${w - padR}" y2="${passY}" stroke="#000" stroke-width="1" stroke-dasharray="4,3"/>`;
-
-  items.forEach((item, i) => {
-    const val = Math.max(0, Math.min(100, item.total ?? 0));
-    const barH = (val / 100) * chartH;
-    const x = padL + i * (barW + barGap) + barGap / 2;
-    const y = padT + chartH - barH;
-    const rank = bandRankFor(val, gradeBands);
-    const fill = val <= 0 ? "#fff" : rank === null ? "#fff" : gradientColorForRank(rank, gradeBands.length);
-    svg += `<rect x="${x}" y="${y}" width="${barW}" height="${Math.max(barH, 0)}" fill="${fill}" stroke="#000" stroke-width="1.2"/>`;
-    if (val > 0) svg += `<text x="${x + barW / 2}" y="${y - 4}" font-size="9" text-anchor="middle">${Math.round(val)}</text>`;
-    const shortName = item.subject.name.length > 14 ? `${item.subject.name.slice(0, 13)}.` : item.subject.name;
-    svg += `<text x="${x + barW / 2}" y="${padT + chartH + 10}" font-size="8" text-anchor="end" transform="rotate(-40 ${x + barW / 2} ${padT + chartH + 10})">${esc(shortName)}</text>`;
-  });
-  svg += `</svg>`;
-  return svg;
-}
-
-// Canonical trait order — mirrors DEFAULT_PSYCHOMOTOR_TRAITS/
-// DEFAULT_BEHAVIORAL_TRAITS in packages/core/src/server/reportCard.ts. The
-// traits are stored as a JSON object on the report card, so their key order
-// depends on how Postgres/Prisma happened to serialize it (often
-// alphabetical) rather than the printed sheet's intended order — this puts
-// them back in the right order for display, unknown traits sorted last.
-const DEFAULT_PSYCHOMOTOR_TRAITS = ["Handwriting", "Sports/Games", "Verbal Fluency", "Leadership", "Musical Skill"];
-const DEFAULT_BEHAVIORAL_TRAITS = ["Neatness", "Punctuality", "Honesty", "Self Control", "Obedience", "Politeness", "Relationship with Others"];
-
-function sortTraitEntries(entries: Array<[string, string]>, order: string[]): Array<[string, string]> {
-  return [...entries].sort((a, b) => {
-    const ia = order.indexOf(a[0]);
-    const ib = order.indexOf(b[0]);
-    return (ia === -1 ? order.length : ia) - (ib === -1 ? order.length : ib);
-  });
-}
-
-function buildTraitTableHtml(entries: Array<[string, string]>, tableClass: string): string {
-  const letters = ["A", "B", "C", "D", "E"];
-  const rows = entries
-    .map(
-      ([trait, grade]) =>
-        `<tr><td class="subject-name">${esc(trait)}</td>${letters.map((l) => `<td>${grade === l ? "✓" : ""}</td>`).join("")}</tr>`,
-    )
-    .join("");
-  return `<table class="mini-table ${tableClass}">
-    <tr><th style="text-align:left;">Trait</th>${letters.map((l) => `<th>${l}</th>`).join("")}</tr>
-    ${rows}
-  </table>`;
-}
-
-function buildGradingKeyHtml(gradeBands: ReportCardPdfGradeBand[]): string {
-  const rows = gradeBands
-    .map(
-      (b, i) =>
-        `<tr style="background:${gradientColorForRank(i, gradeBands.length)};"><td>${b.min} - ${b.max}</td><td>${esc(b.grade)}</td><td>${esc(b.remark)}</td></tr>`,
-    )
-    .join("");
-  return `<table class="mini-table">
-    <tr><th>Score</th><th>Grade</th><th>Remark</th></tr>
-    ${rows}
-  </table>
-  <p style="margin-top:8px;font-size:11px;"><strong>Rating Key (Domains):</strong><br>A = Excellent&nbsp;&nbsp;B = Very Good&nbsp;&nbsp;C = Good&nbsp;&nbsp;D = Fair&nbsp;&nbsp;E = Poor</p>`;
-}
-
-function buildSheetHtml(
-  school: ReportCardPdfSchool,
-  config: ReportCardPdfConfig,
-  card: ReportCardPdfData,
-  components: ReportCardPdfComponent[],
-  gradeBands: ReportCardPdfGradeBand[],
-  logoDataUrl: string | null,
-  photoDataUrl: string | null,
-  formSigDataUrl: string | null,
-  principalSigDataUrl: string | null,
-): string {
-  const genderLabel = card.student.gender === "MALE" ? "Male" : card.student.gender === "FEMALE" ? "Female" : "";
-  // The percentage is this student's own present-count over how many times
-  // attendance was actually recorded FOR THEM — never over schoolDaysOpened
-  // (the whole class's calendar-wide count), so a student who joined
-  // mid-term or has un-backdated gaps is never judged against days nobody
-  // recorded for them.
-  const pctAttendance =
-    config.showAttendance && card.daysRecorded ? `${Math.round(((card.daysPresent ?? 0) / card.daysRecorded) * 100)}%` : "";
-
-  const fields: Array<[string, string]> = [
-    ["Town", config.town ?? ""],
-    ["State", config.state ?? ""],
-    ["Class", card.className ?? ""],
-    ["Term", card.term?.name ?? ""],
-    ["Session", card.sessionName ?? ""],
-    ["Admission No", card.student.admissionNumber ?? ""],
-    ["Name of Student", `${card.student.firstName} ${card.student.lastName}`],
-    ["Age", card.studentAge !== null && card.studentAge !== undefined ? String(card.studentAge) : ""],
-    ["Sex", genderLabel],
-    ["No. in Class", card.classSize !== null && card.classSize !== undefined ? String(card.classSize) : ""],
-    ["Position in Class", card.position !== null && card.position !== undefined ? String(card.position) : ""],
-  ];
-  if (config.showAttendance) {
-    fields.push(
-      ["No. of Times School Opened", card.schoolDaysOpened !== null && card.schoolDaysOpened !== undefined ? String(card.schoolDaysOpened) : ""],
-      ["Times Recorded", card.daysRecorded !== null && card.daysRecorded !== undefined ? String(card.daysRecorded) : ""],
-      ["Total Attendance", card.daysPresent !== null && card.daysPresent !== undefined ? String(card.daysPresent) : ""],
-      ["% Attendance", pctAttendance],
-    );
-  }
-  fields.push(["This Term Ends", fmtDate(card.term?.endDate)], ["Next Term Begins", fmtDate(card.feesPayableBy)]);
-  const idBlockHtml = fields.map(([l, v]) => `<div class="field"><label>${esc(l)}:</label><span>${esc(v)}</span></div>`).join("");
-
-  const academicSection =
-    config.showCognitive && card.items?.length
-      ? `
-    ${titleHtml("ACADEMIC REPORT")}
-    ${buildAcademicTableHtml(components, card.items, gradeBands)}
-    <div class="chart-wrap">
-      ${titleHtml("PERFORMANCE CHART &mdash; STRENGTHS &amp; WEAKNESSES")}
-      ${buildChartSvg(card.items, gradeBands)}
-      <div class="chart-note">Each bar is the subject's Total Score out of 100. The dashed line marks the pass mark (50).</div>
-    </div>`
-      : "";
-
-  const domainGridsHtml = config.showPsychomotor
-    ? `${card.coCurricular && Object.keys(card.coCurricular).length ? `${titleHtml("PSYCHOMOTOR &amp; AFFECTIVE DOMAIN", "12.5px")}${buildTraitTableHtml(sortTraitEntries(Object.entries(card.coCurricular), DEFAULT_PSYCHOMOTOR_TRAITS), "domain-table")}` : ""}
-    ${card.psychomotor && Object.keys(card.psychomotor).length ? `${titleHtml("BEHAVIOURAL ASSESSMENT", "12.5px")}${buildTraitTableHtml(sortTraitEntries(Object.entries(card.psychomotor), DEFAULT_BEHAVIORAL_TRAITS), "behaviour-table")}` : ""}`
-    : "";
-
-  const feesHtml = config.showFees
-    ? `<div class="footer-note">
-      <div class="field"><label>Fees Owed:</label><span>${esc(fmtMoney(card.feesOwed) || "—")}</span></div>
-      <div class="field"><label>Next Term's Fees:</label><span>${esc(fmtMoney(card.nextTermFees) || "—")}</span></div>
-      <div class="field"><label>Payable On or Before:</label><span>${esc(fmtDate(card.feesPayableBy) || "—")}</span></div>
-    </div>`
-    : "";
-
-  const watermarkHtml = config.showWatermark
-    ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none;">
-      <div style="transform:rotate(-30deg);font-size:90px;font-weight:bold;color:#1f3a5f;opacity:0.07;white-space:nowrap;">${esc((school.shortName || school.name).toUpperCase())}</div>
-    </div>`
-    : "";
-
-  return `<div class="${ROOT}">
-    ${watermarkHtml}
-    <div style="position:relative;">
-      <div class="header">
-        <div class="logo-box">${logoDataUrl ? `<img src="${logoDataUrl}" alt="LOGO">` : "SCHOOL LOGO"}</div>
-        <div class="school-name">
-          <h1>${esc(school.name.toUpperCase())}</h1>
-          ${config.motto ? `<div class="motto">Motto: ${esc(config.motto)}</div>` : ""}
-          ${config.sectionLabel ? `<div class="section">${esc(config.sectionLabel.toUpperCase())}</div>` : ""}
-        </div>
-        <div class="photo-box">${photoDataUrl ? `<img src="${photoDataUrl}" alt="PASSPORT">` : "STUDENT PASSPORT"}</div>
-      </div>
-
-      <div class="id-block">${idBlockHtml}</div>
-
-      ${academicSection}
-
-      <div class="two-col">
-        <div>${domainGridsHtml}</div>
-        <div>
-          ${titleHtml("GRADING KEY", "12.5px")}
-          ${buildGradingKeyHtml(gradeBands)}
-        </div>
-      </div>
-
-      <div class="remarks">
-        <div class="field"><label>Class Teacher's Comment:</label></div>
-        <div class="line">${esc(card.remark)}</div>
-        <div class="sig-row">
-          <div class="field"><label>Class Teacher:</label><span>${esc(card.formMasterName)}</span></div>
-          <div class="field"><label>Sign/Date:</label><span>${formSigDataUrl ? `<img class="sig-img" src="${formSigDataUrl}" alt="Signature">` : ""}${esc(fmtDate(new Date().toISOString()))}</span></div>
-        </div>
-        <div class="field" style="margin-top:8px;"><label>${esc(card.principalDesignation || "Principal")}'s Comment:</label></div>
-        <div class="line">${esc(card.principalComment)}</div>
-        <div class="sig-row">
-          <div class="field"><label>${esc(card.principalDesignation || "Principal")}:</label><span>${esc(card.principalName)}</span></div>
-          <div class="field"><label>Sign/Date:</label><span>${principalSigDataUrl ? `<img class="sig-img" src="${principalSigDataUrl}" alt="Signature">` : ""}${esc(fmtDate(new Date().toISOString()))}</span></div>
-        </div>
-      </div>
-
-      ${feesHtml}
-    </div>
-  </div>`;
-}
-
-// Renders the sheet's real HTML/CSS off-screen (attached to document.body so
-// it actually lays out, positioned far outside the viewport so nobody sees
-// it flash by) and snapshots it with html2canvas. scale:2 keeps the raster
-// crisp enough for print without ballooning file size the way a naive high-
-// DPI render would.
+// Renders the sheet off-screen (attached to document.body so it lays out,
+// positioned far outside the viewport) and snapshots it. scale:2 keeps the
+// raster crisp for print without ballooning the file size.
 async function renderSheetCanvas(html: string): Promise<HTMLCanvasElement> {
+  await ensureSheetFonts();
   const html2canvas = (await import("html2canvas")).default;
   const container = document.createElement("div");
   container.style.position = "fixed";
@@ -591,87 +638,122 @@ async function renderSheetCanvas(html: string): Promise<HTMLCanvasElement> {
   try {
     const target = container.querySelector<HTMLElement>(`.${ROOT}`)!;
     const imgs = Array.from(target.querySelectorAll("img"));
-    await Promise.all(imgs.map((img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve())));
+    // Never let one slow image hold up the whole sheet.
+    await Promise.race([
+      Promise.all(imgs.map((img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve()))),
+      new Promise((r) => setTimeout(r, 4000)),
+    ]);
     return await html2canvas(target, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
   } finally {
     document.body.removeChild(container);
   }
 }
 
-// Slices a (possibly page-tall-or-taller) canvas into as many A4 pages as it
-// needs, each page just an image of that horizontal strip — the standard
-// html2canvas+jsPDF recipe for turning an arbitrary-height DOM snapshot into
-// a paginated PDF.
+// Places the snapshot on A4. A sheet that fits is drawn full-page; an
+// unusually long one (many subjects) is scaled down to fit the single page
+// rather than being sliced across two.
 async function canvasToPdf(canvas: HTMLCanvasElement): Promise<JsPDFType> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
   const pageWidth = 210;
   const pageHeight = 297;
-  const imgData = canvas.toDataURL("image/jpeg", 0.93);
+  const imgData = canvas.toDataURL("image/jpeg", 0.95);
   const imgHeight = (canvas.height * pageWidth) / canvas.width;
-  let heightLeft = imgHeight;
-  let position = 0;
-  doc.addImage(imgData, "JPEG", 0, position, pageWidth, imgHeight);
-  heightLeft -= pageHeight;
-  while (heightLeft > 0.5) {
-    position = heightLeft - imgHeight;
-    doc.addPage();
-    doc.addImage(imgData, "JPEG", 0, position, pageWidth, imgHeight);
-    heightLeft -= pageHeight;
+  if (imgHeight <= pageHeight + 0.5) {
+    doc.addImage(imgData, "JPEG", 0, 0, pageWidth, imgHeight);
+  } else {
+    const scale = pageHeight / imgHeight;
+    const w = pageWidth * scale;
+    doc.addImage(imgData, "JPEG", (pageWidth - w) / 2, 0, w, pageHeight);
   }
   return doc;
 }
 
-// Sample data for the report-card builder's live preview — lets an admin
-// see exactly how a real card will look while adjusting toggles, before any
-// real report card exists yet.
+// ---------------------------------------------------------------------------
+// Sample data for the report-card builder's live preview
+// ---------------------------------------------------------------------------
+
 export const SAMPLE_REPORT_COMPONENTS: ReportCardPdfComponent[] = [
-  { name: "Assignment 1", category: "CA", max: 10, order: 0 },
-  { name: "Assignment 2", category: "CA", max: 10, order: 1 },
-  { name: "Test 1", category: "CA", max: 20, order: 2 },
-  { name: "Test 2", category: "CA", max: 20, order: 3 },
-  { name: "Exam", category: "EXAM", max: 40, order: 4 },
+  { name: "CA", category: "CA", max: 30, order: 0 },
+  { name: "Exam", category: "EXAM", max: 70, order: 1 },
 ];
 
 export const SAMPLE_GRADE_BANDS: ReportCardPdfGradeBand[] = [
-  { min: 80, max: 100, grade: "A", remark: "Excellent" },
-  { min: 70, max: 79, grade: "B", remark: "Very Good" },
-  { min: 60, max: 69, grade: "C", remark: "Good" },
-  { min: 50, max: 59, grade: "D", remark: "Fair" },
-  { min: 40, max: 49, grade: "E", remark: "Poor" },
-  { min: 0, max: 39, grade: "F", remark: "Fail" },
+  { min: 75, max: 100, grade: "A1", remark: "Excellent" },
+  { min: 70, max: 74, grade: "B2", remark: "Very Good" },
+  { min: 65, max: 69, grade: "B3", remark: "Good" },
+  { min: 60, max: 64, grade: "C4", remark: "Credit" },
+  { min: 55, max: 59, grade: "C5", remark: "Credit" },
+  { min: 50, max: 54, grade: "C6", remark: "Credit" },
+  { min: 45, max: 49, grade: "D7", remark: "Pass" },
+  { min: 40, max: 44, grade: "E8", remark: "Pass" },
+  { min: 0, max: 39, grade: "F9", remark: "Fail" },
 ];
 
-export const SAMPLE_REPORT_CARD: ReportCardPdfData = {
-  student: { firstName: "Jane", lastName: "Doe", admissionNumber: "SAMPLE/001", gender: "FEMALE" },
-  className: "JSS 2 A",
-  term: { name: "First Term", startDate: "2026-09-01", endDate: "2026-12-12" },
-  sessionName: "2026/2027",
-  average: 78.4,
-  position: 3,
-  classSize: 28,
-  gpa: 4.2,
-  items: [
-    { subject: { name: "Mathematics" }, ca: 32, exam: 51, total: 83, grade: "A", remark: "Excellent", position: 1, classAverage: 68.2, componentScores: { "Assignment 1": 9, "Assignment 2": 8, "Test 1": 17, "Test 2": 18, Exam: 51 } },
-    { subject: { name: "English Language" }, ca: 28, exam: 44, total: 72, grade: "B", remark: "Very Good", position: 4, classAverage: 61.5, componentScores: { "Assignment 1": 8, "Assignment 2": 7, "Test 1": 15, "Test 2": 18, Exam: 44 } },
-    { subject: { name: "Basic Science" }, ca: 25, exam: 40, total: 65, grade: "C", remark: "Good", position: 6, classAverage: 58.9, componentScores: { "Assignment 1": 7, "Assignment 2": 6, "Test 1": 14, "Test 2": 18, Exam: 40 } },
-  ],
-  psychomotor: { Neatness: "A", Punctuality: "B", Honesty: "A", "Self Control": "B", Obedience: "A", Politeness: "A", "Relationship with Others": "B" },
-  coCurricular: { Handwriting: "A", "Sports/Games": "B", "Verbal Fluency": "A", Leadership: "B", "Musical Skill": "C" },
-  attendanceRemark: null,
-  studentAge: 12,
-  schoolDaysOpened: 60,
-  daysPresent: 58,
-  daysRecorded: 59,
-  feesOwed: 0,
-  nextTermFees: 85000,
-  feesPayableBy: "2027-01-12",
-  remark: "A hardworking and diligent student. Keep it up!",
-  formMasterName: "Mrs. Grace Adebayo",
-  principalComment: "A pleasure to have in school. Well done.",
-  principalName: "Mr. Emmanuel Okafor",
-  principalDesignation: "Principal",
-};
+// A clearly-labelled sample card (no real pupil) for the builder preview —
+// shows every column the sheet can have, for either school and any term.
+export function sampleReportCard(section: string | null | undefined, termNumber = 3): ReportCardPdfData {
+  const secondary = brandFor(section) === UNICORN;
+  const subjects = secondary
+    ? ["English Language", "Mathematics", "Basic Science", "Basic Technology", "Social Studies", "Civic Education", "Computer Studies", "Christian Religious Studies", "Agricultural Science", "French"]
+    : ["English Language", "Mathematics", "Basic Science & Technology", "Social Studies", "Verbal Reasoning", "Quantitative Reasoning", "Creative Arts", "Christian Religious Studies", "Computer Studies"];
+  const base = [82, 74, 68, 77, 63, 71, 88, 79, 58, 66];
+  const t = Math.min(3, Math.max(1, termNumber));
+  const items: ReportCardPdfItem[] = subjects.map((name, i) => {
+    const total = base[i % base.length]!;
+    const ca = Math.round(total * 0.3);
+    return { subject: { id: `s${i}`, name }, ca, exam: total - ca, total, grade: null, remark: null, position: (i % 6) + 1, classAverage: total - 9 };
+  });
+  const subjectsExtra: ReportSheetExtras["subjects"] = {};
+  items.forEach((it, i) => {
+    const total = it.total ?? 0;
+    subjectsExtra[`s${i}`] = { high: Math.min(100, total + 8), low: Math.max(0, total - 31), terms: { 1: total - 4, 2: total - 2, 3: total } };
+  });
+  return {
+    student: { firstName: "Sample", lastName: secondary ? "Student" : "Pupil", admissionNumber: "SAMPLE/0001", gender: "FEMALE" },
+    className: secondary ? "JSS 2 A" : "Primary 4 A",
+    term: { name: ["First Term", "Second Term", "Third Term"][t - 1]! },
+    sessionName: "2026/2027",
+    section: secondary ? "SECONDARY" : "PRIMARY",
+    sheet: { termNumber: t, section: secondary ? "SECONDARY" : "PRIMARY", nextTermBegins: null, termAverages: { 1: 70.1, 2: 72.3 }, subjects: subjectsExtra },
+    resultCaps: { caCap: 30, examCap: 70 },
+    average: 72.6,
+    position: 3,
+    classSize: 28,
+    gpa: null,
+    items,
+    psychomotor: null,
+    coCurricular: null,
+    attendanceRemark: null,
+    feesPayableBy: "2027-01-11",
+    remark: "A diligent learner with a bright attitude. Keep it up!",
+    principalComment: "An impressive result. Well done.",
+  };
+}
+
+export const SAMPLE_REPORT_CARD: ReportCardPdfData = sampleReportCard("PRIMARY", 3);
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+async function buildReportCardCanvas(
+  school: ReportCardPdfSchool,
+  config: ReportCardPdfConfig,
+  card: ReportCardPdfData,
+  components: ReportCardPdfComponent[],
+  gradeBands: ReportCardPdfGradeBand[],
+): Promise<HTMLCanvasElement> {
+  const brand = brandFor(card.section ?? card.sheet?.section ?? config.sectionLabel);
+  const [logo, photo, formSig, headSig] = await Promise.all([
+    config.showLogo ? toDataUrl(brand.logo) : Promise.resolve(null),
+    toDataUrl(card.student.photoUrl ?? null),
+    toDataUrl(card.formMasterSignatureUrl ?? null),
+    toDataUrl(card.principalSignatureUrl ?? null),
+  ]);
+  const html = buildSheetHtml(school, config, card, components, gradeBands, { logo, photo, formSig, headSig });
+  return renderSheetCanvas(html);
+}
 
 async function buildReportCardDoc(
   school: ReportCardPdfSchool,
@@ -680,14 +762,7 @@ async function buildReportCardDoc(
   components: ReportCardPdfComponent[],
   gradeBands: ReportCardPdfGradeBand[],
 ) {
-  const [logoDataUrl, photoDataUrl, formSigDataUrl, principalSigDataUrl] = await Promise.all([
-    config.showLogo ? toDataUrl(school.logoUrl) : Promise.resolve(null),
-    toDataUrl(card.student.photoUrl ?? null),
-    toDataUrl(card.formMasterSignatureUrl ?? null),
-    toDataUrl(card.principalSignatureUrl ?? null),
-  ]);
-  const html = buildSheetHtml(school, config, card, components, gradeBands, logoDataUrl, photoDataUrl, formSigDataUrl, principalSigDataUrl);
-  const canvas = await renderSheetCanvas(html);
+  const canvas = await buildReportCardCanvas(school, config, card, components, gradeBands);
   const doc = await canvasToPdf(canvas);
   const name = `${card.student.firstName} ${card.student.lastName}`;
   return { doc, name };
@@ -701,15 +776,14 @@ export async function downloadReportCardPdf(
   gradeBands: ReportCardPdfGradeBand[] = SAMPLE_GRADE_BANDS,
 ): Promise<void> {
   const { doc, name } = await buildReportCardDoc(school, config, card, components, gradeBands);
-  doc.save(`report-card-${(card.student.admissionNumber ?? name).replace(/\s+/g, "-")}-${(card.term?.name ?? "term").replace(/\s+/g, "-")}.pdf`);
+  doc.save(`report-sheet-${(card.student.admissionNumber ?? name).replace(/[\s/]+/g, "-")}-${(card.term?.name ?? "term").replace(/\s+/g, "-")}.pdf`);
 }
 
-// Renders the PDF and returns an object URL for it — used by the report-card
-// builder to show an inline <iframe> preview rather than a new tab/window,
-// which sidesteps popup blockers entirely (a new tab opened after an async
-// logo fetch loses the "user gesture" and gets silently blocked by many
-// browsers regardless of how it's opened). Callers should revoke the
-// previous URL (URL.revokeObjectURL) before requesting a new one.
+// Renders the sheet and returns an object URL for a high-resolution PNG of
+// it, for on-screen viewing in an <img>. An image (rather than an embedded
+// PDF) displays on every device — phone browsers commonly refuse to show a
+// PDF inside a page. The Download button still produces the real PDF.
+// Callers revoke the previous URL before asking for a new one.
 export async function renderReportCardPreviewUrl(
   school: ReportCardPdfSchool,
   config: ReportCardPdfConfig,
@@ -717,6 +791,8 @@ export async function renderReportCardPreviewUrl(
   components: ReportCardPdfComponent[] = SAMPLE_REPORT_COMPONENTS,
   gradeBands: ReportCardPdfGradeBand[] = SAMPLE_GRADE_BANDS,
 ): Promise<string> {
-  const { doc } = await buildReportCardDoc(school, config, card, components, gradeBands);
-  return doc.output("bloburl") as unknown as string;
+  const canvas = await buildReportCardCanvas(school, config, card, components, gradeBands);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Could not render the report sheet");
+  return URL.createObjectURL(blob);
 }

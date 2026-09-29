@@ -6,8 +6,6 @@ export default function TeacherLoginPage() {
       config={{
         role: "TEACHER",
         carouselType: "TEACHER",
-        email: "math@deultimateglory.com",
-        password: "password123",
         title: "Teacher Portal",
         tag: "Teacher",
         kicker: "Teacher Portal",

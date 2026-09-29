@@ -56,13 +56,13 @@ export async function dispatchNotification(opts: NotifyOptions): Promise<void> {
 // info inbox — two separate verified senders on the same domain.
 function fromAddressFor(type: string): string {
   if (type === "application") {
-    return process.env.MAIL_FROM_ADMISSIONS || process.env.MAIL_FROM || "no-reply@deultimateglory.com";
+    return process.env.MAIL_FROM_ADMISSIONS || process.env.MAIL_FROM || "no-reply@primeroseacademy.com";
   }
-  return process.env.MAIL_FROM || "no-reply@deultimateglory.com";
+  return process.env.MAIL_FROM || "no-reply@primeroseacademy.com";
 }
 
 function fromNameFor(type: string): string {
-  return type === "application" ? "DUGA Admissions" : "De Ultimate Glory Academy";
+  return type === "application" ? "PRA Admissions" : "Prime Rose Academy";
 }
 
 // Resend's free tier caps at 100 emails/day — this stays under that with a
@@ -223,7 +223,7 @@ async function sendSms(opts: NotifyOptions) {
         body: JSON.stringify({
           api_key: apiKey,
           to: user.phone,
-          from: process.env.SMS_SENDER_ID || "DUGA",
+          from: process.env.SMS_SENDER_ID || "PRA",
           sms: opts.body || opts.title,
           type: "plain",
           channel: "generic",

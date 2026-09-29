@@ -1,6 +1,6 @@
 "use client";
 
-// A real top-down horde-shooter, adapted to the DUGA question model:
+// A real top-down horde-shooter, adapted to the PRA question model:
 //   • The defender at the bottom auto-fires at the nearest enemy in the
 //     advancing horde; every shot spends one bullet.
 //   • When bullets run out, combat freezes and a RELOAD panel shows up to

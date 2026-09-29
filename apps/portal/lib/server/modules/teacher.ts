@@ -1,7 +1,7 @@
 import { prisma, getDefaultGradingScale, getResultConfig } from "@duga/core/server";
 import type { Module } from ".";
 import { can, str, resolveSection } from "../helpers";
-import { gpaCalculator, schoolAndReportCardConfig } from "./results";
+import { attachSheetExtras, gpaCalculator, schoolAndReportCardConfig } from "./results";
 
 async function taughtClassIds(teacherId: string, withTeacher: boolean): Promise<string[] | undefined> {
   if (!withTeacher) return undefined;
@@ -363,23 +363,27 @@ export const teacherModule: Module = {
       // Class — it must render through the exact same PDF as what the
       // student/parent ultimately sees, not a hand-rolled summary, so the
       // teacher is actually previewing the real thing.
-      const [{ school, reportCardConfig }, gradingScale, config, gpaOf] = await Promise.all([
+      const [{ school, reportCardConfig }, gradingScale, config, gpaOf, withSheet] = await Promise.all([
         schoolAndReportCardConfig(schoolId, section),
         getDefaultGradingScale(schoolId, section),
         getResultConfig(schoolId, section),
         gpaCalculator(schoolId, section),
+        reportCard ? attachSheetExtras(schoolId, [reportCard]) : Promise.resolve([]),
       ]);
 
       return {
         student: { id: student.id, name: `${student.user.firstName} ${student.user.lastName}`, admissionNumber: student.admissionNumber, photoUrl: student.photoUrl },
         classGroupName: `${student.classGroup.level.name} ${student.classGroup.name}`,
         activeTerm: activeTerm ? { id: activeTerm.id, name: activeTerm.name, startDate: activeTerm.startDate, endDate: activeTerm.endDate, sessionName: activeTerm.session?.name ?? null } : null,
-        reportCard: reportCard ? { ...reportCard, gpa: gpaOf(reportCard.items) } : null,
+        reportCard: reportCard ? { ...reportCard, gpa: gpaOf(reportCard.items), sheet: withSheet[0]?.sheet ?? null } : null,
         attendance: { total: records.length, present, rate: records.length ? Math.round((present / records.length) * 100) : 0 },
         school,
         reportCardConfig,
         gradingScale,
         components: config.components,
+        resultCaps: { caCap: config.caCap, examCap: config.examCap },
+        section,
+        gender: student.gender,
       };
     },
   },

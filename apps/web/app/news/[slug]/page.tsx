@@ -30,8 +30,8 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ slu
   const { slug } = await params;
   return (
     <>
-      <PageHero kicker="News" title="Story" subtitle="From the newsroom of De Ultimate Glory Academy." />
-      <section className="mkt-section">
+      <PageHero kicker="News" title="Story" subtitle="From the newsroom." />
+      <section className="pr2p-section">
         <NewsDetail slug={slug} />
       </section>
     </>

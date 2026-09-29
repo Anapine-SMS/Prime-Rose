@@ -32,6 +32,19 @@ async function computeSections(user: User): Promise<{ sections: Section[]; canSw
     const sections = user.teacher ? await sectionsOfTeacher(user.teacher.id) : [];
     return { sections, canSwitchSection: sections.length > 1 };
   }
+  // A student belongs to exactly one section — used both to scope their
+  // data and to theme the portal in their own school's colours.
+  if (user.role === "STUDENT") {
+    const section = user.student?.section as Section | undefined;
+    return { sections: section ? [section] : [], canSwitchSection: false };
+  }
+  // A parent isn't tagged to a section directly — derive it from their
+  // linked children, who may span both (in which case they get the same
+  // switcher UI an owner/admin with multiple sections already sees).
+  if (user.role === "PARENT") {
+    const sections = Array.from(new Set((user.parent?.students ?? []).map((sp) => sp.student.section))) as Section[];
+    return { sections, canSwitchSection: sections.length > 1 };
+  }
   return { sections: [], canSwitchSection: false };
 }
 

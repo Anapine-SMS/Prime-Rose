@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 
-type IconProps = { size?: number; className?: string; style?: CSSProperties };
+export type IconProps = { size?: number; className?: string; style?: CSSProperties };
 
 function base(props: IconProps, children: ReactNode, sw = 1.6) {
   return (
