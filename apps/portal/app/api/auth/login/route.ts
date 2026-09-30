@@ -34,15 +34,7 @@ function phoneVariants(raw: string): string[] {
 
 export async function POST(request: NextRequest) {
   try {
-    const rl = await checkDurableRateLimit(`login:${clientIp(request)}`, 10, 5 * 60_000);
-    if (!rl.allowed) {
-      return NextResponse.json(
-        { ok: false, error: "Too many login attempts. Please try again in a few minutes." },
-        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
-      );
-    }
-
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const identifier = String(body.email ?? body.identifier ?? "").trim();
     const password = String(body.password ?? "");
 
@@ -50,51 +42,59 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, error: "Email, phone or ID and password are required" }, { status: 400 });
     }
 
-    // A second, independent throttle keyed on the identifier itself — an
-    // IP-based limit alone can be sidestepped by rotating source IPs (or a
-    // spoofable X-Forwarded-For), but this one keeps biting regardless of
-    // where the requests come from.
-    const idLimit = await checkDurableRateLimit(`login:id:${identifier.toLowerCase()}`, 10, 5 * 60_000);
-    if (!idLimit.allowed) {
+    // Two independent throttles, checked together: one per source IP, and
+    // one keyed on the identifier itself — an IP-based limit alone can be
+    // sidestepped by rotating source IPs, but this one keeps biting
+    // regardless of where the requests come from.
+    const [rl, idLimit] = await Promise.all([
+      checkDurableRateLimit(`login:${clientIp(request)}`, 10, 5 * 60_000),
+      checkDurableRateLimit(`login:id:${identifier.toLowerCase()}`, 10, 5 * 60_000),
+    ]);
+    const blocked = !rl.allowed ? rl : !idLimit.allowed ? idLimit : null;
+    if (blocked) {
       return NextResponse.json(
         { ok: false, error: "Too many login attempts. Please try again in a few minutes." },
-        { status: 429, headers: { "Retry-After": String(idLimit.retryAfterSeconds) } },
+        { status: 429, headers: { "Retry-After": String(blocked.retryAfterSeconds) } },
       );
     }
 
-    // Lookup by email, phone (with variants) or internal user id.
-    let user = await prisma.user.findFirst({
+    // One query covers every way to sign in — email, phone (with variants),
+    // internal user id, a teacher's or administrator's staff number, or a
+    // student's admission number — instead of up to seven sequential
+    // lookups. A direct email/phone/id match keeps priority over a staff or
+    // admission number, as before.
+    const candidates = await prisma.user.findMany({
       where: {
         OR: [
           { email: identifier.toLowerCase() },
           ...phoneVariants(identifier).map((phone) => ({ phone })),
           { id: identifier },
+          { teacher: { is: { staffNumber: identifier } } },
+          { admin: { is: { staffNumber: identifier } } },
+          { student: { is: { admissionNumber: ciEquals(identifier) } } },
         ],
       },
+      include: { teacher: { select: { staffNumber: true } }, admin: { select: { staffNumber: true } }, student: { select: { admissionNumber: true } } },
+      take: 10,
     });
-
-    // Staff ID lives on the Teacher profile; admission number on the Student profile.
-    if (!user) {
-      const teacher = await prisma.teacher.findFirst({ where: { staffNumber: identifier } });
-      if (teacher) user = await prisma.user.findUnique({ where: { id: teacher.userId } });
-    }
-    // Administrators and bursars carry their staff number on the Admin profile.
-    if (!user) {
-      const admin = await prisma.admin.findFirst({ where: { staffNumber: identifier } });
-      if (admin) user = await prisma.user.findUnique({ where: { id: admin.userId } });
-    }
-    if (!user) {
-      const student = await prisma.student.findFirst({
-        where: { admissionNumber: ciEquals(identifier) },
-      });
-      if (student) user = await prisma.user.findUnique({ where: { id: student.userId } });
-    }
+    const phones = new Set(phoneVariants(identifier));
+    const rank = (u: (typeof candidates)[number]) =>
+      u.email === identifier.toLowerCase() || (u.phone && phones.has(u.phone)) || u.id === identifier
+        ? 0
+        : u.teacher?.staffNumber === identifier
+          ? 1
+          : u.admin?.staffNumber === identifier
+            ? 2
+            : 3;
+    const user = candidates.sort((a, b) => rank(a) - rank(b))[0] ?? null;
 
     // Password is checked before anything else is revealed about the
     // account — always via bcrypt.compare (dummy hash when no account
     // matched at all), so neither the response message nor its timing lets
     // an attacker learn whether an identifier belongs to a real, suspended,
     // or nonexistent account without first supplying a correct password.
+    // The school's status is fetched while bcrypt runs, not after it.
+    const schoolPromise = user ? prisma.school.findUnique({ where: { id: user.schoolId }, select: { platformStatus: true, name: true } }).catch(() => null) : null;
     const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
     if (!user || !valid) {
       return NextResponse.json({ ok: false, error: "Invalid credentials" }, { status: 401 });
@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
     if (user.status !== "ACTIVE") {
       return NextResponse.json({ ok: false, error: "Account is suspended. Contact the school office." }, { status: 403 });
     }
-    const school = await prisma.school.findUnique({ where: { id: user.schoolId }, select: { platformStatus: true, name: true } });
+    const school = await schoolPromise;
     if (school && school.platformStatus !== "ACTIVE") {
       const message =
         school.platformStatus === "SHUT_DOWN"
@@ -123,8 +123,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, error: "This is the school administration portal. Please sign in from the student & family portal instead." }, { status: 403 });
     }
 
-    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-    await logAudit({ schoolId: user.schoolId, userId: user.id, action: "auth.login", entityType: "User", entityId: user.id });
+    await Promise.all([
+      prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } }),
+      logAudit({ schoolId: user.schoolId, userId: user.id, action: "auth.login", entityType: "User", entityId: user.id }),
+    ]);
 
     const token = await signPortalToken({
       sub: user.id,
