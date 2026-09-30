@@ -1,0 +1,14 @@
+# Never upload local secrets, databases or build output to Vercel
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+*.db
+*.db-journal
+**/node_modules
+**/.next
+.git
+.vercel
+Animate_school_crest_logo.mp4
+brand-assets

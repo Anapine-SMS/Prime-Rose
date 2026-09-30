@@ -35,3 +35,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.suo
+
+# Vercel CLI link
+.vercel

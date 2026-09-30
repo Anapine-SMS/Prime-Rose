@@ -206,7 +206,9 @@ export async function schoolFeeLedgerFor(
   students: Array<{ id: string; feeAmount: { toString(): string } | string | null; feeStartDate: Date | null }>,
 ): Promise<Map<string, SchoolFeeLedger>> {
   const ids = students.map((s) => s.id);
-  const payments = ids.length
+  // Explicit row type: builds that haven't generated the Prisma client (the
+  // website's) otherwise see an untyped array here and reject the callbacks.
+  const payments: Array<{ studentId: string | null; amount: { toString(): string } | number; paidAt: Date | null }> = ids.length
     ? await prisma.payment.findMany({
         where: { schoolId, studentId: { in: ids }, status: "SUCCESS", invoiceId: null },
         select: { studentId: true, amount: true, paidAt: true },
