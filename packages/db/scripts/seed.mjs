@@ -1,21 +1,19 @@
-// Production seed — creates ONLY the real school setup, never demo data.
+// Production seed — creates ONLY the real school setup, never demo data and
+// never any login or password:
 //
 //   School record, subscription, contact + attendance settings,
-//   class levels, a default grading scale, the CA 30 / Exam 70 result
-//   make-up, the proprietor's login and the
-//   platform super-admin login.
+//   class levels, a default grading scale and the CA 30 / Exam 70 result make-up.
 //
-// Students, staff, parents, subjects, fees, sessions, news etc. are entered by
-// the school itself through the portal.
+// Accounts follow the portal's password chain instead of being seeded:
+//   1. You create the super admin yourself (hidden typing, nothing stored):
+//        node packages/db/scripts/set-superadmin-password.mjs
+//   2. The super admin creates the proprietor (owner) with a temporary password.
+//   3. The owner creates administrators; administrators register staff,
+//      students and parents — each with a temporary password that must be
+//      changed at first sign-in.
 //
-// Run:
-//   SEED_OWNER_PASSWORD=... SEED_SUPERADMIN_PASSWORD=... npm run seed -w @duga/db
-// If a password variable is missing a strong random one is generated and
-// printed ONCE. The owner is forced to change it at first sign-in.
-// Safe to re-run: existing records are never overwritten.
-import { randomBytes } from "node:crypto";
+// Run:  npm run seed -w @duga/db      (safe to re-run; nothing is overwritten)
 import { PrismaClient } from "@prisma/client";
-import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
@@ -29,14 +27,6 @@ const SCHOOL = {
   gpsLat: 7.427,
   gpsLng: 3.947,
 };
-
-const OWNER_EMAIL = process.env.SEED_OWNER_EMAIL || SCHOOL.email;
-
-function password(envName) {
-  const fromEnv = process.env[envName];
-  if (fromEnv) return { value: fromEnv, generated: false };
-  return { value: randomBytes(9).toString("base64url"), generated: true };
-}
 
 async function main() {
   console.log(`Setting up ${SCHOOL.name}...`);
@@ -62,26 +52,6 @@ async function main() {
       seats: 500,
     },
   });
-
-  // --- Proprietor (owner) login ---
-  const printed = [];
-  const existingOwner = await prisma.user.findFirst({ where: { schoolId, role: "OWNER" } });
-  if (!existingOwner) {
-    const pw = password("SEED_OWNER_PASSWORD");
-    await prisma.user.create({
-      data: {
-        schoolId,
-        email: OWNER_EMAIL,
-        role: "OWNER",
-        firstName: "School",
-        lastName: "Proprietor",
-        passwordHash: await bcrypt.hash(pw.value, 10),
-        status: "ACTIVE",
-        mustChangePassword: true,
-      },
-    });
-    printed.push(`  Proprietor: ${OWNER_EMAIL}  password: ${pw.generated ? pw.value + "  (generated)" : "(from SEED_OWNER_PASSWORD)"}`);
-  }
 
   // --- Class levels (edit or extend in the portal) ---
   const levelDefs = [
@@ -145,16 +115,6 @@ async function main() {
     },
   });
 
-  // --- Platform super admin ---
-  const existingCreator = await prisma.superAdmin.findUnique({ where: { username: "creator" } });
-  if (!existingCreator) {
-    const pw = password("SEED_SUPERADMIN_PASSWORD");
-    await prisma.superAdmin.create({
-      data: { username: "creator", passwordHash: await bcrypt.hash(pw.value, 10), name: "Platform Creator" },
-    });
-    printed.push(`  Super admin (/superadmin): creator  password: ${pw.generated ? pw.value + "  (generated)" : "(from SEED_SUPERADMIN_PASSWORD)"}`);
-  }
-
   // --- School settings (contact + attendance geofence) ---
   await prisma.schoolSetting.upsert({
     where: { schoolId_key: { schoolId, key: "contact" } },
@@ -167,11 +127,8 @@ async function main() {
     create: { schoolId, key: "attendance", value: { radiusMeters: 150 } },
   });
 
-  console.log("Setup complete.");
-  if (printed.length) {
-    console.log("\nNew logins — store these safely, they are shown only once:");
-    for (const line of printed) console.log(line);
-  }
+  console.log("Setup complete. No accounts were created.");
+  console.log("Next: node packages/db/scripts/set-superadmin-password.mjs, then create the proprietor from the super admin panel.");
 }
 
 main()

@@ -75,7 +75,7 @@ This guide takes the PRA monorepo online on **Vercel (free)** with **PostgreSQL 
 
 - Click **Deploy**.
 
-## Part D — Seed the database
+## Part D — Set up the school
 
 **Before deploying**, point the database layer at Postgres (the repo is currently set to the local SQLite file, which ignores `DATABASE_URL`), then commit:
 
@@ -83,23 +83,30 @@ This guide takes the PRA monorepo online on **Vercel (free)** with **PostgreSQL 
 node packages/db/scripts/switch-provider.mjs postgres
 ```
 
-After the portal deploys, set up the school from your machine. Choose two strong passwords first:
+After the portal deploys, set up the school structure from your machine (no accounts or passwords are created):
 
 ```
-$env:DATABASE_URL="<the-pooler-string>"; $env:SEED_OWNER_PASSWORD="<proprietor password>"; $env:SEED_SUPERADMIN_PASSWORD="<super-admin password>"; npx tsx packages/db/scripts/seed.mjs
+$env:DATABASE_URL="<the-session-pooler-string>"; npx tsx packages/db/scripts/seed.mjs
 ```
 
-This creates **only the real school setup** — no demo data: the school record, contact settings, class levels (Primary 1 – SSS 3), a default grading scale, the proprietor login (`primeroseandunicorn@gmail.com`) and the super-admin login (`creator`). If a password variable is left out, a random one is generated and printed once. The proprietor must change the password at first sign-in.
+This creates **only the school setup** — the school record, contact settings, class levels (Primary 1 – SSS 3), a default grading scale and the CA 30 / Exam 70 result make-up. No demo data, and **no logins**.
 
-Students, staff, parents, subjects, fees, the academic session and news are then entered by the school in the portal.
+## Part E — Accounts: the password chain
 
-## Part E — First accounts
+No password is ever stored in a file or seeded. Accounts are created top-down, each with a temporary password that must be changed at first sign-in:
 
-1. Proprietor: `https://<portal>.vercel.app/admin/login` → **Proprietor** → the email and password from Part D.
-2. Super admin: `https://<portal>.vercel.app/superadmin/login` → `creator` and the password from Part D.
-3. In the portal: create the current academic session and terms, subjects, classes, fee structures, then staff and students.
+1. **Super admin** — create it yourself (the password is typed hidden and only its hash is saved):
+   ```
+   node packages/db/scripts/set-superadmin-password.mjs
+   ```
+   Then sign in at `<portal>/superadmin/login`.
+2. **Proprietor (owner)** — the super admin creates it under **Owners** (temporary password; "Reset password" issues a new one).
+3. **Administrators / bursars** — only the owner creates them, on the **Staff** page, with a temporary password.
+4. **Teachers, security, students and parents** — administrators register them (Staff / Students pages) with a temporary password.
 
----
+Everyone below the super admin is forced to set their own password the first time they sign in.
+
+Then, in the portal: create the current academic session and terms, subjects, classes, fee structures, then staff and students.
 
 ## Free-tier limits to know
 

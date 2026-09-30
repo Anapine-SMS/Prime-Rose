@@ -282,7 +282,27 @@ export const resultsModule: Module = {
       // !reportCardConfig` before ever calling the PDF builder) because
       // this branch never returned them, only the student/parent one did.
       const { school, reportCardConfig } = await schoolAndReportCardConfig(schoolId, section);
-      return { role, classSubjects, terms, config, submissions, activeTermId: activeTerm?.id, school, reportCardConfig, gradingScale };
+      // A class (form) teacher sees their own class's complete results —
+      // every student, every subject, every term. A subject teacher who
+      // isn't a class teacher gets no report cards here, only their own
+      // subjects' score entry above.
+      const formClasses = await prisma.classGroup.findMany({ where: { schoolId, formTeacherId: teacher.id }, select: { id: true } });
+      const classCards = formClasses.length
+        ? await prisma.reportCard.findMany({
+            where: { schoolId, classGroupId: { in: formClasses.map((c) => c.id) } },
+            include: {
+              term: { include: { session: true } },
+              student: { select: { id: true, photoUrl: true, admissionNumber: true, gender: true, user: { select: { firstName: true, lastName: true } } } },
+              classGroup: { include: { level: true } },
+              items: { include: { subject: true }, orderBy: { position: "asc" } },
+            },
+            orderBy: { createdAt: "desc" },
+            take: 500,
+          })
+        : [];
+      const signatories = await resolveSignatories(schoolId, classCards.map((rc) => rc.classGroupId));
+      const reportCards = applySignatories(await attachSheetExtras(schoolId, classCards.map((rc) => ({ ...rc, gpa: gpaOf(rc.items) }))), signatories);
+      return { role, classSubjects, terms, config, submissions, activeTermId: activeTerm?.id, school, reportCardConfig, gradingScale, reportCards, isClassTeacher: formClasses.length > 0 };
     }
 
     if (role === "STUDENT" || role === "PARENT") {
@@ -418,7 +438,39 @@ export const resultsModule: Module = {
           err.status = 403;
           throw err;
         }
-        return applySignatories([{ ...rc, sheet, items: ownItems, gpa: (await gpaCalculator(ctx.session.user.schoolId))(ownItems), school, reportCardConfig, config, gradingScale }], signatories)[0];
+        // A subject teacher sees only their own subject: every whole-card
+        // figure (overall total/average/position, comments, domain grades,
+        // fees) and every other subject's history is withheld — only the
+        // class teacher sees the full result.
+        const ownSubjectIds = new Set(ownItems.map((i) => i.subjectId));
+        const ownSheet = sheet
+          ? { ...sheet, termAverages: {}, subjects: Object.fromEntries(Object.entries(sheet.subjects).filter(([id]) => ownSubjectIds.has(id))) }
+          : null;
+        return applySignatories(
+          [
+            {
+              ...rc,
+              sheet: ownSheet,
+              items: ownItems,
+              total: null,
+              average: null,
+              position: null,
+              remark: null,
+              principalComment: null,
+              psychomotor: null,
+              coCurricular: null,
+              attendanceRemark: null,
+              feesOwed: null,
+              nextTermFees: null,
+              gpa: null,
+              school,
+              reportCardConfig,
+              config,
+              gradingScale,
+            },
+          ],
+          signatories,
+        )[0];
       }
       return applySignatories([{ ...rc, sheet, gpa: (await gpaCalculator(ctx.session.user.schoolId))(rc.items), school, reportCardConfig, config, gradingScale }], signatories)[0];
     }
@@ -517,7 +569,7 @@ export const resultsModule: Module = {
         where: { id: classSubjectId, schoolId, ...(teacher ? { teacherId: teacher.id } : {}) },
         select: { id: true, classGroupId: true, classGroup: { select: { level: { select: { section: true } } } } },
       });
-      if (!classSubject) throw new Error(teacher ? "You can only enter scores for your own subjects" : "Class subject not found");
+      if (!classSubject) throw Object.assign(new Error(teacher ? "You can only enter scores for your own subjects" : "Class subject not found"), { status: teacher ? 403 : 404 });
       const roster = await prisma.student.findMany({
         where: { schoolId, currentClassGroupId: classSubject.classGroupId, status: "ACTIVE" },
         select: { id: true, scoreEntryBlocked: true },
@@ -755,7 +807,7 @@ export const resultsModule: Module = {
       if (!classSubjectId) throw new Error("classSubjectId required");
       if (teacher) {
         const own = await prisma.classSubject.findFirst({ where: { id: classSubjectId, teacherId: teacher.id } });
-        if (!own) throw new Error("Not your subject");
+        if (!own) throw Object.assign(new Error("Not your subject"), { status: 403 });
       }
       const cs = await prisma.classSubject.findUnique({
         where: { id: classSubjectId },

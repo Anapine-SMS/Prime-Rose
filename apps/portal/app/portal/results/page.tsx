@@ -1090,9 +1090,11 @@ export default function ResultsPage() {
           ))
         )
       ) : cards.length === 0 ? (
-        <EmptyState title="No report cards published yet" hint="Teachers enter and submit subject scores; then use the Publish button per student once the class is ready." />
+        role === "TEACHER" ? null : (
+          <EmptyState title="No report cards published yet" hint="Teachers enter and submit subject scores; then use the Publish button per student once the class is ready." />
+        )
       ) : (
-        <Card>
+        <Card title={role === "TEACHER" ? "My class's results — every student, every term" : undefined}>
           <div style={{ display: "grid", gridTemplateColumns: "minmax(180px,1fr) minmax(180px,1fr)", gap: 10, alignItems: "end", marginBottom: 12 }}>
             <Field label="Filter by class"><Select value={printClassId} onChange={(e) => setPrintClassId(e.target.value)}><option value="">All classes</option>{printClasses.map(([id, group]) => <option key={id} value={id}>{group.level.name} {group.name}</option>)}</Select></Field>
             <Field label="Filter by term"><Select value={printTermId} onChange={(e) => setPrintTermId(e.target.value)}><option value="">All terms</option>{printTerms.map(([id, term]) => <option key={id} value={id}>{term.name}</option>)}</Select></Field>
@@ -1116,7 +1118,7 @@ export default function ResultsPage() {
                 >
                   {className}
                   <span style={{ fontWeight: 400, fontSize: 12.5, color: "var(--duga-muted)" }}>
-                    {rows.length} student{rows.length === 1 ? "" : "s"}
+                    {(() => { const n = new Set(rows.map((r) => r.student.id)).size; return `${n} student${n === 1 ? "" : "s"}${rows.length !== n ? ` · ${rows.length} report cards` : ""}`; })()}
                   </span>
                   <Badge tone={publishedCount === rows.length ? "success" : publishedCount > 0 ? "warning" : "neutral"}>
                     {publishedCount}/{rows.length} published
