@@ -4,6 +4,7 @@ import { requireSession, ForbiddenError, checkRateLimit } from "@duga/core/serve
 import { assertPermission } from "@duga/core";
 import { prisma } from "@duga/core/server";
 import { uploadPublicFile } from "@/lib/server/storage";
+import { rejectCrossSite, clientErrorMessage } from "@/lib/server/requestGuard";
 
 const LIBRARY_TYPES: Record<string, string> = {
   "application/pdf": "pdf",
@@ -76,6 +77,8 @@ function matchesSignature(mime: string, buffer: Buffer): boolean {
 }
 
 export async function POST(request: NextRequest) {
+  const crossSite = rejectCrossSite(request);
+  if (crossSite) return crossSite;
   try {
     const session = await requireSession();
     const rl = checkRateLimit(`upload:${session.user.id}`, 20, 5 * 60_000);
@@ -189,6 +192,6 @@ export async function POST(request: NextRequest) {
     const err = e as Error & { status?: number };
     const status = err.status ?? (err.name === "ForbiddenError" ? 403 : 500);
     if (status >= 500) console.error("upload error:", err);
-    return NextResponse.json({ ok: false, error: err.message || "Upload failed" }, { status });
+    return NextResponse.json({ ok: false, error: clientErrorMessage(err, status) }, { status });
   }
 }

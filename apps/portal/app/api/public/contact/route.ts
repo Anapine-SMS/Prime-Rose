@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma, dispatchToMany, checkRateLimit, clientIp } from "@duga/core/server";
+import { prisma, dispatchToMany, checkDurableRateLimit, clientIp } from "@duga/core/server";
 
 export async function POST(request: NextRequest) {
   try {
-    const rl = checkRateLimit(`public-contact:${clientIp(request)}`, 5, 10 * 60_000);
+    const rl = await checkDurableRateLimit(`public-contact:${clientIp(request)}`, 5, 10 * 60_000);
     if (!rl.allowed) {
       return cors(NextResponse.json({ ok: false, error: "Too many messages sent. Please try again later." }, { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } }));
     }

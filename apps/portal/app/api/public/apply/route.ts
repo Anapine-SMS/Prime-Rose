@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma, dispatchToMany, sendRawEmail, signApplicationTestToken, checkRateLimit, clientIp } from "@duga/core/server";
+import { prisma, dispatchToMany, sendRawEmail, signApplicationTestToken, checkDurableRateLimit, clientIp } from "@duga/core/server";
 import { loadApplicationForm } from "@/lib/server/modules/applicationForm";
 
 export async function POST(request: NextRequest) {
   try {
-    const rl = checkRateLimit(`apply:${clientIp(request)}`, 5, 10 * 60_000);
+    const rl = await checkDurableRateLimit(`apply:${clientIp(request)}`, 5, 10 * 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
         { ok: false, error: "Too many applications submitted. Please try again later." },

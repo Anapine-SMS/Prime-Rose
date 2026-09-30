@@ -220,8 +220,10 @@ export const studentsModule: Module = {
       where: {
         id: ctx.id,
         schoolId: ctx.session.user.schoolId,
-        // Parents can only view their own children's profiles.
-        ...(role === "PARENT" ? await studentScope(ctx) : {}),
+        // Parents can only view their own children's profiles. studentScope
+        // filters on `studentId`, which the Student model itself doesn't
+        // have — here the linked ids must constrain the record's own `id`.
+        ...(role === "PARENT" ? { AND: [{ id: { in: (await studentScope(ctx)).studentId?.in ?? [] } }] } : {}),
       },
       include: {
         user: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, mustChangePassword: true } },

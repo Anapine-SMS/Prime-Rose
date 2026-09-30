@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { prisma, logAudit, checkRateLimit, clientIp, signPortalToken } from "@duga/core/server";
+import { prisma, logAudit, checkDurableRateLimit, clientIp, signPortalToken } from "@duga/core/server";
 import { cookieOptions, getJwtLifetimeSeconds, COOKIE_NAMES } from "@duga/core";
 import { ciEquals } from "@/lib/server/dbFilters";
 
@@ -34,7 +34,7 @@ function phoneVariants(raw: string): string[] {
 
 export async function POST(request: NextRequest) {
   try {
-    const rl = checkRateLimit(`login:${clientIp(request)}`, 10, 5 * 60_000);
+    const rl = await checkDurableRateLimit(`login:${clientIp(request)}`, 10, 5 * 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
         { ok: false, error: "Too many login attempts. Please try again in a few minutes." },
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     // IP-based limit alone can be sidestepped by rotating source IPs (or a
     // spoofable X-Forwarded-For), but this one keeps biting regardless of
     // where the requests come from.
-    const idLimit = checkRateLimit(`login:id:${identifier.toLowerCase()}`, 10, 5 * 60_000);
+    const idLimit = await checkDurableRateLimit(`login:id:${identifier.toLowerCase()}`, 10, 5 * 60_000);
     if (!idLimit.allowed) {
       return NextResponse.json(
         { ok: false, error: "Too many login attempts. Please try again in a few minutes." },

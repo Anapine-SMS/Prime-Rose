@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSuperAdmin } from "@/lib/server/superadmin";
+import { rejectCrossSite, clientErrorMessage } from "@/lib/server/requestGuard";
 import { saModules, type SAHandler, type SACtx } from "@/lib/server/superadmin-modules";
 
 async function handle(req: NextRequest, params: { path: string[] }, method: string): Promise<NextResponse> {
+  const crossSite = rejectCrossSite(req);
+  if (crossSite) return crossSite;
   let session;
   try {
     session = await requireSuperAdmin();
@@ -43,7 +46,7 @@ async function handle(req: NextRequest, params: { path: string[] }, method: stri
     const err = e as Error & { status?: number };
     const status = err.status ?? (err.name === "ForbiddenError" ? 403 : 500);
     if (status >= 500) console.error(`[superadmin:${resource}]`, err);
-    return NextResponse.json({ ok: false, error: err.message || "Internal error" }, { status });
+    return NextResponse.json({ ok: false, error: clientErrorMessage(err, status) }, { status });
   }
 }
 

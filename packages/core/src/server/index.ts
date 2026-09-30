@@ -11,4 +11,5 @@ export * from "./school";
 export * from "./reportCard";
 export * from "./paystack";
 export * from "./rate-limit";
+export * from "./rate-limit-durable";
 export * from "./tokens";

@@ -30,6 +30,8 @@ import fs from "node:fs";
 })();
 
 const nextConfig: NextConfig = {
+  // Don't advertise the framework (X-Powered-By: Next.js).
+  poweredByHeader: false,
   outputFileTracingRoot: path.join(__dirname, "../.."),
   transpilePackages: ["@duga/ui", "@duga/core", "@duga/db"],
   experimental: {
@@ -55,6 +57,16 @@ const nextConfig: NextConfig = {
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
       { key: "X-DNS-Prefetch-Control", value: "off" },
+      // Baseline CSP: directives that can't break Jitsi, Paystack or Firebase
+      // (a script-src policy needs per-request nonces — a separate change).
+      { key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; upgrade-insecure-requests" },
+      // Camera: QR gate scanner + clock-in photo; location: clock-in geofence;
+      // Jitsi may need camera/mic/screen for live classes. Everything else off.
+      {
+        key: "Permissions-Policy",
+        value:
+          'camera=(self "https://meet.jit.si"), microphone=(self "https://meet.jit.si"), display-capture=(self "https://meet.jit.si"), geolocation=(self), payment=(self), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()',
+      },
     ];
     return [
       { source: "/:path*", headers: security },

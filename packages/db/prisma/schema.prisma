@@ -2915,3 +2915,15 @@ model NewsletterSubscriber {
   @@unique([schoolId, email])
   @@index([schoolId, status])
 }
+
+// Durable rate-limit counters (login, super-admin login, public forms).
+// An in-memory limiter only counts per serverless instance, so on Vercel an
+// attacker spread across instances got many times the intended attempts;
+// these rows are shared by every instance. Expired rows are pruned lazily.
+model RateLimitBucket {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+}

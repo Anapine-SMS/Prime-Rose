@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession, type SessionUser } from "@duga/core/server";
 import { modules, type Handler } from "@/lib/server/modules";
+import { rejectCrossSite, clientErrorMessage } from "@/lib/server/requestGuard";
 
 export interface Ctx {
   session: SessionUser;
@@ -16,6 +17,8 @@ async function handle(
   params: { path: string[] },
   method: string,
 ): Promise<NextResponse> {
+  const crossSite = rejectCrossSite(req);
+  if (crossSite) return crossSite;
   let session: SessionUser;
   try {
     session = await requireSession();
@@ -110,7 +113,7 @@ async function handle(
     const err = e as Error & { status?: number };
     const status = err.status ?? (err.name === "ForbiddenError" ? 403 : 500);
     if (status >= 500) console.error(`[v1:${resource}]`, err);
-    return NextResponse.json({ ok: false, error: err.message || "Internal error" }, { status });
+    return NextResponse.json({ ok: false, error: clientErrorMessage(err, status) }, { status });
   }
 }
 

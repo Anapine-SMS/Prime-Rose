@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { prisma, checkRateLimit, clientIp, signSuperAdminToken } from "@duga/core/server";
+import { prisma, checkDurableRateLimit, clientIp, signSuperAdminToken } from "@duga/core/server";
 import { cookieOptions, getJwtLifetimeSeconds, COOKIE_NAMES } from "@duga/core";
 import { ciEquals } from "@/lib/server/dbFilters";
 
@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     // and by the identifier being attempted, so rotating one doesn't defeat
     // the other.
     const ip = clientIp(request);
-    const ipLimit = checkRateLimit(`superadmin-login:ip:${ip}`, 5, 15 * 60_000);
+    const ipLimit = await checkDurableRateLimit(`superadmin-login:ip:${ip}`, 5, 15 * 60_000);
     if (!ipLimit.allowed) {
       return NextResponse.json(
         { ok: false, error: "Too many login attempts. Please try again later." },
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: false, error: "Username and password are required" }, { status: 400 });
     }
 
-    const idLimit = checkRateLimit(`superadmin-login:id:${identifier.toLowerCase()}`, 5, 15 * 60_000);
+    const idLimit = await checkDurableRateLimit(`superadmin-login:id:${identifier.toLowerCase()}`, 5, 15 * 60_000);
     if (!idLimit.allowed) {
       return NextResponse.json(
         { ok: false, error: "Too many login attempts. Please try again later." },

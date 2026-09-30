@@ -23,6 +23,8 @@ import fs from "node:fs";
 })();
 
 const nextConfig: NextConfig = {
+  // Don't advertise the framework (X-Powered-By: Next.js).
+  poweredByHeader: false,
   outputFileTracingRoot: path.join(__dirname, "../.."),
   transpilePackages: ["@duga/ui", "@duga/core"],
   serverExternalPackages: ["@prisma/client"],
@@ -40,6 +42,10 @@ const nextConfig: NextConfig = {
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
       { key: "X-DNS-Prefetch-Control", value: "off" },
+      // Baseline CSP that can't break fonts, media or the contact form.
+      { key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; upgrade-insecure-requests" },
+      // The public website needs none of these device features.
+      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), browsing-topics=()" },
     ];
     return [{ source: "/:path*", headers: security }];
   },

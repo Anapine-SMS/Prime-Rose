@@ -43,7 +43,13 @@ export async function verifyPortalToken(
   token: string,
 ): Promise<PortalClaims | null> {
   try {
-    const { payload } = await jwtVerify(token, secretFor("portal"));
+    const { payload } = await jwtVerify(token, secretFor("portal"), { algorithms: ["HS256"] });
+    // Gate (ID-card QR), application-test and game-invite tokens are signed
+    // with the same secret but are NOT sessions: they carry a `kind` and no
+    // role. Only a real sign-in token may authenticate a portal request.
+    if (payload.kind !== undefined || typeof payload.role !== "string" || !payload.sub || typeof payload.schoolId !== "string") {
+      return null;
+    }
     return {
       sub: payload.sub as string,
       schoolId: payload.schoolId as string,
@@ -74,7 +80,7 @@ export async function verifySuperAdminToken(
   token: string,
 ): Promise<SuperAdminClaims | null> {
   try {
-    const { payload } = await jwtVerify(token, secretFor("superadmin"));
+    const { payload } = await jwtVerify(token, secretFor("superadmin"), { algorithms: ["HS256"] });
     if (payload.kind !== "superadmin") return null;
     return {
       sub: payload.sub as string,
