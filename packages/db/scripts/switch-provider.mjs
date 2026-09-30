@@ -21,10 +21,16 @@ const url =
     ? 'url = "file:./dev.db"'
     : 'url = env("DATABASE_URL")';
 
+// \s* tolerates any column alignment in schema.prisma (a single literal space
+// here silently matched nothing once the file was aligned with two).
 const updated = schema
-  .replace(/provider = "(postgresql|sqlite)"/, `provider = "${provider}"`)
-  .replace(/url = .*/, url);
+  .replace(/provider\s*=\s*"(postgresql|sqlite)"/, `provider = "${provider}"`)
+  .replace(/url\s*=\s*(?:"file:[^"]*"|env\("DATABASE_URL"\))/, url);
 
+if (updated === schema && !schema.includes(`"${provider}"`)) {
+  console.error("Could not find the datasource provider/url in schema.prisma — nothing changed.");
+  process.exit(1);
+}
 writeFileSync(schemaPath, updated);
 console.log(`Switched datasource provider to ${provider}.`);
 console.log(
