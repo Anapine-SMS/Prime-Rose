@@ -106,6 +106,7 @@ html, body {
   cursor: pointer;
   flex-shrink: 0;
 }
+.portal-topnav__burger span { font: inherit; font-size: 13px; font-weight: 700; }
 .portal-topnav__actions {
   display: flex;
   align-items: center;
@@ -1429,11 +1430,16 @@ html, body {
      clipped off the right edge of a narrow viewport. */
   .portal-topnav__row { flex-wrap: wrap; padding: 10px 14px; gap: 8px 10px; }
   .portal-topnav__name { max-width: 200px; }
-  .portal-topnav__actions { margin-left: 0; width: 100%; justify-content: space-between; order: 3; }
+  .portal-topnav__actions { margin-left: 0; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; order: 3; }
+  .duga-section-switcher { grid-column: 1 / -1; width: 100%; max-width: none; }
+  .portal-topnav__burger { width: auto; min-width: 76px; padding: 0 12px; gap: 7px; }
 }
 @media (max-width: 480px) {
   .portal-topnav__name { font-size: 13px; max-width: 150px; }
   .portal-topnav__sub { display: none; }
+  .portal-topnav__row { padding: 9px 12px; }
+  .portal-topnav__actions { gap: 6px; }
+  .duga-section-switcher__select { min-height: 44px; font-size: 15px !important; }
 }
 
 /* ==========================================================================

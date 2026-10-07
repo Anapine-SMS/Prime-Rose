@@ -574,13 +574,27 @@ function pageDefs(brand: SiteBrand): BlockPageDef[] {
         {
           id: "footerCta",
           label: "Footer call-to-action",
-          fields: [text("kicker", "Small label"), text("heading", "Heading"), text("button1Label", "Main button"), text("button2Label", "Second button")],
+          fields: [text("kicker", "Small label"), text("heading", "Heading"), text("button1Label", "Main button"), link("button1Link", "Main button destination"), text("button2Label", "Second button"), link("button2Link", "Second button destination")],
         },
         {
           id: "footer",
-          label: "Footer",
+          label: "Footer content & links",
+          hint: "Edit the footer description and add, reorder, rename or remove footer links. The contact address, phone and email come from School Settings.",
           fixed: true,
-          fields: [area("about", "About the school"), text("hours", "Office hours", "Also shown on the Contact page.")],
+          fields: [
+            area("about", "About the school"),
+            text("hours", "Office hours", "Also shown on the Contact page."),
+            text("exploreHeading", "Explore column heading"),
+            cards("exploreLinks", "Explore links", "link", [text("title", "Link label"), link("link", "Destination")], undefined, 12),
+            text("portalsHeading", "Portals column heading"),
+            cards("portalLinks", "Portal links", "link", [text("title", "Link label"), link("link", "Destination")], undefined, 12),
+            text("contactHeading", "Contact column heading"),
+            text("addressLabel", "Address label"),
+            text("phoneLabel", "Phone label"),
+            text("emailLabel", "Email label"),
+            text("hoursLabel", "Office hours label"),
+            text("copyrightSuffix", "Copyright text"),
+          ],
         },
       ],
     },
@@ -948,10 +962,19 @@ const PRIMARY_DEFAULTS: BrandBlocks = {
   site: sections("site", {
     identity: { name: "Prime Rose Academy", shortName: "Prime Rose", tagline: "Knowledge and Integrity", logo: "/images/logo-prime-rose.png" },
     announcement: { show: "on", text: "Admissions open for the 2026/2027 session" },
-    footerCta: { kicker: "Admissions Open · 2026/2027", heading: "Give your child a glorious start", button1Label: "Start Application", button2Label: "Contact Us" },
+    footerCta: { kicker: "Admissions Open · 2026/2027", heading: "Give your child a glorious start", button1Label: "Start Application", button1Link: "/apply", button2Label: "Contact Us", button2Link: "/contact" },
     footer: {
       about: "Prime Rose Academy is a co-educational Kindergarten, Nursery and Primary school in Akobo, Ibadan — building strong foundations in literacy, numeracy and character since 2009.",
       hours: "Mon – Fri · 7:30am – 4:00pm",
+      exploreHeading: "Explore", exploreLinks: [
+        { title: "About Us", link: "/about" }, { title: "Academics", link: "/academics" }, { title: "Admissions", link: "/admissions" },
+        { title: "Gallery", link: "/gallery" }, { title: "Testimonials", link: "/testimonials" }, { title: "News & Events", link: "/news" },
+      ],
+      portalsHeading: "Portals", portalLinks: [
+        { title: "Apply Online", link: "/apply" }, { title: "Parent Portal", link: "portal" }, { title: "Student Portal", link: "portal" },
+        { title: "Staff Portal", link: "portal" }, { title: "Contact Us", link: "/contact" },
+      ],
+      contactHeading: "Contact", addressLabel: "Address", phoneLabel: "Phone", emailLabel: "Email", hoursLabel: "Office hours", copyrightSuffix: "All rights reserved.",
     },
   }),
   ...commonPages({ shortName: "Prime Rose", name: "Prime Rose Academy" }),
@@ -1222,10 +1245,19 @@ const SECONDARY_DEFAULTS: BrandBlocks = {
   site: sections("site", {
     identity: { name: "Unicorn Cosmopolitan College", shortName: "Unicorn Cosmopolitan", tagline: "Godliness and Strength", logo: "/images/logo-unicorn.png" },
     announcement: { show: "on", text: "Admissions open for the 2026/2027 session" },
-    footerCta: { kicker: "Admissions Open · 2026/2027", heading: "Give your child a glorious start", button1Label: "Start Application", button2Label: "Contact Us" },
+    footerCta: { kicker: "Admissions Open · 2026/2027", heading: "Give your child a glorious start", button1Label: "Start Application", button1Link: "/apply", button2Label: "Contact Us", button2Link: "/contact" },
     footer: {
       about: "Unicorn Cosmopolitan College is a co-educational Secondary school in Akobo, Ibadan — preparing students for national examinations and life since 2009.",
       hours: "Mon – Fri · 7:30am – 4:00pm",
+      exploreHeading: "Explore", exploreLinks: [
+        { title: "About Us", link: "/about" }, { title: "Academics", link: "/academics" }, { title: "Admissions", link: "/admissions" },
+        { title: "Gallery", link: "/gallery" }, { title: "Testimonials", link: "/testimonials" }, { title: "News & Events", link: "/news" },
+      ],
+      portalsHeading: "Portals", portalLinks: [
+        { title: "Apply Online", link: "/apply" }, { title: "Parent Portal", link: "portal" }, { title: "Student Portal", link: "portal" },
+        { title: "Staff Portal", link: "portal" }, { title: "Contact Us", link: "/contact" },
+      ],
+      contactHeading: "Contact", addressLabel: "Address", phoneLabel: "Phone", emailLabel: "Email", hoursLabel: "Office hours", copyrightSuffix: "All rights reserved.",
     },
   }),
   ...commonPages({ shortName: "Unicorn Cosmopolitan", name: "Unicorn Cosmopolitan College" }),

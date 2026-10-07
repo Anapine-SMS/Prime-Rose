@@ -329,6 +329,7 @@ function ApplicationFormEditor({ fields, onChange }: { fields: ApplicationFieldD
 const APPLICATION_FORM = "__applicationForm";
 const RELATED_EDITORS: Record<string, { href: string; label: string }> = {
   contact: { href: "/portal/settings", label: "Edit address and contact details in School Settings" },
+  site: { href: "/portal/settings", label: "Edit footer address, phone and email in School Settings" },
   gallery: { href: "/portal/gallery", label: "Manage the photos shown on this page" },
   news: { href: "/portal/news", label: "Manage the news posts shown on this page" },
   pta: { href: "/portal/pta", label: "Manage the executives and meetings shown on this page" },

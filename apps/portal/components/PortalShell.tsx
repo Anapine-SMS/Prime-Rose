@@ -688,6 +688,7 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
 
           <button className="portal-topnav__burger" onClick={() => setMobileNavOpen((v) => !v)} aria-label="Toggle menu" aria-expanded={mobileNavOpen}>
             <Icon name={mobileNavOpen ? "close" : "menu"} size={20} />
+            <span>{mobileNavOpen ? "Close" : "Menu"}</span>
           </button>
 
           <div className="portal-topnav__actions">
