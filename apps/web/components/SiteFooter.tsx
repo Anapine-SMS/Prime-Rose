@@ -74,7 +74,7 @@ export default function SiteFooter() {
             <h4>{blockText(footer, "exploreHeading") || "Explore"}</h4>
             {exploreLinks.map((item) => {
               const href = resolveLink(cardText(item, "link"));
-              const slug = href.startsWith("/") ? href.slice(1).split("/")[0] : "";
+              const slug = href.startsWith("/") ? (href.slice(1).split("/")[0] ?? "") : "";
               if (managedPages.has(slug) && !show(slug)) return null;
               return <Link key={item.id} href={href} target={isExternalLink(href) ? "_blank" : undefined} rel={isExternalLink(href) ? "noopener noreferrer" : undefined}>{cardText(item, "title")}</Link>;
             })}
@@ -84,7 +84,7 @@ export default function SiteFooter() {
             <h4>{blockText(footer, "portalsHeading") || "Portals"}</h4>
             {portalLinks.map((item) => {
               const href = resolveLink(cardText(item, "link"));
-              const slug = href.startsWith("/") ? href.slice(1).split("/")[0] : "";
+              const slug = href.startsWith("/") ? (href.slice(1).split("/")[0] ?? "") : "";
               if (managedPages.has(slug) && !show(slug)) return null;
               return <Link key={item.id} href={href} target={isExternalLink(href) ? "_blank" : undefined} rel={isExternalLink(href) ? "noopener noreferrer" : undefined}>{cardText(item, "title")}</Link>;
             })}
