@@ -327,6 +327,12 @@ function ApplicationFormEditor({ fields, onChange }: { fields: ApplicationFieldD
 // ---- page -----------------------------------------------------------------
 
 const APPLICATION_FORM = "__applicationForm";
+const RELATED_EDITORS: Record<string, { href: string; label: string }> = {
+  contact: { href: "/portal/settings", label: "Edit address and contact details in School Settings" },
+  gallery: { href: "/portal/gallery", label: "Manage the photos shown on this page" },
+  news: { href: "/portal/news", label: "Manage the news posts shown on this page" },
+  pta: { href: "/portal/pta", label: "Manage the executives and meetings shown on this page" },
+};
 
 export default function ContentPage() {
   const [content, setContent] = useState<SiteContent | null>(null);
@@ -439,7 +445,7 @@ export default function ContentPage() {
     <div className="wce">
       <PageHeader
         title="Website content"
-        subtitle="Choose a school and a page. Each box below is one section of that page, in the same order visitors see it — edit the words and photos, add, reorder or delete cards, or hide a section."
+        subtitle="Choose a school, then edit one of its live website pages. The page list follows the public website routes; shared site areas and the application form are grouped separately."
       />
 
       <div className="wce-schools" role="tablist" aria-label="School">
@@ -453,16 +459,25 @@ export default function ContentPage() {
       </div>
 
       <div className="wce-layout">
-        <nav className="wce-pages" aria-label="Pages">
-          {pages.map((p) => (
+        <nav className="wce-pages" aria-label="Website pages and shared content">
+          <span className="wce-nav-label">Website pages</span>
+          {pages.filter((p) => p.path).map((p) => (
             <button key={p.slug} type="button" className={`wce-page${pageSlug === p.slug ? " is-active" : ""}`} onClick={() => setPageSlug(p.slug)}>
               <span>{p.label}</span>
-              {p.path && <small>{p.path}</small>}
+              <small>{p.path}</small>
             </button>
           ))}
+          <span className="wce-nav-label">Shared website areas</span>
+          {pages.filter((p) => !p.path).map((p) => (
+            <button key={p.slug} type="button" className={`wce-page${pageSlug === p.slug ? " is-active" : ""}`} onClick={() => setPageSlug(p.slug)}>
+              <span>{p.label}</span>
+              <small>Used across pages</small>
+            </button>
+          ))}
+          <span className="wce-nav-label">Website forms</span>
           <button type="button" className={`wce-page${pageSlug === APPLICATION_FORM ? " is-active" : ""}`} onClick={() => setPageSlug(APPLICATION_FORM)}>
             <span>Admission application form</span>
-            <small>both schools</small>
+            <small>Shown on /apply</small>
           </button>
         </nav>
 
@@ -494,6 +509,11 @@ export default function ContentPage() {
                     {pageDef.label} <span className="wce-muted">· {SITE_BRAND_LABELS[brand]}</span>
                   </h2>
                   {pageDef.hint && <p className="wce-muted">{pageDef.hint}</p>}
+                  {RELATED_EDITORS[pageDef.slug] && (
+                    <a className="wce-link" href={RELATED_EDITORS[pageDef.slug]!.href}>
+                      {RELATED_EDITORS[pageDef.slug]!.label} ↗
+                    </a>
+                  )}
                 </div>
                 <div className="wce-pagehead__tools">
                   {viewUrl && (

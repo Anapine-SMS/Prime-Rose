@@ -301,6 +301,8 @@ html, body {
 .wce-school.is-active { border-color: var(--duga-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--duga-primary) 18%, transparent); }
 .wce-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
 .wce-pages { position: sticky; top: 150px; max-height: calc(100vh - 170px); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--duga-border); border-radius: 14px; background: var(--duga-surface); }
+.wce-nav-label { padding: 12px 10px 5px; color: var(--duga-muted); font-size: 10px; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+.wce-nav-label:first-child { padding-top: 6px; }
 .wce-page {
   display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 9px 12px; border: 0; border-radius: 10px;
   background: transparent; color: var(--duga-ink); cursor: pointer; text-align: left; font-size: 14px; font-weight: 600;
@@ -357,6 +359,7 @@ html, body {
 @media (max-width: 860px) {
   .wce-layout { grid-template-columns: 1fr; }
   .wce-pages { position: static; max-height: none; flex-direction: row; overflow-x: auto; padding: 6px; -webkit-overflow-scrolling: touch; }
+  .wce-nav-label { display: none; }
   .wce-page { flex-shrink: 0; }
   .wce-page small { display: none; }
 }
