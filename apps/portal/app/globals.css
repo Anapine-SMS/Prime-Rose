@@ -1411,7 +1411,7 @@ html, body {
   color: var(--duga-primary);
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 900px) {
   .portal-topnav__cats { display: none; }
   /* The hamburger drawer already lists every page grouped by category, so
      the sub-nav row would just be a second, redundant way to browse the
@@ -1421,10 +1421,10 @@ html, body {
   .portal-mobile-scrim { display: block; }
   .portal-mobile-menu { display: block; }
 }
-@media (min-width: 1201px) {
+@media (min-width: 901px) {
   .portal-topnav__burger { display: none !important; }
 }
-@media (max-width: 1200px) {
+@media (max-width: 900px) {
   /* One line for brand + burger, everything else (section switcher, user
      name, bell, sign-out) wraps to its own row below instead of being
      clipped off the right edge of a narrow viewport. */
@@ -1433,6 +1433,16 @@ html, body {
   .portal-topnav__actions { margin-left: 0; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; order: 3; }
   .duga-section-switcher { grid-column: 1 / -1; width: 100%; max-width: none; }
   .portal-topnav__burger { width: auto; min-width: 76px; padding: 0 12px; gap: 7px; }
+}
+/* Keep the full category bar on tablets and compact desktops, but put the
+   utility controls on their own line so the section selector never collides
+   with the brand or account actions. */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .portal-topnav__row { flex-wrap: wrap; }
+  .portal-topnav__actions { margin-left: 0; width: 100%; justify-content: space-between; order: 3; }
+  .duga-section-switcher { flex: 0 1 220px; max-width: 220px; margin-right: 0; }
+  .duga-section-switcher__select { min-width: 170px; max-width: 220px; width: 100%; }
+  .portal-subnav { position: static; }
 }
 @media (max-width: 480px) {
   .portal-topnav__name { font-size: 13px; max-width: 150px; }
@@ -1758,9 +1768,9 @@ body {
    order — an identical override living earlier in the file (inside the
    ≤560px block near .portal-topbar) was being silently beaten by this
    same-specificity base rule simply for coming first. */
-/* Below 1200px the actions sit on their own full-width row, so the section
+/* Below 900px the actions sit on their own full-width row, so the section
    chooser can take the spare room instead of being squeezed to "All se…". */
-@media (max-width: 1200px) {
+@media (max-width: 900px) {
   .duga-section-switcher { flex: 1 1 auto; min-width: 0; max-width: none; margin-right: 0; }
   .duga-section-switcher__select { max-width: none; min-width: 0; width: 100%; font-size: 14px !important; min-height: 40px; }
 }
