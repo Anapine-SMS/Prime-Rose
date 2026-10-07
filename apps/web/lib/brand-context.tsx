@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useContext, useState, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useMemo, type ReactNode } from "react";
+import { blockText, normalizeSiteBlocks, type BlockSection, type SiteBlocks } from "@duga/core";
+import { portalUrl } from "@/lib/content";
 
 export type BrandKey = "PRIMARY" | "SECONDARY";
 
@@ -12,83 +14,89 @@ export interface BrandConfig {
   shortName: string;
   tagline: string;
   logo: string;
-  levelsLabel: string;
-  heroLines: string[];
-  heroLead: string;
   /** Footer "about" blurb — this brand only, no cross-mentions */
   about: string;
-  founded: number;
-  path: string;
 }
 
-export const BRANDS: Record<BrandKey, BrandConfig> = {
-  PRIMARY: {
-    key: "PRIMARY",
-    name: "Prime Rose Academy",
-    shortName: "Prime Rose",
-    tagline: "Knowledge and Integrity",
-    logo: "/images/logo-prime-rose.png",
-    levelsLabel: "Kindergarten · Nursery · Primary",
-    heroLines: ["Prime Rose", "Academy"],
-    heroLead:
-      "Here, learning is made as pleasant as the scent of roses. A co-educational Kindergarten, Nursery and Primary school in Akobo, Ibadan, raising and nurturing the prime of this generation.",
-    about:
-      "Prime Rose Academy is a co-educational Kindergarten, Nursery and Primary school in Akobo, Ibadan — building strong foundations in literacy, numeracy and character since 2009.",
-    founded: 2009,
-    path: "/",
-  },
-  SECONDARY: {
-    key: "SECONDARY",
-    name: "Unicorn Cosmopolitan College",
-    shortName: "Unicorn Cosmopolitan",
-    tagline: "Godliness and Strength",
-    logo: "/images/logo-unicorn.png",
-    levelsLabel: "Secondary · JSS1 to SSS3",
-    heroLines: ["Unicorn Cosmopolitan", "College"],
-    heroLead:
-      "Excellence pursued with the strength of a unicorn. A co-educational Secondary school in Akobo, Ibadan, preparing students for BECE, WAEC, NECO and beyond.",
-    about:
-      "Unicorn Cosmopolitan College is a co-educational Secondary school in Akobo, Ibadan — preparing students for national examinations and life since 2009.",
-    founded: 2009,
-    path: "/secondary",
-  },
-};
-
+const SiteBlocksContext = createContext<SiteBlocks | null>(null);
 const BrandContext = createContext<{ brand: BrandKey; setBrand: (b: BrandKey) => void } | null>(null);
 
+const DEFAULT_BLOCKS = normalizeSiteBlocks(null);
+
 // Defaults to Prime Rose (Primary) on every fresh load — switching sections
-// is a deliberate click, not something that persists across visits.
-export function BrandProvider({ children }: { children: ReactNode }) {
+// is a deliberate click, not something that persists across visits. The
+// website's editable content (both schools) is fetched once by the root
+// layout and handed down here, so any component can read its own section.
+export function BrandProvider({ children, blocks }: { children: ReactNode; blocks?: SiteBlocks }) {
   const [brand, setBrand] = useState<BrandKey>("PRIMARY");
+  // ?school=unicorn (used by the portal's "View page" link) opens that school.
+  useEffect(() => {
+    const school = new URLSearchParams(window.location.search).get("school")?.toLowerCase();
+    if (school === "unicorn" || school === "secondary") setBrand("SECONDARY");
+  }, []);
   const value = useMemo(() => ({ brand, setBrand }), [brand]);
   return (
-    <BrandContext.Provider value={value}>
-      <div data-brand={brand === "SECONDARY" ? "secondary" : "primary"}>{children}</div>
-    </BrandContext.Provider>
+    <SiteBlocksContext.Provider value={blocks ?? DEFAULT_BLOCKS}>
+      <BrandContext.Provider value={value}>
+        <div data-brand={brand === "SECONDARY" ? "secondary" : "primary"}>{children}</div>
+      </BrandContext.Provider>
+    </SiteBlocksContext.Provider>
   );
+}
+
+function brandConfig(blocks: SiteBlocks, brand: BrandKey): BrandConfig {
+  const site = blocks[brand].site ?? {};
+  return {
+    key: brand,
+    name: blockText(site.identity, "name"),
+    shortName: blockText(site.identity, "shortName"),
+    tagline: blockText(site.identity, "tagline"),
+    logo: blockText(site.identity, "logo"),
+    about: blockText(site.footer, "about"),
+  };
 }
 
 export function useBrand() {
   const ctx = useContext(BrandContext);
+  const blocks = useContext(SiteBlocksContext) ?? DEFAULT_BLOCKS;
   if (!ctx) throw new Error("useBrand must be used within BrandProvider");
-  return { ...ctx, config: BRANDS[ctx.brand] };
+  return { ...ctx, config: brandConfig(blocks, ctx.brand) };
+}
+
+/** Both schools' names/logos — for the school switcher. */
+export function useBrandConfigs(): Record<BrandKey, BrandConfig> {
+  const blocks = useContext(SiteBlocksContext) ?? DEFAULT_BLOCKS;
+  return { PRIMARY: brandConfig(blocks, "PRIMARY"), SECONDARY: brandConfig(blocks, "SECONDARY") };
+}
+
+/** The current school's content for one page, keyed by section id. */
+export function usePageBlocks(page: string): Record<string, BlockSection> {
+  const { brand } = useBrand();
+  const blocks = useContext(SiteBlocksContext) ?? DEFAULT_BLOCKS;
+  return blocks[brand][page] ?? {};
+}
+
+/** The current school's content for one section; null when hidden. */
+export function useBlock(page: string, section: string): BlockSection | null {
+  const s = usePageBlocks(page)[section];
+  return s && !s.hidden ? s : null;
+}
+
+/** Resolve an editor link value ("portal", "/apply", "https://…") to an href. */
+export function resolveLink(link: string, fallback = "/"): string {
+  const value = link || fallback;
+  return value === "portal" ? portalUrl : value;
+}
+
+/** True when a link leaves the website (opens in a new tab). */
+export function isExternalLink(href: string): boolean {
+  return /^https?:\/\//i.test(href);
 }
 
 // Renders its children only when the given brand is the one currently
-// selected — lets a server-rendered page fetch both schools' content once
-// and have the client show only the relevant half, instead of duplicating
-// data-fetching per brand or hiding everything behind a loading flash.
+// selected.
 export function BrandOnly({ brand, children }: { brand: BrandKey; children: ReactNode }) {
   const { brand: current } = useBrand();
   if (current !== brand) return null;
   return <>{children}</>;
-}
-
-// Testimonials are shared CMS content (not split per sub-brand), so a quote
-// naming one school by name (e.g. "Prime Rose Academy") must never surface
-// on the other school's pages. Drops anything naming the OTHER brand.
-export function useBrandTestimonials<T extends { quote: string; name?: string; role?: string }>(items: T[]): T[] {
-  const { brand } = useBrand();
-  const otherName = brand === "PRIMARY" ? "unicorn" : "prime rose";
-  return items.filter((t) => !t.quote.toLowerCase().includes(otherName));
 }

@@ -1,32 +1,27 @@
 "use client";
 
-import Link from "next/link";
-import { portalUrl } from "@/lib/content";
-import type { SiteContentData } from "@/lib/site-data";
 import ScallopDefs from "@/components/ScallopDefs";
 import TestimonialCarousel from "@/components/TestimonialCarousel";
 import PhotoCarousel, { useAutoCycle } from "@/components/PhotoCarousel";
-import TestimonialBackdrop from "@/components/TestimonialBackdrop";
-import { useBrand, useBrandTestimonials } from "@/lib/brand-context";
+import TestimonialBackdrop, { useTestimonials } from "@/components/TestimonialBackdrop";
+import { BlockLink } from "@/components/blocks";
+import { usePageBlocks } from "@/lib/brand-context";
+import { blockCards, blockText, cardText } from "@duga/core";
 
-const TAGS = [
-  { label: "Interactive Lessons", tone: "green" },
-  { label: "Progress Tracking For Parents", tone: "outline" },
-  { label: "Safe Environment", tone: "blue" },
-  { label: "Fun Learning Games", tone: "gold" },
-];
+export default function PrimeRoseHome() {
+  const page = usePageBlocks("home");
+  const testimonials = useTestimonials();
+  const shown = (id: string) => (page[id] && !page[id].hidden ? page[id] : null);
+  const hero = page.hero;
+  const offer = shown("offer");
+  const discover = shown("discover");
+  const quotes = shown("testimonials");
+  const cta = shown("cta");
+  const t = blockText;
 
-const OFFER_PHOTOS = [
-  "/images/prime-rose/art-class-teacher.jpg",
-  "/images/prime-rose/colouring-fun.jpg",
-  "/images/prime-rose/teacher-guiding.jpg",
-  "/images/prime-rose/music-ensemble.jpg",
-];
+  const offerPhotos = blockCards(offer, "photos").map((c) => cardText(c, "image")).filter(Boolean);
+  const [offerSlide, setOfferSlide] = useAutoCycle(offerPhotos.length, 3500);
 
-export default function PrimeRoseHome({ content }: { content: SiteContentData }) {
-  const { config } = useBrand();
-  const testimonials = useBrandTestimonials(content.testimonials);
-  const [offerSlide, setOfferSlide] = useAutoCycle(OFFER_PHOTOS.length, 3500);
   return (
     <>
       <ScallopDefs />
@@ -35,15 +30,21 @@ export default function PrimeRoseHome({ content }: { content: SiteContentData })
         <div className="pr2-hero__pattern" aria-hidden="true" />
         <div className="pr2-container pr2-hero__inner">
           <div className="pr2-hero__copy">
-            <h1>Welcome to Prime Rose Academy</h1>
-            <p>{config.heroLead}</p>
+            <h1>{t(hero, "title")}</h1>
+            <p>{t(hero, "text")}</p>
             <div className="pr2-hero__cta">
-              <Link href="/apply" className="pr2-btn pr2-btn--solid">Get Started Now</Link>
-              <Link href="/gallery" className="pr2-btn pr2-btn--light">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/images/prime-rose/avatar-pupil.jpg" alt="" className="pr2-btn__avatar" />
-                Enjoy Class
-              </Link>
+              {t(hero, "button1Label") && (
+                <BlockLink link={t(hero, "button1Link")} fallback="/apply" className="pr2-btn pr2-btn--solid">{t(hero, "button1Label")}</BlockLink>
+              )}
+              {t(hero, "button2Label") && (
+                <BlockLink link={t(hero, "button2Link")} fallback="/gallery" className="pr2-btn pr2-btn--light">
+                  {t(hero, "button2Image") && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={t(hero, "button2Image")} alt="" className="pr2-btn__avatar" />
+                  )}
+                  {t(hero, "button2Label")}
+                </BlockLink>
+              )}
             </div>
           </div>
           <div className="pr2-hero__art">
@@ -53,8 +54,10 @@ export default function PrimeRoseHome({ content }: { content: SiteContentData })
             </span>
             <div className="pr2-hero__lobe" aria-hidden="true" />
             <div className="pr2-hero__blob">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/images/prime-rose/hands-up-paint.jpg" alt="Prime Rose Academy pupils with painted hands raised" />
+              {t(hero, "image") && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={t(hero, "image")} alt={t(hero, "imageAlt")} />
+              )}
             </div>
             <span className="pr2-hero__burst" aria-hidden="true">✺</span>
           </div>
@@ -62,92 +65,116 @@ export default function PrimeRoseHome({ content }: { content: SiteContentData })
       </section>
 
       {/* ---------- What We Offer ---------- */}
-      <section className="pr2-section">
-        <div className="pr2-container pr2-offer">
-          <div className="pr2-offer__photo">
-            <PhotoCarousel images={OFFER_PHOTOS} active={offerSlide} alt="Life in a Prime Rose Academy classroom" />
-            <div className="pr2-dots">
-              {OFFER_PHOTOS.map((src, i) => (
-                <button key={src} type="button" className={i === offerSlide ? "active" : ""} onClick={() => setOfferSlide(i)} aria-label={`Show photo ${i + 1}`} />
-              ))}
+      {offer && (
+        <section className="pr2-section">
+          <div className="pr2-container pr2-offer">
+            <div className="pr2-offer__photo">
+              <PhotoCarousel images={offerPhotos} active={offerSlide} alt={t(offer, "heading")} />
+              {offerPhotos.length > 1 && (
+                <div className="pr2-dots">
+                  {offerPhotos.map((src, i) => (
+                    <button key={`${src}-${i}`} type="button" className={i === offerSlide ? "active" : ""} onClick={() => setOfferSlide(i)} aria-label={`Show photo ${i + 1}`} />
+                  ))}
+                </div>
+              )}
             </div>
-          </div>
-          <div className="pr2-offer__body">
-            <h2>What We Offer For Students</h2>
-            <p>Our expert-designed activities help children grow their minds, build confidence, and fall in love with learning.</p>
-            <div className="pr2-tag-cluster">
-              {TAGS.map((t) => (
-                <span key={t.label} className={`pr2-tag pr2-tag--${t.tone}`}>{t.label}</span>
-              ))}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/images/prime-rose/avatar-colouring.jpg" alt="" className="pr2-tag-bubble pr2-tag-bubble--a" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/images/prime-rose/avatar-handprint.jpg" alt="" className="pr2-tag-bubble pr2-tag-bubble--b" />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ---------- Discover ---------- */}
-      <section className="pr2-section pr2-section--soft">
-        <div className="pr2-container pr2-discover">
-          <div>
-            <h2>Discover a World of Wonder &amp; Learning</h2>
-            <p>Our lessons are crafted by teachers as well as child development experts to nurture real-world skills as long as boost your child&rsquo;s brainpower ability learn.</p>
-            <div className="pr2-discover__row">
-              <Link href="/about" className="pr2-btn pr2-btn--solid">About Us</Link>
-              <div className="pr2-discover__stat">
-                <strong>{config.founded} &ndash; Today</strong>
-                <span>Prime Rose Academy Established</span>
+            <div className="pr2-offer__body">
+              <h2>{t(offer, "heading")}</h2>
+              <p>{t(offer, "text")}</p>
+              <div className="pr2-tag-cluster">
+                {blockCards(offer, "tags").map((tag) => (
+                  <span key={tag.id} className={`pr2-tag pr2-tag--${cardText(tag, "tone") || "green"}`}>{cardText(tag, "title")}</span>
+                ))}
+                {t(offer, "bubble1") && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={t(offer, "bubble1")} alt="" className="pr2-tag-bubble pr2-tag-bubble--a" />
+                )}
+                {t(offer, "bubble2") && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={t(offer, "bubble2")} alt="" className="pr2-tag-bubble pr2-tag-bubble--b" />
+                )}
               </div>
             </div>
-            <div className="pr2-discover__avatars">
-              <span className="pr2-avatar pr2-avatar--sm">A</span>
-              <span className="pr2-avatar pr2-avatar--sm">B</span>
-              <span className="pr2-avatar pr2-avatar--sm">C</span>
-              <span>Students success by joining Prime Rose</span>
+          </div>
+        </section>
+      )}
+
+      {/* ---------- Discover ---------- */}
+      {discover && (
+        <section className="pr2-section pr2-section--soft">
+          <div className="pr2-container pr2-discover">
+            <div>
+              <h2>{t(discover, "heading")}</h2>
+              <p>{t(discover, "text")}</p>
+              <div className="pr2-discover__row">
+                {t(discover, "buttonLabel") && (
+                  <BlockLink link={t(discover, "buttonLink")} fallback="/about" className="pr2-btn pr2-btn--solid">{t(discover, "buttonLabel")}</BlockLink>
+                )}
+                {(t(discover, "statValue") || t(discover, "statLabel")) && (
+                  <div className="pr2-discover__stat">
+                    <strong>{t(discover, "statValue")}</strong>
+                    <span>{t(discover, "statLabel")}</span>
+                  </div>
+                )}
+              </div>
+              {t(discover, "avatarsText") && (
+                <div className="pr2-discover__avatars">
+                  <span className="pr2-avatar pr2-avatar--sm">A</span>
+                  <span className="pr2-avatar pr2-avatar--sm">B</span>
+                  <span className="pr2-avatar pr2-avatar--sm">C</span>
+                  <span>{t(discover, "avatarsText")}</span>
+                </div>
+              )}
             </div>
+            {t(discover, "image") && (
+              <div className="pr2-scallop">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={t(discover, "image")} alt={t(discover, "heading")} />
+              </div>
+            )}
           </div>
-          <div className="pr2-scallop">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/prime-rose/music-lesson.jpg" alt="Prime Rose Academy pupils in a music lesson" />
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ---------- Testimonials ---------- */}
-      {testimonials.length > 0 && (
+      {quotes && testimonials.length > 0 && (
         <TestimonialBackdrop className="pr2-section" innerClassName="pr2-container">
           <div style={{ textAlign: "center" }}>
-            <h2>Parents Love to Share Their Story</h2>
-            <p className="pr2-lead-center">We believe every child deserves access to joyful, meaningful learning experiences.</p>
+            <h2>{t(quotes, "heading")}</h2>
+            {t(quotes, "text") && <p className="pr2-lead-center">{t(quotes, "text")}</p>}
             <TestimonialCarousel items={testimonials} />
           </div>
         </TestimonialBackdrop>
       )}
 
       {/* ---------- CTA banner ---------- */}
-      <section className="pr2-section pr2-section--soft">
-        <div className="pr2-container">
-          <div className="pr2-cta">
-            <div className="pr2-cta__blob" aria-hidden="true" />
-            <div className="pr2-cta__body">
-              <h2>Your Child&rsquo;s Learning Journey Starts Today!</h2>
-              <p>Join our admissions this term and watch your child fall in love with learning.</p>
-              <div className="pr2-cta__row">
-                <Link href="/apply" className="pr2-btn pr2-btn--solid">Apply for Admission</Link>
-                <div className="pr2-discover__avatars">
-                  <span className="pr2-avatar pr2-avatar--sm">P</span>
-                  <span className="pr2-avatar pr2-avatar--sm">R</span>
-                  <span className="pr2-avatar pr2-avatar--sm">A</span>
-                  <span>Already {content.stats[1]?.value ?? "1,200"}+ students learning</span>
+      {cta && (
+        <section className="pr2-section pr2-section--soft">
+          <div className="pr2-container">
+            <div className="pr2-cta">
+              <div className="pr2-cta__blob" aria-hidden="true" />
+              <div className="pr2-cta__body">
+                <h2>{t(cta, "heading")}</h2>
+                <p>{t(cta, "text")}</p>
+                <div className="pr2-cta__row">
+                  {t(cta, "buttonLabel") && (
+                    <BlockLink link={t(cta, "buttonLink")} fallback="/apply" className="pr2-btn pr2-btn--solid">{t(cta, "buttonLabel")}</BlockLink>
+                  )}
+                  {t(cta, "avatarsText") && (
+                    <div className="pr2-discover__avatars">
+                      <span className="pr2-avatar pr2-avatar--sm">P</span>
+                      <span className="pr2-avatar pr2-avatar--sm">R</span>
+                      <span className="pr2-avatar pr2-avatar--sm">A</span>
+                      <span>{t(cta, "avatarsText")}</span>
+                    </div>
+                  )}
                 </div>
               </div>
+              <svg className="pr2-cta__zigzag" viewBox="0 0 120 20" aria-hidden="true"><path d="M0 10 L15 2 L30 18 L45 2 L60 18 L75 2 L90 18 L105 2 L120 10" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="3" /></svg>
             </div>
-            <svg className="pr2-cta__zigzag" viewBox="0 0 120 20" aria-hidden="true"><path d="M0 10 L15 2 L30 18 L45 2 L60 18 L75 2 L90 18 L105 2 L120 10" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="3" /></svg>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
     </>
   );
 }

@@ -8,7 +8,7 @@ import "./unicorn-home.css";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { school, siteUrl } from "@/lib/content";
-import { getSiteData } from "@/lib/site-data";
+import { getSiteData, mergeContent } from "@/lib/site-data";
 import { BrandProvider } from "@/lib/brand-context";
 
 const inter = Inter({
@@ -56,7 +56,8 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const { website, school: schoolInfo } = await getSiteData();
+  const { website, school: schoolInfo, content } = await getSiteData();
+  const { site } = mergeContent(content);
   const logoUrl = schoolInfo?.logoUrl || "/images/logo.png";
 
   return (
@@ -64,7 +65,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <div className="mkt-grain" aria-hidden="true" />
         {website.enabled ? (
-          <BrandProvider>
+          <BrandProvider blocks={site}>
             <div className="mkt-shell">
               <SiteHeader />
               <main className="mkt-main">{children}</main>

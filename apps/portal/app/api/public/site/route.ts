@@ -3,6 +3,7 @@ import { prisma } from "@duga/core/server";
 import { normalizeContent } from "@/lib/server/modules/content";
 import { loadApplicationForm } from "@/lib/server/modules/applicationForm";
 import { getWebsiteConfig } from "@/lib/server/site-settings";
+import { DEFAULT_GALLERY, GALLERY_DEFAULTS_KEY } from "@duga/core";
 
 async function loadPta(schoolId: string) {
   try {
@@ -46,12 +47,13 @@ export async function GET(request: NextRequest) {
       return cors(NextResponse.json({ ok: false, error: "School not found" }, { status: 404 }));
     }
 
-    const [gallery, news, contentRow, website, pta, applicationForm] = await Promise.all([
+    const [galleryRows, galleryImported, news, contentRow, website, pta, applicationForm] = await Promise.all([
       prisma.galleryImage.findMany({
         where: { schoolId: school.id },
         orderBy: { createdAt: "desc" },
         select: { id: true, title: true, category: true, section: true, url: true, alt: true, createdAt: true },
       }),
+      prisma.schoolSetting.findUnique({ where: { schoolId_key: { schoolId: school.id, key: GALLERY_DEFAULTS_KEY } }, select: { id: true } }),
       prisma.newsPost.findMany({
         where: { schoolId: school.id, isPublished: true },
         orderBy: { publishedAt: "desc" },
@@ -65,6 +67,13 @@ export async function GET(request: NextRequest) {
       loadPta(school.id),
       loadApplicationForm(school.id),
     ]);
+
+    // Until the portal's Gallery page has taken over the built-in photos, serve
+    // them from here (read-only) so the website and the portal agree.
+    const gallery =
+      !galleryImported && galleryRows.length === 0
+        ? DEFAULT_GALLERY.map((g, i) => ({ id: `default-${i}`, ...g, createdAt: new Date(0) }))
+        : galleryRows;
 
     return cors(
       NextResponse.json({

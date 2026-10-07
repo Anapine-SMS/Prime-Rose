@@ -4,11 +4,12 @@ import Link from "next/link";
 import { Reveal } from "@/components/motion";
 import { ArrowRight } from "@/components/icons";
 import { useSiteContent } from "@/lib/use-site";
-import { useBrand } from "@/lib/brand-context";
+import { usePageBlocks } from "@/lib/brand-context";
+import { blockText } from "@duga/core";
 
 export default function NewsList() {
   const { news, loading } = useSiteContent();
-  const { config } = useBrand();
+  const copy = usePageBlocks("news").posts;
 
   if (loading) {
     return <p style={{ textAlign: "center", color: "var(--duga-muted)", padding: "40px 0" }}>Loading news…</p>;
@@ -19,11 +20,10 @@ export default function NewsList() {
       <Reveal>
         <div style={{ textAlign: "center", padding: "60px 20px", border: "1px dashed var(--duga-border-strong)", borderRadius: 22, background: "var(--duga-surface)" }}>
           <h3 style={{ fontFamily: "var(--duga-font-display)", fontSize: 24, fontWeight: 640, color: "var(--duga-primary-ink)", marginBottom: 10 }}>
-            No news yet
+            {blockText(copy, "emptyHeading")}
           </h3>
           <p style={{ color: "var(--duga-muted)", maxWidth: 420, margin: "0 auto", lineHeight: 1.7 }}>
-            Announcements, achievements and updates from {config.name} will be posted here
-            soon. Check back shortly.
+            {blockText(copy, "emptyText")}
           </p>
         </div>
       </Reveal>

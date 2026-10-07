@@ -28,8 +28,10 @@ export const envBool = (key: string, fallback = false): boolean => {
 
 // App home URLs. We ignore localhost/127.0.0.1 overrides so a stale dev value
 // left in a deployment's env vars can never leak into the production links.
-function appUrl(key: string, fallback: string): string {
-  const value = process.env[key]?.trim() ?? "";
+// Callers pass the literal process.env.NEXT_PUBLIC_… value so Next.js can
+// inline it into browser bundles (a dynamic process.env[key] is empty there).
+function appUrl(raw: string | undefined, fallback: string): string {
+  const value = raw?.trim() ?? "";
   if (!value) return fallback;
   if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+|\/)?/i.test(value)) return fallback;
   return value;
@@ -64,9 +66,9 @@ export const schoolConfig = {
     return envInt("ATTENDANCE_RADIUS_METERS", 30);
   },
   get portalUrl() {
-    return appUrl("NEXT_PUBLIC_PORTAL_URL", "https://portal.primeroseandunicorncosmopolitanacademy.com");
+    return appUrl(process.env.NEXT_PUBLIC_PORTAL_URL, "https://portal.primeroseandunicorncosmopolitanacademy.com");
   },
   get siteUrl() {
-    return appUrl("NEXT_PUBLIC_SITE_URL", "https://primeroseandunicorncosmopolitanacademy.com");
+    return appUrl(process.env.NEXT_PUBLIC_SITE_URL, "https://primeroseandunicorncosmopolitanacademy.com");
   },
 };

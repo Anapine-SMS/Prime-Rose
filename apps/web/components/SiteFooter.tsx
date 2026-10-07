@@ -4,11 +4,14 @@ import Link from "next/link";
 import { school as fallbackSchool, portalUrl } from "@/lib/content";
 import { useSiteContent } from "@/lib/use-site";
 import { Pin, Phone, Mail, Clock, ArrowRight } from "@/components/icons";
-import { useBrand } from "@/lib/brand-context";
+import { useBrand, usePageBlocks } from "@/lib/brand-context";
+import { blockText } from "@duga/core";
 
 export default function SiteFooter() {
-  const { content, school, website } = useSiteContent();
+  const { school, website } = useSiteContent();
   const { brand, config } = useBrand();
+  const site = usePageBlocks("site");
+  const cta = site.footerCta && !site.footerCta.hidden ? site.footerCta : null;
 
   const enabled = new Set(website.pages.length ? website.pages : ["about", "academics", "admissions", "gallery", "testimonials", "news", "contact", "apply"]);
   const show = (slug: string) => enabled.has(slug);
@@ -20,30 +23,32 @@ export default function SiteFooter() {
     phone: school?.phone ?? fallbackSchool.phone,
     phone2: fallbackSchool.phone2,
     email: school?.email ?? fallbackSchool.email,
-    hours: content.contact.hours || "Mon – Fri · 7:30am – 4:00pm",
+    hours: blockText(site.footer, "hours"),
     about: config.about,
     tagline: config.tagline,
   };
 
   return (
     <footer className={`mkt-footer${brand === "SECONDARY" ? " mkt-footer--straight" : ""}`}>
+      {cta && (
       <div className="mkt-footer-cta">
         <div className="mkt-container mkt-footer-cta-inner">
           <div>
-            <span className="mkt-kicker mkt-kicker--light">Admissions Open · 2026/2027</span>
-            <h3>Give your child a glorious start</h3>
+            {blockText(cta, "kicker") && <span className="mkt-kicker mkt-kicker--light">{blockText(cta, "kicker")}</span>}
+            <h3>{blockText(cta, "heading")}</h3>
             <p>{info.phone} · {info.email}</p>
           </div>
           <div className="mkt-footer-cta-actions">
             <Link href={show("apply") ? "/apply" : "/contact"} className="duga-btn mkt-btn--light duga-btn--arrow">
-              Start Application <ArrowRight size={15} className="mkt-arrow" />
+              {blockText(cta, "button1Label") || "Start Application"} <ArrowRight size={15} className="mkt-arrow" />
             </Link>
             <Link href="/contact" className="duga-btn mkt-btn--glass duga-btn--arrow">
-              Contact Us <ArrowRight size={15} className="mkt-arrow" />
+              {blockText(cta, "button2Label") || "Contact Us"} <ArrowRight size={15} className="mkt-arrow" />
             </Link>
           </div>
         </div>
       </div>
+      )}
 
       <div className="mkt-container">
         <div className="mkt-footer-grid">
@@ -86,7 +91,7 @@ export default function SiteFooter() {
               <Pin size={15} style={{ marginTop: 2, flexShrink: 0 }} /> {info.address}
             </p>
             <p style={{ display: "flex", gap: 9, alignItems: "center", marginTop: 8 }}>
-              <Phone size={15} /> {info.phone}{info.phone2 ? ` / ${info.phone2}` : ""}
+              <Phone size={15} /> {info.phone}{info.phone2 && !info.phone.includes(info.phone2) ? ` / ${info.phone2}` : ""}
             </p>
             <p style={{ display: "flex", gap: 9, alignItems: "center", marginTop: 8 }}>
               <Mail size={15} /> {info.email}

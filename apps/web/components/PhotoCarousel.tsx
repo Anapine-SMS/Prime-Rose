@@ -37,7 +37,7 @@ export default function PhotoCarousel({
       {images.map((src, i) => (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          key={src}
+          key={`${i}-${src}`}
           src={src}
           alt={i === active ? alt : ""}
           className={i === active ? "is-active" : ""}

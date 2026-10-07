@@ -1,81 +1,251 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Card, PageHeader, Field, Input, Select, Textarea, Button, Alert, Spinner, Badge } from "@duga/ui";
-import { PAGE_DEFS, type SitePages, type PageCard, type CardFieldDef } from "@duga/core";
+import {
+  SITE_BRANDS,
+  SITE_BRAND_LABELS,
+  SITE_DEFAULTS,
+  SITE_SCHEMA,
+  type BlockCard,
+  type BlockFieldDef,
+  type BlockSection,
+  type BlockSectionDef,
+  type BlockValue,
+  type SiteBlocks,
+  type SiteBrand,
+} from "@duga/core";
 import { api } from "@/lib/client/api";
 import { ImageField } from "@/components/ImageField";
 
-interface StatItem {
-  value: number;
-  suffix: string;
-  label: string;
+// ---------------------------------------------------------------------------
+// Website content editor. Organised exactly like the website:
+//   School → Page → Section → fields and cards.
+// Everything shown here is what that school's page renders — nothing more.
+// ---------------------------------------------------------------------------
+
+interface SiteContent {
+  site: SiteBlocks;
 }
 
-interface RowFields {
-  fields: Array<{ key: string; label: string; type?: "text" | "area" | "number" | "image" | "list" }>;
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/+$/, "");
+const BRAND_LOGOS: Record<SiteBrand, string> = { PRIMARY: "/images/logo-prime-rose.png", SECONDARY: "/images/logo-unicorn.png" };
+const BRAND_QUERY: Record<SiteBrand, string> = { PRIMARY: "prime-rose", SECONDARY: "unicorn" };
+
+function newId(): string {
+  return typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-// Some pages (currently just Academics) mix shared copy with a set of
-// fields specific to each school — keyed "primaryXxx" / "secondaryXxx" by
-// convention. Splitting those into their own labelled groups (instead of
-// one long flat list) is what makes it obvious which school you're editing;
-// pages with no such fields just render as one group, unchanged.
-function splitFieldsByBrand<F extends { key: string }>(fields: F[]): { shared: F[]; primary: F[]; secondary: F[] } {
-  const shared: F[] = [];
-  const primary: F[] = [];
-  const secondary: F[] = [];
-  for (const f of fields) {
-    if (/^primary[A-Z]/.test(f.key)) primary.push(f);
-    else if (/^secondary[A-Z]/.test(f.key)) secondary.push(f);
-    else shared.push(f);
+function emptyValue(f: BlockFieldDef): string | string[] {
+  if (f.type === "list") return [];
+  if (f.type === "select") return f.options?.[0] ?? "";
+  if (f.type === "toggle") return "on";
+  return "";
+}
+
+function clone<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T;
+}
+
+/** A short read-only glimpse of the saved or edited copy in a collapsed section. */
+function sectionPreview(def: BlockSectionDef, section: BlockSection): string {
+  const parts: string[] = [];
+  for (const field of def.fields) {
+    const value = section.values[field.key];
+    if (field.type === "cards") {
+      const cards = Array.isArray(value) ? value as BlockCard[] : [];
+      if (cards.length) {
+        const titleField = field.cardFields?.find((f) => f.type === "text" || f.type === "area");
+        const firstTitle = titleField ? String(cards[0]?.[titleField.key] ?? "").trim() : "";
+        parts.push(`${cards.length} ${field.cardLabel ?? "items"}${firstTitle ? ` · ${firstTitle}` : ""}`);
+      }
+      continue;
+    }
+    if (field.type === "image") {
+      if (typeof value === "string" && value.trim()) parts.push(`${field.label}: ${value.split(/[\\/]/).pop()}`);
+      continue;
+    }
+    const text = Array.isArray(value) ? value.filter(Boolean).slice(0, 2).join(", ") : typeof value === "string" ? value.trim() : "";
+    if (field.type === "toggle") parts.push(`${field.label}: ${text === "off" ? "Hidden" : "Shown"}`);
+    else if (text) parts.push(`${field.label}: ${text.replace(/\s+/g, " ")}`);
+    if (parts.length >= 3) break;
   }
-  return { shared, primary, secondary };
+  return parts.map((part) => part.length > 100 ? `${part.slice(0, 97)}…` : part).join("  ·  ") || "No content entered yet";
 }
 
-function RowList<T extends Record<string, unknown>>({ rows, fields, onChange, addLabel, newRow }: {
-  rows: T[];
-  fields: RowFields["fields"];
-  onChange: (rows: T[]) => void;
-  addLabel: string;
-  newRow: () => T;
-}) {
-  const set = (i: number, patch: Partial<T>) => onChange(rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
-  const remove = (i: number) => onChange(rows.filter((_, idx) => idx !== i));
-  return (
-    <div style={{ display: "grid", gap: 12 }}>
-      {rows.map((r, i) => (
-        <div key={i} style={{ border: "1px solid var(--duga-border)", borderRadius: 12, padding: 12, display: "grid", gap: 8, background: "var(--duga-surface)" }}>
-          {fields.map((f) => (
-            <Field key={f.key} label={f.label}>
-              {f.type === "area" ? (
-                <Textarea rows={2} value={String(r[f.key] ?? "")} onChange={(e) => set(i, { [f.key]: e.target.value } as Partial<T>)} />
-              ) : f.type === "image" ? (
-                <ImageField value={String(r[f.key] ?? "")} onChange={(v) => set(i, { [f.key]: v } as Partial<T>)} hint={f.label.includes("default") ? "Leave empty to keep the current default photo." : undefined} />
-              ) : f.type === "list" ? (
-                <Textarea
-                  rows={3}
-                  value={Array.isArray(r[f.key]) ? (r[f.key] as unknown as string[]).join("\n") : String(r[f.key] ?? "")}
-                  onChange={(e) => set(i, { [f.key]: e.target.value.split("\n") } as unknown as Partial<T>)}
-                />
-              ) : (
-                <Input
-                  type={f.type === "number" ? "number" : "text"}
-                  value={String(r[f.key] ?? "")}
-                  onChange={(e) => set(i, { [f.key]: f.type === "number" ? Number(e.target.value) || 0 : e.target.value } as Partial<T>)}
-                />
-              )}
-            </Field>
+// ---- single field ---------------------------------------------------------
+
+function FieldInput({ def, value, onChange }: { def: BlockFieldDef; value: string | string[]; onChange: (v: string | string[]) => void }) {
+  const text = Array.isArray(value) ? value.join("\n") : value ?? "";
+  switch (def.type) {
+    case "area":
+      return <Textarea rows={Math.min(10, Math.max(3, Math.ceil(text.length / 90)))} value={text} onChange={(e) => onChange(e.target.value)} />;
+    case "list":
+      return (
+        <Textarea
+          rows={Math.min(14, Math.max(4, (Array.isArray(value) ? value.length : 0) + 1))}
+          value={text}
+          onChange={(e) => onChange(e.target.value.split("\n"))}
+          onBlur={(e) => onChange(e.target.value.split("\n").map((s) => s.trim()).filter(Boolean))}
+        />
+      );
+    case "image":
+      return <ImageField value={text} onChange={onChange} />;
+    case "select":
+      return (
+        <Select value={text} onChange={(e) => onChange(e.target.value)}>
+          {(def.options ?? []).map((o) => (
+            <option key={o} value={o}>{o}</option>
           ))}
-          <div>
-            <Button variant="danger" size="sm" onClick={() => remove(i)}>Remove</Button>
+        </Select>
+      );
+    case "toggle":
+      return (
+        <label className="wce-switch">
+          <input type="checkbox" checked={text !== "off"} onChange={(e) => onChange(e.target.checked ? "on" : "off")} />
+          <span>{text !== "off" ? "Shown" : "Hidden"}</span>
+        </label>
+      );
+    case "link":
+      return <Input value={text} placeholder="/apply" onChange={(e) => onChange(e.target.value)} />;
+    default:
+      return <Input value={text} onChange={(e) => onChange(e.target.value)} />;
+  }
+}
+
+// ---- card list ------------------------------------------------------------
+
+function CardsEditor({ def, cards, onChange }: { def: BlockFieldDef; cards: BlockCard[]; onChange: (cards: BlockCard[]) => void }) {
+  const fields = def.cardFields ?? [];
+  const label = def.cardLabel ?? "card";
+  const max = def.maxCards ?? 40;
+  const summaryKey = fields.find((f) => f.type === "text" || f.type === "area")?.key;
+
+  const update = (i: number, key: string, v: string | string[]) => onChange(cards.map((c, idx) => (idx === i ? { ...c, [key]: v } : c)));
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= cards.length) return;
+    const next = [...cards];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    onChange(next);
+  };
+  const remove = (i: number) => {
+    const name = summaryKey ? String(cards[i]?.[summaryKey] ?? "").slice(0, 40) : "";
+    if (confirm(`Delete this ${label}${name ? ` (“${name}”)` : ""}?`)) onChange(cards.filter((_, idx) => idx !== i));
+  };
+  const duplicate = (i: number) => onChange([...cards.slice(0, i + 1), { ...clone(cards[i]!), id: newId() }, ...cards.slice(i + 1)]);
+  const add = () => {
+    const card: BlockCard = { id: newId() };
+    for (const f of fields) card[f.key] = emptyValue(f);
+    onChange([...cards, card]);
+  };
+
+  return (
+    <div className="wce-cards">
+      {cards.length === 0 && <p className="wce-muted">No {label}s yet — nothing is shown here on the website.</p>}
+      {cards.map((c, i) => {
+        const summary = summaryKey ? String(c[summaryKey] ?? "") : "";
+        const thumb = fields.find((f) => f.type === "image");
+        const thumbUrl = thumb ? String(c[thumb.key] ?? "") : "";
+        return (
+          <div key={c.id} className="wce-card">
+            <div className="wce-card__head">
+              <span className="wce-card__num">{i + 1}</span>
+              {thumbUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={thumbUrl} alt="" className="wce-card__thumb" />
+              )}
+              <strong className="wce-card__title">{summary || `${label[0]!.toUpperCase()}${label.slice(1)} ${i + 1}`}</strong>
+              <div className="wce-card__tools">
+                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} title="Move up" aria-label="Move up">↑</button>
+                <button type="button" onClick={() => move(i, 1)} disabled={i === cards.length - 1} title="Move down" aria-label="Move down">↓</button>
+                <button type="button" onClick={() => duplicate(i)} disabled={cards.length >= max} title="Duplicate" aria-label="Duplicate">⧉</button>
+                <button type="button" className="wce-danger" onClick={() => remove(i)} title="Delete" aria-label="Delete">✕</button>
+              </div>
+            </div>
+            <div className="wce-card__body">
+              {fields.map((f) => (
+                <Field key={f.key} label={f.label} hint={f.hint}>
+                  <FieldInput def={f} value={(c[f.key] as string | string[]) ?? emptyValue(f)} onChange={(v) => update(i, f.key, v)} />
+                </Field>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
-      <Button size="sm" onClick={() => onChange([...rows, newRow()])}>{addLabel}</Button>
+        );
+      })}
+      <div>
+        <Button size="sm" variant="outline" onClick={add} disabled={cards.length >= max}>
+          + Add {label}
+        </Button>
+      </div>
     </div>
   );
 }
+
+// ---- section --------------------------------------------------------------
+
+function SectionEditor({
+  def,
+  section,
+  open,
+  onToggleOpen,
+  onChange,
+  onReset,
+}: {
+  def: BlockSectionDef;
+  section: BlockSection;
+  open: boolean;
+  onToggleOpen: () => void;
+  onChange: (s: BlockSection) => void;
+  onReset: () => void;
+}) {
+  const setValue = (key: string, v: BlockValue) => onChange({ ...section, values: { ...section.values, [key]: v } });
+  return (
+    <div className={`wce-section${section.hidden ? " is-hidden" : ""}`}>
+      <div className="wce-section__head">
+        <button type="button" className="wce-section__toggle" onClick={onToggleOpen} aria-expanded={open}>
+          <span className={`wce-chevron${open ? " is-open" : ""}`} aria-hidden="true">›</span>
+          <span className="wce-section__copy">
+            <span className="wce-section__label">{def.label}</span>
+            <span className="wce-section__preview">{sectionPreview(def, section)}</span>
+          </span>
+          {section.hidden && <Badge tone="warning">Hidden</Badge>}
+        </button>
+        {!def.fixed && (
+          <label className="wce-switch" title="Show or hide this whole section on the website">
+            <input type="checkbox" checked={!section.hidden} onChange={(e) => onChange({ ...section, hidden: !e.target.checked })} />
+            <span>{section.hidden ? "Hidden" : "Shown"}</span>
+          </label>
+        )}
+      </div>
+      {open && (
+        <div className="wce-section__body">
+          {def.hint && <p className="wce-muted">{def.hint}</p>}
+          {def.fields.map((f) =>
+            f.type === "cards" ? (
+              <div key={f.key} className="wce-group">
+                <div className="wce-group__label">
+                  {f.label} <span className="wce-muted">({((section.values[f.key] as BlockCard[]) ?? []).length})</span>
+                </div>
+                {f.hint && <p className="wce-muted">{f.hint}</p>}
+                <CardsEditor def={f} cards={(section.values[f.key] as BlockCard[]) ?? []} onChange={(cards) => setValue(f.key, cards)} />
+              </div>
+            ) : (
+              <Field key={f.key} label={f.label} hint={f.hint}>
+                <FieldInput def={f} value={(section.values[f.key] as string | string[]) ?? emptyValue(f)} onChange={(v) => setValue(f.key, v)} />
+              </Field>
+            ),
+          )}
+          <div className="wce-section__foot">
+            <button type="button" className="wce-link" onClick={onReset}>Restore this section's original content</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---- application form (unchanged behaviour) -------------------------------
 
 type ApplicationFieldType = "text" | "email" | "tel" | "textarea" | "select" | "date";
 
@@ -94,90 +264,80 @@ const FIELD_TYPE_OPTIONS: ApplicationFieldType[] = ["text", "email", "tel", "tex
 const ALWAYS_ON_KEYS = new Set(["applicantName", "email", "phone", "section", "levelApplied"]);
 
 function ApplicationFormEditor({ fields, onChange }: { fields: ApplicationFieldDef[]; onChange: (fields: ApplicationFieldDef[]) => void }) {
-  const set = (i: number, patch: Partial<ApplicationFieldDef>) =>
-    onChange(fields.map((f, idx) => (idx === i ? { ...f, ...patch } : f)));
+  const set = (i: number, patch: Partial<ApplicationFieldDef>) => onChange(fields.map((f, idx) => (idx === i ? { ...f, ...patch } : f)));
   const remove = (i: number) => onChange(fields.filter((_, idx) => idx !== i));
-  const addCustom = () =>
-    onChange([
-      ...fields,
-      { id: crypto.randomUUID(), key: "", label: "New field", type: "text", required: false, builtin: false, enabled: true },
-    ]);
+  const addCustom = () => onChange([...fields, { id: newId(), key: "", label: "New field", type: "text", required: false, builtin: false, enabled: true }]);
 
   return (
-    <div style={{ display: "grid", gap: 12 }}>
+    <div className="wce-cards">
       {fields.map((f, i) => {
         const locked = ALWAYS_ON_KEYS.has(f.key);
         return (
-          <div key={f.id} style={{ border: "1px solid var(--duga-border)", borderRadius: 12, padding: 12, display: "grid", gap: 8, background: "var(--duga-surface)" }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div key={f.id} className="wce-card">
+            <div className="wce-card__head">
+              <span className="wce-card__num">{i + 1}</span>
+              <strong className="wce-card__title">{f.label || "Untitled field"}</strong>
               {f.builtin && <Badge tone="neutral">built-in</Badge>}
               {locked && <Badge tone="info">always on</Badge>}
             </div>
-            <Field label="Label">
-              <Input value={f.label} onChange={(e) => set(i, { label: e.target.value })} />
-            </Field>
-            <div className="duga-form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-              <Field label="Type">
-                <Select value={f.type} onChange={(e) => set(i, { type: e.target.value as ApplicationFieldType })} disabled={f.builtin}>
-                  {FIELD_TYPE_OPTIONS.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </Select>
+            <div className="wce-card__body">
+              <Field label="Label">
+                <Input value={f.label} onChange={(e) => set(i, { label: e.target.value })} />
               </Field>
-              <div style={{ display: "flex", alignItems: "center", gap: 16, paddingTop: 22 }}>
-                <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: locked ? "default" : "pointer", fontSize: 13.5 }}>
-                  <input type="checkbox" checked={f.required} disabled={locked} onChange={(e) => set(i, { required: e.target.checked })} />
-                  Required
-                </label>
-                <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: locked ? "default" : "pointer", fontSize: 13.5 }}>
-                  <input type="checkbox" checked={f.enabled} disabled={locked} onChange={(e) => set(i, { enabled: e.target.checked })} />
-                  Shown on the form
-                </label>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 10 }}>
+                <Field label="Type">
+                  <Select value={f.type} onChange={(e) => set(i, { type: e.target.value as ApplicationFieldType })} disabled={f.builtin}>
+                    {FIELD_TYPE_OPTIONS.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <div style={{ display: "flex", alignItems: "center", gap: 16, paddingTop: 22, flexWrap: "wrap" }}>
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13.5 }}>
+                    <input type="checkbox" checked={f.required} disabled={locked} onChange={(e) => set(i, { required: e.target.checked })} />
+                    Required
+                  </label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13.5 }}>
+                    <input type="checkbox" checked={f.enabled} disabled={locked} onChange={(e) => set(i, { enabled: e.target.checked })} />
+                    Shown on the form
+                  </label>
+                </div>
               </div>
+              {f.type === "select" && (
+                <Field label="Options (one per line)">
+                  <Textarea rows={3} value={(f.options ?? []).join("\n")} onChange={(e) => set(i, { options: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean) })} />
+                </Field>
+              )}
+              {!f.builtin && (
+                <div>
+                  <Button variant="danger" size="sm" onClick={() => remove(i)}>Remove field</Button>
+                </div>
+              )}
             </div>
-            {f.type === "select" && (
-              <Field label="Options (one per line)">
-                <Textarea
-                  rows={3}
-                  value={(f.options ?? []).join("\n")}
-                  onChange={(e) => set(i, { options: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean) })}
-                />
-              </Field>
-            )}
-            {!f.builtin && (
-              <div>
-                <Button variant="danger" size="sm" onClick={() => remove(i)}>Remove</Button>
-              </div>
-            )}
           </div>
         );
       })}
-      <Button size="sm" onClick={addCustom}>Add a custom field</Button>
+      <div>
+        <Button size="sm" variant="outline" onClick={addCustom}>+ Add a custom field</Button>
+      </div>
     </div>
   );
 }
 
-interface SiteContent {
-  tickerEnabled: boolean;
-  ticker: string[];
-  values: string[];
-  hero: { eyebrow: string; lead: string };
-  stats: StatItem[];
-  highlights: Array<{ title: string; text: string }>;
-  programmes: Array<{ img: string; tag: string; title: string; schedule: string; ages: string; text: string; href: string; cta: string }>;
-  offers: Array<{ title: string; sub: string; href: string }>;
-  sections: Array<{ kicker: string; title: string; text: string; href: string; link: string; img: string; alt: string; caption: string }>;
-  testimonials: Array<{ quote: string; name: string; role: string }>;
-  footer: { about: string; tagline: string };
-  contact: { motto: string; founded: number; hours: string };
-  pages: SitePages;
-}
+// ---- page -----------------------------------------------------------------
+
+const APPLICATION_FORM = "__applicationForm";
 
 export default function ContentPage() {
   const [content, setContent] = useState<SiteContent | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [savedJson, setSavedJson] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [brand, setBrand] = useState<SiteBrand>("PRIMARY");
+  const [pageSlug, setPageSlug] = useState("home");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
 
   const [formFields, setFormFields] = useState<ApplicationFieldDef[] | null>(null);
   const [formSaved, setFormSaved] = useState(false);
@@ -185,23 +345,60 @@ export default function ContentPage() {
 
   useEffect(() => {
     api<SiteContent>("content")
-      .then((d) => setContent(d))
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+      .then((d) => {
+        setContent(d);
+        setSavedJson(JSON.stringify(d.site));
+      })
+      .catch((e) => setLoadError(e.message));
     api<{ fields: ApplicationFieldDef[] }>("applicationForm")
       .then((d) => setFormFields(d.fields))
       .catch(() => setFormFields([]));
   }, []);
+
+  const dirty = !!content && JSON.stringify(content.site) !== savedJson;
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const pages = SITE_SCHEMA[brand];
+  const pageDef = useMemo(() => pages.find((p) => p.slug === pageSlug), [pages, pageSlug]);
+
+  async function save() {
+    if (!content) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const d = await api<SiteContent>("content/save", { method: "POST", body: { site: content.site } });
+      setContent(d);
+      setSavedJson(JSON.stringify(d.site));
+      setNotice("Saved — the website now shows these changes.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function discard() {
+    if (!confirm("Discard all unsaved changes?")) return;
+    setContent({ site: JSON.parse(savedJson) as SiteBlocks });
+    setNotice(null);
+  }
 
   async function saveApplicationForm() {
     if (!formFields) return;
     setFormError(null);
     setFormSaved(false);
     try {
-      const d = await api<{ fields: ApplicationFieldDef[] }>("applicationForm/save", {
-        method: "POST",
-        body: { fields: formFields },
-      });
+      const d = await api<{ fields: ApplicationFieldDef[] }>("applicationForm/save", { method: "POST", body: { fields: formFields } });
       setFormFields(d.fields);
       setFormSaved(true);
     } catch (e) {
@@ -209,406 +406,135 @@ export default function ContentPage() {
     }
   }
 
-  async function save() {
-    if (!content) return;
-    setError(null);
-    setSaved(false);
-    try {
-      const d = await api<SiteContent>("content/save", {
-        method: "POST",
-        body: {
-          tickerEnabled: content.tickerEnabled,
-          ticker: content.ticker.join("\n"),
-          values: content.values.join("\n"),
-          heroEyebrow: content.hero.eyebrow,
-          heroLead: content.hero.lead,
-          stats: content.stats,
-          highlights: content.highlights,
-          programmes: content.programmes,
-          offers: content.offers,
-          sections: content.sections,
-          testimonials: content.testimonials,
-          footerAbout: content.footer.about,
-          footerTagline: content.footer.tagline,
-          contactMotto: content.contact.motto,
-          contactFounded: content.contact.founded,
-          contactHours: content.contact.hours,
-          pages: content.pages,
-        },
-      });
-      setContent(d);
-      setSaved(true);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
+  if (loadError) return <Alert tone="danger">{loadError}</Alert>;
+  if (!content) return <Spinner size={28} />;
 
-  async function reset() {
-    if (!confirm("Reset website content to the default values?")) return;
-    setError(null);
-    try {
-      const d = await api<SiteContent>("content/reset", { method: "POST" });
-      setContent(d);
-      setSaved(true);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
+  const setSection = (sectionId: string, s: BlockSection) =>
+    setContent((c) => {
+      if (!c) return c;
+      const site = { ...c.site, [brand]: { ...c.site[brand], [pageSlug]: { ...c.site[brand][pageSlug], [sectionId]: s } } } as SiteBlocks;
+      return { site };
+    });
 
-  if (error) return <Alert tone="danger">{error}</Alert>;
-  if (loading || !content) return <Spinner size={28} />;
+  const resetSection = (sectionId: string) => {
+    const original = SITE_DEFAULTS[brand][pageSlug]?.[sectionId];
+    if (!original || !confirm("Put this section back to its original wording and photos? (You can still discard before saving.)")) return;
+    setSection(sectionId, clone(original));
+  };
 
-  const set = (patch: Partial<SiteContent>) => setContent((c) => (c ? { ...c, ...patch } : c));
+  const resetPage = () => {
+    const original = SITE_DEFAULTS[brand][pageSlug];
+    if (!original || !pageDef || !confirm(`Put the whole ${pageDef.label} page for ${SITE_BRAND_LABELS[brand]} back to its original content? (You can still discard before saving.)`)) return;
+    setContent((c) => (c ? { site: { ...c.site, [brand]: { ...c.site[brand], [pageSlug]: clone(original) } } as SiteBlocks } : c));
+  };
 
-  const setPage = (slug: string, key: string, value: string | string[] | PageCard[]) =>
-    setContent((c) =>
-      c
-        ? {
-            ...c,
-            pages: {
-              ...c.pages,
-              [slug]: { ...(c.pages[slug] ?? {}), [key]: value },
-            },
-          }
-        : c,
-    );
+  const openKey = (id: string) => `${brand}.${pageSlug}.${id}`;
+  const isOpen = (id: string, index: number) => open[openKey(id)] ?? index === 0;
+  const setAllOpen = (value: boolean) =>
+    setOpen((o) => ({ ...o, ...Object.fromEntries((pageDef?.sections ?? []).map((s) => [openKey(s.id), value])) }));
+
+  const viewUrl = pageDef && pageDef.path && SITE_URL ? `${SITE_URL}${pageDef.path}?school=${BRAND_QUERY[brand]}` : "";
 
   return (
-    <div>
+    <div className="wce">
       <PageHeader
         title="Website content"
-        subtitle="Edit everything shown on the public PRA website — announcements, hero, sections, programmes, testimonials and contact info. Changes reflect on the website immediately."
-        actions={<Button variant="danger" size="sm" onClick={reset}>Reset to defaults</Button>}
+        subtitle="Choose a school and a page. Each box below is one section of that page, in the same order visitors see it — edit the words and photos, add, reorder or delete cards, or hide a section."
       />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))", gap: 18 }}>
-        <Card title="Scrolling ticker (top banner)">
-          <Field label="Show the scrolling banner" hint="Turn the top announcement banner off or on.">
-            <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={content.tickerEnabled}
-                onChange={(e) => set({ tickerEnabled: e.target.checked })}
-                style={{ width: 18, height: 18 }}
-              />
-              <span>{content.tickerEnabled ? "Visible (scrolling)" : "Hidden (stopped)"}</span>
-            </label>
-          </Field>
-          <Field
-            label="Ticker items"
-            hint="One announcement per line. These scroll across the top of the website."
-          >
-            <Textarea
-              rows={7}
-              value={content.ticker.join("\n")}
-              onChange={(e) => set({ ticker: e.target.value.split("\n") })}
-            />
-          </Field>
-        </Card>
+      <div className="wce-schools" role="tablist" aria-label="School">
+        {SITE_BRANDS.map((b) => (
+          <button key={b} type="button" role="tab" aria-selected={brand === b} className={`wce-school${brand === b ? " is-active" : ""}`} onClick={() => setBrand(b)}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={BRAND_LOGOS[b]} alt="" />
+            <span>{SITE_BRAND_LABELS[b]}</span>
+          </button>
+        ))}
+      </div>
 
-        <Card title="Values marquee (homepage)">
-          <Field label="Marquee values" hint="One word per line. These scroll through the middle of the homepage.">
-            <Textarea
-              rows={7}
-              value={content.values.join("\n")}
-              onChange={(e) => set({ values: e.target.value.split("\n") })}
-            />
-          </Field>
-        </Card>
-
-        <Card title="Hero (homepage)">
-          <Field label="Eyebrow line">
-            <Input
-              value={content.hero.eyebrow}
-              onChange={(e) => set({ hero: { ...content.hero, eyebrow: e.target.value } })}
-            />
-          </Field>
-          <Field label="Hero intro paragraph" hint="Shown under the school name on the homepage.">
-            <Textarea
-              rows={4}
-              value={content.hero.lead}
-              onChange={(e) => set({ hero: { ...content.hero, lead: e.target.value } })}
-            />
-          </Field>
-        </Card>
-
-        <Card title="Hero stats" pad={false}>
-          <div style={{ padding: 16 }}>
-            {content.stats.map((s, i) => (
-              <div key={i} className="duga-hero-stat-row">
-                <Input
-                  value={String(s.value)}
-                  placeholder="Value"
-                  onChange={(e) => {
-                    const stats = [...content.stats];
-                    stats[i] = { ...s, value: Number(e.target.value) || 0 };
-                    set({ stats });
-                  }}
-                />
-                <Input
-                  value={s.suffix}
-                  placeholder="+"
-                  onChange={(e) => {
-                    const stats = [...content.stats];
-                    stats[i] = { ...s, suffix: e.target.value };
-                    set({ stats });
-                  }}
-                />
-                <Input
-                  value={s.label}
-                  placeholder="Label"
-                  onChange={(e) => {
-                    const stats = [...content.stats];
-                    stats[i] = { ...s, label: e.target.value };
-                    set({ stats });
-                  }}
-                />
-              </div>
-            ))}
-            <Badge tone="neutral">Shown on the homepage hero &amp; stat band.</Badge>
-          </div>
-        </Card>
-
-        <Card title="Why PRA (highlights)">
-          <RowList
-            rows={content.highlights}
-            fields={[
-              { key: "title", label: "Title" },
-              { key: "text", label: "Text", type: "area" },
-            ]}
-            onChange={(highlights) => set({ highlights })}
-            addLabel="Add highlight"
-            newRow={() => ({ title: "", text: "" })}
-          />
-        </Card>
-
-        <Card title="Featured programmes">
-          <RowList
-            rows={content.programmes}
-            fields={[
-              { key: "title", label: "Card title" },
-              { key: "tag", label: "Tag badge" },
-              { key: "schedule", label: "Schedule" },
-              { key: "ages", label: "Ages" },
-              { key: "text", label: "Text", type: "area" },
-              { key: "href", label: "Link (e.g. /academics#primary)" },
-              { key: "cta", label: "Button label" },
-              { key: "img", label: "Image URL (leave empty for default)", type: "image" },
-            ]}
-            onChange={(programmes) => set({ programmes })}
-            addLabel="Add programme"
-            newRow={() => ({ img: "", tag: "", title: "", schedule: "", ages: "", text: "", href: "", cta: "" })}
-          />
-        </Card>
-
-        <Card title="Our Offerings (tiles)">
-          <RowList
-            rows={content.offers}
-            fields={[
-              { key: "title", label: "Title" },
-              { key: "sub", label: "Subtitle" },
-              { key: "href", label: "Link (leave empty for the portal)" },
-            ]}
-            onChange={(offers) => set({ offers })}
-            addLabel="Add offering"
-            newRow={() => ({ title: "", sub: "", href: "" })}
-          />
-        </Card>
-
-        <Card title="Primary &amp; Secondary sections">
-          <RowList
-            rows={content.sections}
-            fields={[
-              { key: "kicker", label: "Kicker (e.g. Nursery · Primary 1–6)" },
-              { key: "title", label: "Heading" },
-              { key: "text", label: "Body text", type: "area" },
-              { key: "href", label: "Link" },
-              { key: "link", label: "Link label" },
-              { key: "img", label: "Image URL (leave empty for default)", type: "image" },
-              { key: "alt", label: "Image alt text" },
-              { key: "caption", label: "Image caption" },
-            ]}
-            onChange={(sections) => set({ sections })}
-            addLabel="Add section"
-            newRow={() => ({ kicker: "", title: "", text: "", href: "", link: "", img: "", alt: "", caption: "" })}
-          />
-        </Card>
-
-        <Card title="Testimonials">
-          <RowList
-            rows={content.testimonials}
-            fields={[
-              { key: "quote", label: "Quote", type: "area" },
-              { key: "name", label: "Name" },
-              { key: "role", label: "Role" },
-            ]}
-            onChange={(testimonials) => set({ testimonials })}
-            addLabel="Add testimonial"
-            newRow={() => ({ quote: "", name: "", role: "" })}
-          />
-        </Card>
-
-        <Card title="Contact &amp; school info">
-          <Field label="Motto">
-            <Input
-              value={content.contact.motto}
-              onChange={(e) => set({ contact: { ...content.contact, motto: e.target.value } })}
-            />
-          </Field>
-          <Field label="Year founded">
-            <Input
-              type="number"
-              value={String(content.contact.founded)}
-              onChange={(e) => set({ contact: { ...content.contact, founded: Number(e.target.value) || 2006 } })}
-            />
-          </Field>
-          <Field label="Opening hours" hint="Shown in the footer and on the contact page.">
-            <Input
-              value={content.contact.hours}
-              onChange={(e) => set({ contact: { ...content.contact, hours: e.target.value } })}
-            />
-          </Field>
-          <Badge tone="neutral">Phone, email &amp; address are managed in School settings.</Badge>
-        </Card>
-
-        <Card title="Footer">
-          <Field label="About blurb">
-            <Textarea
-              rows={3}
-              value={content.footer.about}
-              onChange={(e) => set({ footer: { ...content.footer, about: e.target.value } })}
-            />
-          </Field>
-          <Field label="Tagline">
-            <Input
-              value={content.footer.tagline}
-              onChange={(e) => set({ footer: { ...content.footer, tagline: e.target.value } })}
-            />
-          </Field>
-        </Card>
-
-        <Card title="Page text (About, Academics, Admissions &amp; more)" style={{ gridColumn: "1 / -1" }}>
-          <p style={{ fontSize: 13.5, color: "var(--duga-muted)", margin: "0 0 16px" }}>
-            Edit the written copy, photos and cards for each page of the website. Open a page below, add, edit
-            or remove cards and photos as needed, then press <strong>Save content</strong>. Changes update immediately.
-          </p>
-          {PAGE_DEFS.map((def) => (
-            <details
-              key={def.slug}
-              style={{
-                border: "1px solid var(--duga-border)",
-                borderRadius: 12,
-                marginBottom: 10,
-                padding: "6px 14px",
-                background: "var(--duga-surface)",
-              }}
-            >
-              <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14, padding: "8px 0" }}>
-                {def.label}
-              </summary>
-              {(() => {
-                const { shared, primary, secondary } = splitFieldsByBrand(def.fields);
-                const renderField = (f: (typeof def.fields)[number]) => {
-                  const val = content.pages[def.slug]?.[f.key];
-
-                  if (f.type === "cards") {
-                    const cardFields: CardFieldDef[] = f.cardFields ?? [];
-                    return (
-                      <Field key={f.key} label={f.label}>
-                        <RowList
-                          rows={(Array.isArray(val) ? val : []) as unknown as Array<Record<string, unknown>>}
-                          fields={cardFields.map((cf) => ({ key: cf.key, label: cf.label, type: cf.type }))}
-                          onChange={(rows) => setPage(def.slug, f.key, rows as unknown as PageCard[])}
-                          addLabel={`Add ${f.cardLabel ?? f.label.toLowerCase()}`}
-                          newRow={() => {
-                            const row: Record<string, unknown> = { id: crypto.randomUUID() };
-                            for (const cf of cardFields) row[cf.key] = cf.type === "list" ? [] : "";
-                            return row;
-                          }}
-                        />
-                      </Field>
-                    );
-                  }
-
-                  if (f.type === "image") {
-                    return (
-                      <Field key={f.key} label={f.label}>
-                        <ImageField value={String(val ?? "")} onChange={(v) => setPage(def.slug, f.key, v)} />
-                      </Field>
-                    );
-                  }
-
-                  const isList = f.type === "list" && Array.isArray(val);
-                  const text = isList ? (val as string[]).join("\n") : String(val ?? "");
-                  return (
-                    <Field key={f.key} label={f.label}>
-                      {f.type === "list" ? (
-                        <Textarea rows={5} value={text} onChange={(e) => setPage(def.slug, f.key, e.target.value.split("\n"))} />
-                      ) : f.type === "area" ? (
-                        <Textarea rows={3} value={text} onChange={(e) => setPage(def.slug, f.key, e.target.value)} />
-                      ) : (
-                        <Input value={text} onChange={(e) => setPage(def.slug, f.key, e.target.value)} />
-                      )}
-                    </Field>
-                  );
-                };
-
-                // Only Academics currently has primary/secondary fields —
-                // every other page just renders as one flat group, same as
-                // before.
-                if (primary.length === 0 && secondary.length === 0) {
-                  return <div style={{ display: "grid", gap: 12, padding: "8px 0 14px" }}>{shared.map(renderField)}</div>;
-                }
-                return (
-                  <div style={{ padding: "8px 0 14px" }}>
-                    {shared.length > 0 && <div style={{ display: "grid", gap: 12, marginBottom: 18 }}>{shared.map(renderField)}</div>}
-                    <div className="pr2p-brand-group pr2p-brand-group--primary">
-                      <div className="pr2p-brand-group__label">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src="/images/logo-prime-rose.png" alt="" />
-                        Prime Rose Academy (Primary section)
-                      </div>
-                      <div style={{ display: "grid", gap: 12 }}>{primary.map(renderField)}</div>
-                    </div>
-                    <div className="pr2p-brand-group pr2p-brand-group--secondary">
-                      <div className="pr2p-brand-group__label">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src="/images/logo-unicorn.png" alt="" />
-                        Unicorn Cosmopolitan College (Secondary section)
-                      </div>
-                      <div style={{ display: "grid", gap: 12 }}>{secondary.map(renderField)}</div>
-                    </div>
-                  </div>
-                );
-              })()}
-            </details>
+      <div className="wce-layout">
+        <nav className="wce-pages" aria-label="Pages">
+          {pages.map((p) => (
+            <button key={p.slug} type="button" className={`wce-page${pageSlug === p.slug ? " is-active" : ""}`} onClick={() => setPageSlug(p.slug)}>
+              <span>{p.label}</span>
+              {p.path && <small>{p.path}</small>}
+            </button>
           ))}
-        </Card>
+          <button type="button" className={`wce-page${pageSlug === APPLICATION_FORM ? " is-active" : ""}`} onClick={() => setPageSlug(APPLICATION_FORM)}>
+            <span>Admission application form</span>
+            <small>both schools</small>
+          </button>
+        </nav>
+
+        <div className="wce-main">
+          {pageSlug === APPLICATION_FORM ? (
+            <Card title="Admission application form">
+              <p className="wce-muted" style={{ marginTop: 0 }}>
+                The questions on the Apply page (used by both schools). Built-in questions can be relabelled, made required or hidden (except the always-on contact and
+                class questions); add your own below them.
+              </p>
+              {formFields === null ? (
+                <Spinner size={24} />
+              ) : (
+                <>
+                  <ApplicationFormEditor fields={formFields} onChange={setFormFields} />
+                  <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 16, flexWrap: "wrap" }}>
+                    <Button onClick={saveApplicationForm}>Save application form</Button>
+                    {formSaved && <Alert tone="success">Saved.</Alert>}
+                    {formError && <Alert tone="danger">{formError}</Alert>}
+                  </div>
+                </>
+              )}
+            </Card>
+          ) : pageDef ? (
+            <>
+              <div className="wce-pagehead">
+                <div>
+                  <h2>
+                    {pageDef.label} <span className="wce-muted">· {SITE_BRAND_LABELS[brand]}</span>
+                  </h2>
+                  {pageDef.hint && <p className="wce-muted">{pageDef.hint}</p>}
+                </div>
+                <div className="wce-pagehead__tools">
+                  {viewUrl && (
+                    <a className="duga-btn duga-btn--outline duga-btn--sm" href={viewUrl} target="_blank" rel="noopener noreferrer">
+                      View page ↗
+                    </a>
+                  )}
+                  <Button size="sm" variant="ghost" onClick={() => setAllOpen(true)}>Expand all</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setAllOpen(false)}>Collapse all</Button>
+                  <Button size="sm" variant="ghost" onClick={resetPage}>Restore page</Button>
+                </div>
+              </div>
+              {pageDef.sections.map((s, i) => (
+                <SectionEditor
+                  key={openKey(s.id)}
+                  def={s}
+                  section={content.site[brand][pageSlug]?.[s.id] ?? { hidden: false, values: {} }}
+                  open={isOpen(s.id, i)}
+                  onToggleOpen={() => setOpen((o) => ({ ...o, [openKey(s.id)]: !isOpen(s.id, i) }))}
+                  onChange={(v) => setSection(s.id, v)}
+                  onReset={() => resetSection(s.id)}
+                />
+              ))}
+            </>
+          ) : null}
+        </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 20 }}>
-        <Button onClick={save}>Save content</Button>
-        {saved && <Alert tone="success">Saved.</Alert>}
-      </div>
-
-      <Card title="Admission application form" style={{ marginTop: 18 }}>
-        <p style={{ fontSize: 13.5, color: "var(--duga-muted)", margin: "0 0 16px" }}>
-          Edit the fields on the public admissions application form. Built-in fields can be relabelled, marked
-          required, or hidden (except the always-on contact and class fields); add your own custom fields below them.
-        </p>
-        {formFields === null ? (
-          <Spinner size={24} />
-        ) : (
-          <>
-            <ApplicationFormEditor fields={formFields} onChange={setFormFields} />
-            <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 16 }}>
-              <Button onClick={saveApplicationForm}>Save application form</Button>
-              {formSaved && <Alert tone="success">Saved.</Alert>}
-              {formError && <Alert tone="danger">{formError}</Alert>}
-            </div>
-          </>
-        )}
-      </Card>
+      {pageSlug !== APPLICATION_FORM && (
+        <div className={`wce-savebar${dirty ? " is-dirty" : ""}`}>
+          <span className="wce-savebar__status">
+            {error ? <span style={{ color: "var(--duga-danger)" }}>{error}</span> : dirty ? "You have unsaved changes" : notice ?? "All changes saved"}
+          </span>
+          <div className="wce-savebar__tools">
+            {dirty && (
+              <Button size="sm" variant="ghost" onClick={discard}>Discard</Button>
+            )}
+            <Button size="sm" onClick={save} loading={saving} disabled={!dirty || saving}>Save changes</Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

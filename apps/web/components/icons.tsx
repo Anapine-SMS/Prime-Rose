@@ -41,7 +41,7 @@ export const Heart = (p: IconProps) => base(p, <path d="M12 20s-7-4.4-9-9.2C1.5 
 export const Spark = (p: IconProps) => base(p, <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 16l.9 2.6L22.5 19.5l-2.6.9L19 23l-.9-2.6-2.6-.9 2.6-.9L19 16Z" />);
 export const Target = (p: IconProps) => base(p, <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" /></>);
 export const Shield = (p: IconProps) => base(p, <><path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3Z" /><path d="m9 12 2 2 4-4" /></>);
-export const Trophy = (p: IconProps) => base(p, <><path d="M8 4h8v6a4 4 0 0 1-8 0V4Z" /><path d="M8 5H5a0 0 0 0 0 0v1a4 4 0 0 0 4 4M16 5h3v1a4 4 0 0 1-4 4M12 14v3M8 20h8M9 20h6v-3H9v3Z" /></>);
+export const Trophy = (p: IconProps) => base(p, <><path d="M8 4h8v6a4 4 0 0 1-8 0V4Z" /><path d="M8 5H5v1a4 4 0 0 0 4 4M16 5h3v1a4 4 0 0 1-4 4M12 14v3M8 20h8M9 20h6v-3H9v3Z" /></>);
 export const Users = (p: IconProps) => base(p, <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c0-3.2 2.5-5 5.5-5s5.5 1.8 5.5 5" /><path d="M15 5.2a3.2 3.2 0 0 1 0 5.6M17.5 14.2c1.9.8 3 2.4 3 4.8" /></>);
 export const Quote = (p: IconProps) => base(p, <path d="M7.5 5C5 6.6 3.5 9 3.5 12c0 3 1.6 5 4 5 1.9 0 3.3-1.4 3.3-3.3 0-1.8-1.3-3.1-3-3.1-.3 0-.7 0-.9.1.4-1.9 2-3.6 4-4.4L7.5 5Zm9 0c-2.5 1.6-4 4-4 7 0 3 1.6 5 4 5 1.9 0 3.3-1.4 3.3-3.3 0-1.8-1.3-3.1-3-3.1-.3 0-.7 0-.9.1.4-1.9 2-3.6 4-4.4L16.5 5Z" />);
 export const Ruler = (p: IconProps) => base(p, <><rect x="3" y="9" width="18" height="6" rx="1.5" transform="rotate(-8 12 12)" /><path d="M7 13l1-1M11 12l1-1M15 11l1-1" /></>);

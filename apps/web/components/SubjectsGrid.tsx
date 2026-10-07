@@ -1,7 +1,6 @@
 "use client";
 
 import { Reveal } from "@/components/motion";
-import { useBrand } from "@/lib/brand-context";
 import { Book, Ruler, Beaker, Monitor, Globe, Heart, Spark, Trophy, type IconProps } from "@/components/icons";
 import type { ReactElement } from "react";
 
@@ -25,7 +24,7 @@ function SubjectCards({ items }: { items: string[] }) {
       {items.map((sub, i) => {
         const Icon = iconFor(sub);
         return (
-          <Reveal key={sub} delay={(i % 8) * 50}>
+          <Reveal key={`${i}-${sub}`} delay={(i % 8) * 50}>
             <div className="pr2p-subject-card">
               <div className="pr2p-subject-card__icon"><Icon size={20} /></div>
               <span>{sub}</span>
@@ -37,27 +36,23 @@ function SubjectCards({ items }: { items: string[] }) {
   );
 }
 
-export default function SubjectsGrid({ primary, jss, sss }: { primary: string[]; jss: string[]; sss: string[] }) {
-  const { brand } = useBrand();
-
-  if (brand === "PRIMARY") {
-    return <SubjectCards items={primary} />;
-  }
+/** One grid per group; two groups (JSS / SSS) sit side by side with headings. */
+export default function SubjectsGrid({ groups }: { groups: Array<{ heading?: string; items: string[] }> }) {
+  const visible = groups.filter((g) => g.items.length > 0);
+  if (visible.length === 1 && !visible[0]!.heading) return <SubjectCards items={visible[0]!.items} />;
 
   return (
-    <div className="pr2p-grid-2" style={{ alignItems: "start" }}>
-      <Reveal>
-        <div>
-          <h3 style={{ fontFamily: "var(--duga-font-display)", fontSize: 18, fontWeight: 600, color: "var(--duga-primary-ink)", marginBottom: 16 }}>Junior Secondary (JSS)</h3>
-          <SubjectCards items={jss} />
-        </div>
-      </Reveal>
-      <Reveal delay={100}>
-        <div>
-          <h3 style={{ fontFamily: "var(--duga-font-display)", fontSize: 18, fontWeight: 600, color: "var(--duga-primary-ink)", marginBottom: 16 }}>Senior Secondary (SSS)</h3>
-          <SubjectCards items={sss} />
-        </div>
-      </Reveal>
+    <div className={visible.length > 1 ? "pr2p-grid-2" : undefined} style={{ alignItems: "start" }}>
+      {visible.map((g, i) => (
+        <Reveal key={i} delay={i * 100}>
+          <div>
+            {g.heading && (
+              <h3 style={{ fontFamily: "var(--duga-font-display)", fontSize: 18, fontWeight: 600, color: "var(--duga-primary-ink)", marginBottom: 16 }}>{g.heading}</h3>
+            )}
+            <SubjectCards items={g.items} />
+          </div>
+        </Reveal>
+      ))}
     </div>
   );
 }

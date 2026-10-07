@@ -37,11 +37,11 @@
 .uc2-hero__dots span.active { background: var(--duga-gold); width: 22px; border-radius: 4px; }
 
 /* ---------- Tri-panel strip ---------- */
-.uc2-strip { display: grid; grid-template-columns: repeat(3, 1fr); }
+.uc2-strip { display: grid; grid-template-columns: repeat(var(--uc2-strip-cols, 3), 1fr); }
 .uc2-strip__item { padding: 26px 20px; text-align: center; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.uc2-strip__item:nth-child(1) { background: var(--duga-primary); }
-.uc2-strip__item:nth-child(2) { background: var(--duga-gold-dark); }
-.uc2-strip__item:nth-child(3) { background: var(--duga-primary-ink); }
+.uc2-strip__item:nth-child(3n+1) { background: var(--duga-primary); }
+.uc2-strip__item:nth-child(3n+2) { background: var(--duga-gold-dark); }
+.uc2-strip__item:nth-child(3n) { background: var(--duga-primary-ink); }
 .uc2-strip__item span { font-weight: 700; font-size: 13.5px; letter-spacing: 0.04em; text-transform: uppercase; }
 
 /* ---------- Director's message ---------- */

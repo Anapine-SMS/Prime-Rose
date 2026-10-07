@@ -5,7 +5,8 @@ import Link from "next/link";
 import { school as fallbackSchool, portalUrl } from "@/lib/content";
 import { useSiteContent } from "@/lib/use-site";
 import { Menu, Close, ArrowRight, ChevronDown } from "@/components/icons";
-import { useBrand, BRANDS } from "@/lib/brand-context";
+import { useBrand, useBrandConfigs, usePageBlocks } from "@/lib/brand-context";
+import { blockText } from "@duga/core";
 
 // How many links the desktop nav shows before collapsing the rest into the
 // "More" dropdown — matches the CSS's own overflow cutoff.
@@ -25,27 +26,21 @@ const NAV = [
   { href: "/contact", label: "Contact" },
 ];
 
-const FALLBACK_TICKER = [
-  "Admissions open for the 2026/2027 session",
-  "BECE 2025 — 98% credit pass",
-  "New integrated science laboratory commissioned",
-  "Boarding & day enrolment available",
-  "Inter-house sports festival — Green House champions",
-  "National examination preparation at accredited centres",
-];
-
 export default function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const [progress, setProgress] = useState(0);
-  const { content, school, website } = useSiteContent();
+  const { school, website } = useSiteContent();
   const { brand, setBrand, config } = useBrand();
+  const brands = useBrandConfigs();
+  const announcement = usePageBlocks("site").announcement;
+  const announcementText = blockText(announcement, "text");
+  const showAnnouncement = blockText(announcement, "show") !== "off" && announcementText.trim() !== "";
 
   const schoolInfo = {
     name: school?.name ?? fallbackSchool.name,
-    motto: content.contact.motto || fallbackSchool.motto,
     phone: school?.phone ?? fallbackSchool.phone,
     email: school?.email ?? fallbackSchool.email,
   };
@@ -77,15 +72,13 @@ export default function SiteHeader() {
     return () => document.removeEventListener("mousedown", onClickOutside);
   }, [moreOpen]);
 
-  const tickerItems = content?.ticker && content.ticker.length > 0 ? content.ticker : FALLBACK_TICKER;
-  const tickerLine = tickerItems.join("   ✦   ");
 
   return (
     <>
       <div className="mkt-brandbar">
         <div className="mkt-container mkt-brandbar-inner">
           <div className="mkt-brand-switch" role="tablist" aria-label="Choose a school">
-            {(Object.keys(BRANDS) as Array<keyof typeof BRANDS>).map((key) => (
+            {(Object.keys(brands) as Array<keyof typeof brands>).map((key) => (
               <button
                 key={key}
                 type="button"
@@ -94,22 +87,22 @@ export default function SiteHeader() {
                 className={`mkt-brand-switch__opt${brand === key ? " active" : ""}`}
                 onClick={() => setBrand(key)}
               >
-                {BRANDS[key].shortName}
+                {brands[key].shortName}
               </button>
             ))}
           </div>
           <span className="mkt-announce-contact">
             <a href={`mailto:${schoolInfo.email}`}>{schoolInfo.email}</a>
             <span aria-hidden="true">·</span>
-            <a href={`tel:${schoolInfo.phone.replace(/\s/g, "")}`}>{schoolInfo.phone}</a>
+            <a href={`tel:${(schoolInfo.phone.split(/[,/]/)[0] ?? "").replace(/\s/g, "")}`}>{schoolInfo.phone}</a>
           </span>
         </div>
       </div>
 
-      {tickerOn && content.tickerEnabled !== false && (
+      {tickerOn && showAnnouncement && (
         <div className="mkt-announce">
           <div className="mkt-container mkt-announce-inner">
-            <span className="mkt-announce-message">{tickerItems[0] ?? tickerLine}</span>
+            <span className="mkt-announce-message">{announcementText}</span>
           </div>
         </div>
       )}

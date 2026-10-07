@@ -1,12 +1,37 @@
 import { prisma, logAudit } from "@duga/core/server";
+import { DEFAULT_GALLERY, GALLERY_DEFAULTS_KEY } from "@duga/core";
 import type { Module } from ".";
 import { can, str } from "../helpers";
 import { removeFile } from "../storage";
+
+// The first time the Gallery page is opened, the website's built-in photos
+// become real gallery entries, so this page lists exactly what the website
+// shows and every photo can be edited or removed. A flag makes it one-off:
+// deleting every photo later leaves the gallery empty rather than refilling it.
+async function importDefaultsOnce(schoolId: string, userId: string) {
+  const flag = await prisma.schoolSetting.findUnique({ where: { schoolId_key: { schoolId, key: GALLERY_DEFAULTS_KEY } } });
+  if (flag) return;
+  const existing = await prisma.galleryImage.count({ where: { schoolId } });
+  if (existing === 0) {
+    const now = Date.now();
+    await prisma.galleryImage.createMany({
+      // Newest first on the page, so step the timestamps down to keep the website's order.
+      data: DEFAULT_GALLERY.map((g, i) => ({ schoolId, url: g.url, title: g.title, category: g.category, section: g.section, alt: g.alt, uploadedByUserId: userId, createdAt: new Date(now - i * 1000) })),
+    });
+    await logAudit({ schoolId, userId, action: "gallery.defaultsImported", entityType: "GalleryImage", entityId: schoolId, meta: { count: DEFAULT_GALLERY.length } });
+  }
+  await prisma.schoolSetting.upsert({
+    where: { schoolId_key: { schoolId, key: GALLERY_DEFAULTS_KEY } },
+    update: { value: true as never },
+    create: { schoolId, key: GALLERY_DEFAULTS_KEY, value: true as never },
+  });
+}
 
 export const galleryModule: Module = {
   async list(ctx) {
     can(ctx, "gallery:manage");
     const schoolId = ctx.session.user.schoolId;
+    await importDefaultsOnce(schoolId, ctx.session.user.id);
     const items = await prisma.galleryImage.findMany({
       where: { schoolId },
       orderBy: { createdAt: "desc" },

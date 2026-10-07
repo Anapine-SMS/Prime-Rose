@@ -31,6 +31,8 @@ export default function GalleryAdminPage() {
   const [section, setSection] = useState("BOTH");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [show, setShow] = useState<"ALL" | "PRIMARY" | "SECONDARY">("ALL");
+  const visible = show === "ALL" ? items : items.filter((g) => g.section === show || g.section === "BOTH");
 
   const load = useCallback(() => {
     api<{ items: GalleryItem[] }>("gallery")
@@ -103,7 +105,7 @@ export default function GalleryAdminPage() {
     <div>
       <PageHeader
         title="Website gallery"
-        subtitle="Photos shown on the public website gallery page. Upload, caption and organise images here."
+        subtitle="Exactly the photos on the website's Gallery page. Upload, caption, move between schools or remove them here — the website updates straight away."
       />
       {error && <Alert tone="danger">{error}</Alert>}
 
@@ -152,10 +154,18 @@ export default function GalleryAdminPage() {
       {loading ? (
         <Spinner size={28} />
       ) : items.length === 0 ? (
-        <EmptyState title="No photos yet" hint="Upload the first photo above — it will appear on the website gallery." />
+        <EmptyState title="No photos yet" hint="The website gallery is empty. Upload the first photo above." />
       ) : (
+        <>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
+          <span style={{ fontSize: 13, fontWeight: 700 }}>Show:</span>
+          {([["ALL", "All photos"], ["PRIMARY", "Prime Rose website"], ["SECONDARY", "Unicorn Cosmopolitan website"]] as const).map(([v, label]) => (
+            <Button key={v} size="sm" variant={show === v ? "primary" : "outline"} onClick={() => setShow(v)}>{label}</Button>
+          ))}
+          <span style={{ fontSize: 12.5, color: "var(--duga-muted)" }}>{visible.length} photo{visible.length === 1 ? "" : "s"}</span>
+        </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 18 }}>
-          {items.map((g) => (
+          {visible.map((g) => (
             <Card key={g.id} style={{ padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -205,6 +215,7 @@ export default function GalleryAdminPage() {
             </Card>
           ))}
         </div>
+        </>
       )}
     </div>
   );
