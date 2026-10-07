@@ -1411,7 +1411,7 @@ html, body {
   color: var(--duga-primary);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1200px) {
   .portal-topnav__cats { display: none; }
   /* The hamburger drawer already lists every page grouped by category, so
      the sub-nav row would just be a second, redundant way to browse the
@@ -1421,10 +1421,10 @@ html, body {
   .portal-mobile-scrim { display: block; }
   .portal-mobile-menu { display: block; }
 }
-@media (min-width: 901px) {
+@media (min-width: 1201px) {
   .portal-topnav__burger { display: none !important; }
 }
-@media (max-width: 900px) {
+@media (max-width: 1200px) {
   /* One line for brand + burger, everything else (section switcher, user
      name, bell, sign-out) wraps to its own row below instead of being
      clipped off the right edge of a narrow viewport. */
@@ -1758,10 +1758,10 @@ body {
    order — an identical override living earlier in the file (inside the
    ≤560px block near .portal-topbar) was being silently beaten by this
    same-specificity base rule simply for coming first. */
-/* Below 900px the actions sit on their own full-width row, so the section
+/* Below 1200px the actions sit on their own full-width row, so the section
    chooser can take the spare room instead of being squeezed to "All se…". */
-@media (max-width: 900px) {
-  .duga-section-switcher { flex: 1 1 auto; min-width: 0; max-width: 260px; margin-right: 0; }
+@media (max-width: 1200px) {
+  .duga-section-switcher { flex: 1 1 auto; min-width: 0; max-width: none; margin-right: 0; }
   .duga-section-switcher__select { max-width: none; min-width: 0; width: 100%; font-size: 14px !important; min-height: 40px; }
 }
 
