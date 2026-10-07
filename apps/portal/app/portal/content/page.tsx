@@ -237,7 +237,7 @@ function SectionEditor({
             ),
           )}
           <div className="wce-section__foot">
-            <button type="button" className="wce-link" onClick={onReset}>Restore this section's original content</button>
+            <button type="button" className="wce-link" onClick={onReset}>Restore this section&apos;s original content</button>
           </div>
         </div>
       )}
