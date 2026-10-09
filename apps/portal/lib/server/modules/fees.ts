@@ -807,7 +807,7 @@ export const feesModule: Module = {
         email: invoice.student.user.email ?? "noreply@duga.school",
         amountKobo: Math.round(payAmount * 100),
         reference,
-        callbackUrl: `${process.env.PAYSTACK_CALLBACK_URL ?? `https://portal.primeroseacademy.com/portal/fees`}?reference=${reference}`,
+        callbackUrl: `${process.env.PAYSTACK_CALLBACK_URL ?? `https://portal.primeroseandunicorn.com/portal/fees`}?reference=${reference}`,
         metadata: { invoiceId: invoice.id, studentId: invoice.studentId },
       });
       return { mock: false, reference, authorization_url: data.authorization_url };
@@ -912,7 +912,7 @@ export const feesModule: Module = {
         email: student.user.email ?? "noreply@duga.school",
         amountKobo: Math.round(amount * 100),
         reference,
-        callbackUrl: `${process.env.PAYSTACK_CALLBACK_URL ?? `https://portal.primeroseacademy.com/portal/fees`}?reference=${reference}`,
+        callbackUrl: `${process.env.PAYSTACK_CALLBACK_URL ?? `https://portal.primeroseandunicorn.com/portal/fees`}?reference=${reference}`,
         metadata: { studentId, source: "school_fee_self_pay" },
       });
       return { mock: false, reference, authorization_url: data.authorization_url };

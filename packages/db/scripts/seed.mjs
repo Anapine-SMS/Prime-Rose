@@ -20,7 +20,7 @@ const prisma = new PrismaClient();
 const SCHOOL = {
   name: "Prime Rose and Unicorn Cosmopolitan Academy",
   shortName: "PRUCA",
-  domain: "primeroseandunicorncosmopolitanacademy.com",
+  domain: "primeroseandunicorn.com",
   address: "53, Road 4, Omolayo Estate, Akobo, Ibadan",
   phone: "08165703262, 07069676936",
   email: "primeroseandunicorn@gmail.com",

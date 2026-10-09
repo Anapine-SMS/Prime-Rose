@@ -1,4 +1,4 @@
-const PORTAL_BASE_URL = process.env.NEXT_PUBLIC_PORTAL_URL || "https://portal.primeroseacademy.com";
+const PORTAL_BASE_URL = process.env.NEXT_PUBLIC_PORTAL_URL || "https://portal.primeroseandunicorn.com";
 const LOGO_URL = `${PORTAL_BASE_URL}/images/logo.png`;
 const CAROUSEL_URL = `${PORTAL_BASE_URL}/images/email-carousel.gif`;
 

@@ -30,7 +30,7 @@ async function loadPta(schoolId: string) {
 
 export async function GET(request: NextRequest) {
   try {
-    const domain = String(request.nextUrl.searchParams.get("domain") || "").trim().toLowerCase() || "primeroseandunicorncosmopolitanacademy.com";
+    const domain = String(request.nextUrl.searchParams.get("domain") || "").trim().toLowerCase() || "primeroseandunicorn.com";
     const school = await prisma.school.findFirst({
       where: { domain },
       select: {

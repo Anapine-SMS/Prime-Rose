@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// The admin portal lives on its own subdomain (e.g. admin.primeroseacademy.com).
+// The admin portal is served from portal.primeroseandunicorn.com.
 // When a request arrives on that subdomain, rewrite the public entry routes
 // (/ and /login) to the admin console routes. Everything else (/portal, /api,
 // /superadmin) is untouched so both subdomains can serve the same app.

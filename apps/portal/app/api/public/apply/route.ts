@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
 
-    const domain = String(body.domain || "").trim().toLowerCase() || "primeroseandunicorncosmopolitanacademy.com";
+    const domain = String(body.domain || "").trim().toLowerCase() || "primeroseandunicorn.com";
     const school = await prisma.school.findFirst({
       where: { domain },
       include: { subscription: true },

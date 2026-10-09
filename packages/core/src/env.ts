@@ -66,9 +66,9 @@ export const schoolConfig = {
     return envInt("ATTENDANCE_RADIUS_METERS", 30);
   },
   get portalUrl() {
-    return appUrl(process.env.NEXT_PUBLIC_PORTAL_URL, "https://portal.primeroseandunicorncosmopolitanacademy.com");
+    return appUrl(process.env.NEXT_PUBLIC_PORTAL_URL, "https://portal.primeroseandunicorn.com");
   },
   get siteUrl() {
-    return appUrl(process.env.NEXT_PUBLIC_SITE_URL, "https://primeroseandunicorncosmopolitanacademy.com");
+    return appUrl(process.env.NEXT_PUBLIC_SITE_URL, "https://primeroseandunicorn.com");
   },
 };

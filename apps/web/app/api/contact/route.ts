@@ -31,8 +31,8 @@ export async function POST(request: Request) {
     }
 
     const apiKey = process.env.RESEND_API_KEY;
-    const from = process.env.MAIL_FROM || "website@primeroseacademy.com";
-    const to = process.env.NEXT_PUBLIC_SCHOOL_EMAIL || "info@primeroseacademy.com";
+    const from = process.env.MAIL_FROM || "website@primeroseandunicorn.com";
+    const to = process.env.NEXT_PUBLIC_SCHOOL_EMAIL || "info@primeroseandunicorn.com";
 
     if (apiKey) {
       const res = await fetch("https://api.resend.com/emails", {

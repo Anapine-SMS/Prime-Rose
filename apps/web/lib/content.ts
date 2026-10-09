@@ -12,8 +12,8 @@ function appUrl(raw: string | undefined, fallback: string): string {
   return clean(value);
 }
 
-export const portalUrl = appUrl(process.env.NEXT_PUBLIC_PORTAL_URL, "https://portal.primeroseandunicorncosmopolitanacademy.com/");
-export const siteUrl = appUrl(process.env.NEXT_PUBLIC_SITE_URL, "https://primeroseandunicorncosmopolitanacademy.com");
+export const portalUrl = appUrl(process.env.NEXT_PUBLIC_PORTAL_URL, "https://portal.primeroseandunicorn.com/");
+export const siteUrl = appUrl(process.env.NEXT_PUBLIC_SITE_URL, "https://primeroseandunicorn.com");
 
 export const school = {
   name: "Prime Rose and Unicorn Cosmopolitan Academy",

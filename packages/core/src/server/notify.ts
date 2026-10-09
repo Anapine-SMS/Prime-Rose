@@ -56,9 +56,9 @@ export async function dispatchNotification(opts: NotifyOptions): Promise<void> {
 // info inbox — two separate verified senders on the same domain.
 function fromAddressFor(type: string): string {
   if (type === "application") {
-    return process.env.MAIL_FROM_ADMISSIONS || process.env.MAIL_FROM || "no-reply@primeroseacademy.com";
+    return process.env.MAIL_FROM_ADMISSIONS || process.env.MAIL_FROM || "no-reply@primeroseandunicorn.com";
   }
-  return process.env.MAIL_FROM || "no-reply@primeroseacademy.com";
+  return process.env.MAIL_FROM || "no-reply@primeroseandunicorn.com";
 }
 
 function fromNameFor(type: string): string {
