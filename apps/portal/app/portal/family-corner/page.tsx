@@ -144,7 +144,7 @@ export default function FamilyCornerPage() {
     <div>
       <PageHeader
         title="Family Corner"
-        subtitle={isManager ? "Recipes, parenting tips and more for families to enjoy — publish what parents see here." : "A little something for you — recipes, tips and ideas for your family."}
+        subtitle={isManager ? "Publish recipes and tips for families." : "Recipes, tips, and family activities."}
         actions={isManager ? <Button onClick={openCreate}><Icon name="plus" size={16} /> Add content</Button> : undefined}
       />
 

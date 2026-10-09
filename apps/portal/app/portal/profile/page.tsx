@@ -188,7 +188,7 @@ export default function ProfilePage() {
           {isSignatory && (
             <>
               {isPrincipalCandidate && (
-                <Field label="Designation" hint={'Printed on every report card — e.g. "Principal" or "Head Teacher". The admin whose designation contains "Principal" is used as the school-wide signatory.'}>
+                <Field label="Designation" hint={'Printed on report cards, e.g. "Principal" or "Head Teacher".'}>
                   <Input value={designation} onChange={(e) => setDesignation(e.target.value)} placeholder="Principal" />
                 </Field>
               )}

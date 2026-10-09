@@ -1717,6 +1717,30 @@ body {
   .portal-content [style*="minmax(320px"] { grid-template-columns: minmax(0, 1fr) !important; }
 }
 
+/* Keep portal card headings and their controls usable on narrow phones. */
+.results-config-note { margin: 0 0 12px; color: var(--duga-muted); font-size: 13px; line-height: 1.4; }
+.results-component-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 100px auto;
+  gap: 8px;
+  margin-bottom: 8px;
+  align-items: center;
+}
+@media (max-width: 600px) {
+  .duga-card__header { flex-wrap: wrap; align-items: flex-start; padding: 14px; }
+  .duga-card__header .duga-card__title { flex: 1 1 100%; min-width: 0; }
+  .duga-card__header > div:not(.duga-card__title) { width: 100%; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px !important; }
+  .duga-card__header > div:not(.duga-card__title) > .duga-btn { flex: 1 1 auto; min-width: 0; white-space: normal; line-height: 1.2; }
+  .results-component-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .results-component-row > :first-child { grid-column: 1 / -1; }
+  .results-component-row > :last-child { grid-column: 1 / -1; justify-self: start; }
+}
+@media (max-width: 420px) {
+  .duga-ai { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .duga-ai__fab { width: 48px; height: 48px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .duga-ai__fab svg { flex: 0 0 auto; }
+}
+
 /* Primary | Secondary section switcher (topbar) */
 .duga-seg {
   display: inline-flex;

@@ -221,7 +221,7 @@ export default function ElearnPage() {
     <div>
       <PageHeader
         title="Online Learning & Rewards"
-        subtitle={isManager ? "Assign learning content to classes or students and track reward points." : isParent ? "Learning content assigned to your children. Parents can learn alongside them without rewards." : "Earn reward points by completing the content your teachers assign you."}
+        subtitle={isManager ? "Assign content and track progress." : isParent ? "Learning content for your children." : "Complete assigned content and earn points."}
         actions={isManager ? <Button onClick={() => { setForm({}); setSelClassIds([]); setSelStudentIds([]); setSelParentIds([]); setOpen(true); }}><Icon name="plus" size={16} /> New content</Button> : undefined}
       />
       {error && <Alert tone="danger">{error}</Alert>}

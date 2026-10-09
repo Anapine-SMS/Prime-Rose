@@ -581,7 +581,7 @@ export default function SettingsPage() {
             <Input type="date" value={termForm.endDate ?? ""} onChange={(e) => setTermForm({ ...termForm, endDate: e.target.value })} />
           </Field>
         </div>
-        <Field label="Fees due by (optional)" hint="A few weeks before exams, typically. Past this date, a student's fee access stops being prorated by amount paid — it's fully open once fully paid, otherwise fully locked.">
+        <Field label="Fees due by (optional)" hint="After this date, access requires full payment.">
           <Input type="date" value={termForm.feesDueDate ?? ""} onChange={(e) => setTermForm({ ...termForm, feesDueDate: e.target.value })} />
         </Field>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
@@ -603,7 +603,7 @@ export default function SettingsPage() {
               <Input type="date" value={datesForm.endDate} onChange={(e) => setDatesForm({ ...datesForm, endDate: e.target.value })} />
             </Field>
           </div>
-          <Field label="Fees due by" hint="A few weeks before exams, typically. Past this date, a student's fee access stops being prorated by amount paid — it's fully open once fully paid, otherwise fully locked. Leave blank to keep the existing proportional access all the way to the end date.">
+          <Field label="Fees due by" hint="After this date, access requires full payment. Leave blank to keep prorated access.">
             <Input type="date" value={datesForm.feesDueDate} onChange={(e) => setDatesForm({ ...datesForm, feesDueDate: e.target.value })} />
           </Field>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>

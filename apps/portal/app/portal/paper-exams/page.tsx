@@ -281,7 +281,7 @@ export default function PaperExamsPage() {
     <div>
       <PageHeader
         title="Paper Exams"
-        subtitle={canSubmit ? "Build an exam with a marking scheme, then upload photographed scripts for AI-assisted grading against it — every score is only ever a suggestion until you approve it." : "Your photographed paper exam scripts and their scores."}
+        subtitle={canSubmit ? "Create exams and review AI-assisted marking suggestions." : "View your paper exam scripts and scores."}
         actions={
           canSubmit
             ? tab === "submissions"
@@ -518,7 +518,7 @@ export default function PaperExamsPage() {
                 <Field label="Max score" required>
                   <Input type="number" min={1} style={{ maxWidth: 120 }} value={q.maxScore} onChange={(e) => updateQuestion(i, { maxScore: e.target.value })} />
                 </Field>
-                <Field label="Marking notes / model answer" required hint="The key points the AI should check for — be specific, this is what genuinely drives fair grading.">
+                <Field label="Marking notes / model answer" required hint="List the key points to check.">
                   <Textarea rows={3} value={q.markingNotes} onChange={(e) => updateQuestion(i, { markingNotes: e.target.value })} />
                 </Field>
               </div>

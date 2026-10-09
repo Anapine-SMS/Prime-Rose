@@ -968,7 +968,7 @@ export default function FeesPage() {
             <option value="USSD">USSD</option>
           </Select>
         </Field>
-        <Field label="This payment covers up to (optional)" hint="Declare exactly what period this installment covers, e.g. the end of a term. Leave blank to let the app work it out automatically from the amount and the student's fee plan.">
+        <Field label="Coverage end date (optional)" hint="Leave blank to calculate automatically.">
           <Input type="date" value={payForm.coversTo} onChange={(e) => setPayForm({ ...payForm, coversTo: e.target.value })} />
         </Field>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
@@ -978,7 +978,7 @@ export default function FeesPage() {
       </Modal>
 
       <Modal open={standalonePayOpen} onClose={() => setStandalonePayOpen(false)} title="Record a school-fee payment">
-        <Alert tone="info">Pays down this student&apos;s core school fee (set on the Students page) — for cash, bank transfer or any payment taken outside the app. For PTA levy or other supplementary fees, use Generate other-fee invoices below instead.</Alert>
+        <Alert tone="info">Records an offline payment toward core school fees.</Alert>
         {!standaloneStudent ? (
           <>
             <Field label="Find student" hint="Search by name or admission number.">
@@ -1041,7 +1041,7 @@ export default function FeesPage() {
       </Modal>
 
       <Modal open={!!grantTarget} onClose={() => setGrantTarget(null)} title={grantTarget ? `Grant exception — ${grantTarget.name}` : ""}>
-        <Alert tone="info">Grants access to every fee-gated feature (tests, assignments, e-learning, games, live classes, results) regardless of the fee window — for a scholarship, an agreed payment plan, or a one-off exception.</Alert>
+        <Alert tone="info">Use for scholarships or approved fee exceptions.</Alert>
         <Field label="Term" hint="Leave blank to apply to every term, not just one.">
           <Select value={grantForm.termId} onChange={(e) => setGrantForm({ ...grantForm, termId: e.target.value })}>
             <option value="">All terms</option>

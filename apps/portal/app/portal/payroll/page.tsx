@@ -149,7 +149,7 @@ export default function PayrollPage() {
       </Table>
     </Card>}
     <Modal open={!!salaryStaff} onClose={() => setSalaryStaff(null)} title="Set salary rules"><Field label="Monthly salary"><Input type="number" value={form.monthlyAmount ?? ""} onChange={e => setForm({ ...form, monthlyAmount: e.target.value })} /></Field><Field label="Monthly reward"><Input type="number" value={form.rewardAmount ?? ""} onChange={e => setForm({ ...form, rewardAmount: e.target.value })} /></Field><Button onClick={saveSalary}>Save salary rules</Button></Modal>
-    <Modal open={!!edit} onClose={() => setEdit(null)} title="Adjust payroll"><Field label="Late days" hint="Auto-filled from clock-in records when generated — change it here to correct for a documented excuse."><Input type="number" value={form.lateDays ?? "0"} onChange={e => setForm({ ...form, lateDays: e.target.value })} /></Field><Field label="Reward"><Input type="number" value={form.reward ?? "0"} onChange={e => setForm({ ...form, reward: e.target.value })} /></Field><Field label="Other deduction" hint="Includes any deductions logged for this staff member and month."><Input type="number" value={form.extraDeduction ?? "0"} onChange={e => setForm({ ...form, extraDeduction: e.target.value })} /></Field><Field label="Note"><Input value={form.note ?? ""} onChange={e => setForm({ ...form, note: e.target.value })} /></Field><Button onClick={saveAdjustment}>Save adjustment</Button></Modal>
+    <Modal open={!!edit} onClose={() => setEdit(null)} title="Adjust payroll"><Field label="Late days" hint="Auto-filled from clock-in records."><Input type="number" value={form.lateDays ?? "0"} onChange={e => setForm({ ...form, lateDays: e.target.value })} /></Field><Field label="Reward"><Input type="number" value={form.reward ?? "0"} onChange={e => setForm({ ...form, reward: e.target.value })} /></Field><Field label="Other deduction"><Input type="number" value={form.extraDeduction ?? "0"} onChange={e => setForm({ ...form, extraDeduction: e.target.value })} /></Field><Field label="Note"><Input value={form.note ?? ""} onChange={e => setForm({ ...form, note: e.target.value })} /></Field><Button onClick={saveAdjustment}>Save adjustment</Button></Modal>
 
     <Modal open={!!payTarget} onClose={() => setPayTarget(null)} title={payTarget ? `Record payment — ${payTarget.user.firstName} ${payTarget.user.lastName}` : ""}>
       {payTarget && (
@@ -172,7 +172,7 @@ export default function PayrollPage() {
     </Modal>
 
     <Modal open={!!deductStaff} onClose={() => setDeductStaff(null)} title={deductStaff ? `Deductions — ${deductStaff.firstName} ${deductStaff.lastName}` : ""}>
-      <Alert tone="info">A one-off deduction (e.g. didn&apos;t submit lesson notes) — entered by hand, any time. It applies to the month you pick below, whether or not that month&apos;s payroll has already been generated.</Alert>
+      <Alert tone="info">Record a one-off deduction for the selected month.</Alert>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
         <Field label="Month"><Input type="month" value={deductForm.month} onChange={e => setDeductForm({ ...deductForm, month: e.target.value })} /></Field>
         <Field label="Amount (₦)"><Input type="number" min={0} value={deductForm.amount} onChange={e => setDeductForm({ ...deductForm, amount: e.target.value })} /></Field>

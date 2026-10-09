@@ -173,7 +173,7 @@ export default function PromoteStudentsPage() {
       ) : (
         <div style={{ display: "grid", gap: 18 }}>
           <Card title="1. Choose sessions">
-            {sessions.length < 2 && <Alert tone="warning">You need at least two sessions (the current one and the one to promote into) — add one under Classes → Sessions first.</Alert>}
+            {sessions.length < 2 && <Alert tone="warning">Add the next academic session under Classes → Sessions to promote students.</Alert>}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <Field label="From session (current)" required>
                 <Select value={fromSessionId} onChange={(e) => { setFromSessionId(e.target.value); setPlan(null); }}>

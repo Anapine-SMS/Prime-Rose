@@ -714,7 +714,7 @@ export default function StudentsPage() {
           <Field label="Parent phone">
             <Input value={form.parentPhone ?? ""} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} placeholder="0803 000 0000" />
           </Field>
-          <Field label="Parent temp password (optional)" hint="Leave blank to generate a random one — it'll be shown after saving. They sign in with the parent email and this password, and will change it on first login.">
+          <Field label="Parent temp password (optional)" hint="Leave blank to generate one automatically.">
             <Input value={form.parentTempPassword ?? ""} onChange={(e) => setForm({ ...form, parentTempPassword: e.target.value })} placeholder="Auto-generated if left blank" />
           </Field>
         </div>
@@ -853,7 +853,7 @@ export default function StudentsPage() {
               onChange={(e) => setFeeForm({ ...feeForm, feeEndDate: e.target.value })}
             />
           </Field>
-          <Field label="Fees due by (optional)" hint="Defaults to the current term's deadline, if it has one. Past this date, partial payment no longer grants partial access — it's fully open once fully paid, otherwise fully locked.">
+          <Field label="Fees due by (optional)" hint="After this date, access requires full payment.">
             <Input
               type="date"
               value={feeForm.feesDueDate ?? (feeTarget?.fee?.feesDueDate ? feeTarget.fee.feesDueDate.slice(0, 10) : activeTermDates.feesDueDate)}
@@ -863,7 +863,7 @@ export default function StudentsPage() {
         </div>
         {(feeForm.feeStartDate ?? feeTarget?.fee?.feeStartDate ?? activeTermDates.start) && (feeForm.feeEndDate ?? feeTarget?.fee?.feeEndDate ?? activeTermDates.end) && (
           <div style={{ marginTop: 10 }}>
-            <Alert tone="info">This updates the fee plan. Access begins only after payment, and a part-payment grants the matching proportion of that period — until the fees-due date passes, after which it&apos;s fully open or fully locked.</Alert>
+          <Alert tone="info">Access follows the amount paid until the due date; full payment is required after it.</Alert>
           </div>
         )}
         <div style={{ marginTop: 14 }}>

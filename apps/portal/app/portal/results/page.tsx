@@ -779,7 +779,7 @@ export default function ResultsPage() {
             ? "Your children's published term report cards."
             : role === "STUDENT"
               ? "Your published term report cards."
-              : "Educators enter subject scores, submit them to the administration, and the admin publishes report cards per student."
+              : "Enter, review, and publish student results."
         }
         actions={
           role === "ADMIN" || role === "OWNER" ? (
@@ -1091,7 +1091,7 @@ export default function ResultsPage() {
         )
       ) : cards.length === 0 ? (
         role === "TEACHER" ? null : (
-          <EmptyState title="No report cards published yet" hint="Teachers enter and submit subject scores; then use the Publish button per student once the class is ready." />
+          <EmptyState title="No report cards published yet" hint="Publish students’ results when they are ready." />
         )
       ) : (
         <Card title={role === "TEACHER" ? "My class's results — every student, every term" : undefined}>
@@ -1162,27 +1162,21 @@ export default function ResultsPage() {
       {configOpen && config && (
         <Card
           title="Configure result contents"
+          className="results-config-card"
           style={{ marginTop: 20 }}
           actions={
             <div style={{ display: "flex", gap: 8 }}>
               <Button variant="ghost" size="sm" onClick={() => setConfigOpen(false)}>Cancel</Button>
-              <Button size="sm" onClick={saveConfig} loading={saving}>Save configuration</Button>
+              <Button size="sm" onClick={saveConfig} loading={saving}>Save</Button>
             </div>
           }
         >
-          <Alert tone="info">
-            {section
-              ? `Editing the result configuration for ${section} only — other sections keep their own settings (or the school-wide default) unaffected.`
-              : "Editing the school-wide default configuration, used by any section without its own override. Switch to a specific section above to configure it independently."}
-          </Alert>
-          <Alert tone="info">
-            These are the score columns teachers enter and the maximums allowed. The totals are capped at the CA and Exam ceilings below.
-          </Alert>
+          <p className="results-config-note">{section ? `Editing ${section} results.` : "Editing the school-wide default."}</p>
           <div className="duga-form-grid" style={{ marginTop: 14 }}>
-            <Field label="CA ceiling (max)" hint={`Sum of all CA components is capped here (default 40).`}>
+            <Field label="CA ceiling (max)" hint="Maximum CA total.">
               <Input type="number" min={0} value={String(draft.caCap)} onChange={(e) => setDraft({ ...draft, caCap: Number(e.target.valueAsNumber ?? 0) })} />
             </Field>
-            <Field label="Exam ceiling (max)" hint={`Sum of all Exam components is capped here (default 60).`}>
+            <Field label="Exam ceiling (max)" hint="Maximum exam total.">
               <Input type="number" min={0} value={String(draft.examCap)} onChange={(e) => setDraft({ ...draft, examCap: Number(e.target.valueAsNumber ?? 0) })} />
             </Field>
           </div>
@@ -1190,13 +1184,13 @@ export default function ResultsPage() {
             Components
           </div>
           {draft.components.map((c, idx) => (
-            <div key={idx} style={{ display: "grid", gridTemplateColumns: "1fr 130px 110px auto", gap: 8, marginBottom: 8, alignItems: "center" }}>
-              <Input value={c.name} placeholder="Name (e.g. CA2)" onChange={(e) => setDraft({ ...draft, components: draft.components.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)) })} />
+            <div key={idx} className="results-component-row">
+              <Input aria-label="Component name" value={c.name} placeholder="Name (e.g. CA2)" onChange={(e) => setDraft({ ...draft, components: draft.components.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)) })} />
               <Select value={c.category} onChange={(e) => setDraft({ ...draft, components: draft.components.map((x, i) => (i === idx ? { ...x, category: e.target.value as "CA" | "EXAM" } : x)) })}>
                 <option value="CA">CA</option>
                 <option value="EXAM">Exam</option>
               </Select>
-              <Input type="number" min={0} value={String(c.max)} onChange={(e) => setDraft({ ...draft, components: draft.components.map((x, i) => (i === idx ? { ...x, max: Number(e.target.valueAsNumber ?? 0) } : x)) })} />
+              <Input aria-label="Component maximum score" type="number" min={0} value={String(c.max)} onChange={(e) => setDraft({ ...draft, components: draft.components.map((x, i) => (i === idx ? { ...x, max: Number(e.target.valueAsNumber ?? 0) } : x)) })} />
               <Button variant="ghost" size="sm" onClick={() => setDraft({ ...draft, components: draft.components.filter((_, i) => i !== idx) })}>Remove</Button>
             </div>
           ))}
@@ -1215,25 +1209,19 @@ export default function ResultsPage() {
       {builderOpen && builderDraft && (
         <Card
           title="Report card builder"
+          className="results-builder-card"
           style={{ marginTop: 20 }}
           actions={
             <div style={{ display: "flex", gap: 8 }}>
-              <Button variant="outline" size="sm" onClick={previewBuilder} loading={previewing}>Preview template</Button>
+              <Button variant="outline" size="sm" onClick={previewBuilder} loading={previewing}>Preview</Button>
               <Button variant="ghost" size="sm" onClick={() => { setBuilderOpen(false); closePreview(); }}>Cancel</Button>
               <Button size="sm" onClick={saveBuilder} loading={builderSaving}>Save</Button>
             </div>
           }
         >
-          <Alert tone="info">
-            The report sheet follows each student&apos;s section automatically: Prime Rose Academy (primary) or Unicorn Cosmopolitan College (secondary) — name, logo and wording. Its TERM columns grow through the session: 1st term shows 1ST; 2nd term shows 1ST and 2ND; 3rd term shows all three. The CA / Exam maximums come from <strong>Configure result contents</strong>, and the grading key from the school&apos;s grading scale.
-          </Alert>
-          <Alert tone="info">
-            {section
-              ? `Editing the report card layout for ${section} only.`
-              : "Editing the school-wide default layout, used by any section without its own override."}
-          </Alert>
+          <p className="results-config-note">School branding, term columns, score limits, and grading scale are applied automatically.</p>
           <div style={{ display: "flex", gap: 10, alignItems: "end", flexWrap: "wrap", marginTop: 14 }}>
-            <Field label="Preview as" hint="See how the sheet looks at each point in the session.">
+            <Field label="Preview as">
               <Select value={String(previewTerm)} onChange={(e) => setPreviewTerm(Number(e.target.value))}>
                 <option value="1">1st term (1ST column)</option>
                 <option value="2">2nd term (1ST + 2ND)</option>
@@ -1260,11 +1248,7 @@ export default function ResultsPage() {
               </label>
             ))}
           </div>
-          <div style={{ marginTop: 14 }}>
-            <Alert tone="info">
-              Signatures are handled automatically: each class teacher and the school&apos;s Principal upload their signature once on their own Profile page, and it&apos;s attached to every report card that applies to them.
-            </Alert>
-          </div>
+          <p className="results-config-note">Signatures come from staff profiles.</p>
           {previewUrl && (
             <div style={{ marginTop: 18 }}>
               <div style={{ fontWeight: 700, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--duga-muted)", marginBottom: 8 }}>
@@ -1359,7 +1343,7 @@ export default function ResultsPage() {
           </Field>
           <Field
             label="Class Teacher's Comment"
-            hint={detailsTarget.formMasterName ? `Signed by ${detailsTarget.formMasterName} (this class's form teacher).` : "Assign a form teacher to this class to have their name and signature attached."}
+            hint={detailsTarget.formMasterName ? `Signed by ${detailsTarget.formMasterName}.` : "Assign a form teacher to add their signature."}
           >
             <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
               <Textarea rows={2} value={detailsForm.remark} onChange={(e) => setDetailsForm({ ...detailsForm, remark: e.target.value })} style={{ flexGrow: 1 }} />
@@ -1368,7 +1352,7 @@ export default function ResultsPage() {
           </Field>
           <Field
             label={`${detailsTarget.principalDesignation || "Principal"}'s Comment`}
-            hint={detailsTarget.principalName ? `Signed by ${detailsTarget.principalName}.` : "Set a designation and signature on an admin's Profile page to have their name attached."}
+            hint={detailsTarget.principalName ? `Signed by ${detailsTarget.principalName}.` : "Add a principal designation and signature on Profile."}
           >
             <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
               <Textarea rows={2} value={detailsForm.principalComment} onChange={(e) => setDetailsForm({ ...detailsForm, principalComment: e.target.value })} style={{ flexGrow: 1 }} />

@@ -446,7 +446,7 @@ export default function ContentPage() {
     <div className="wce">
       <PageHeader
         title="Website content"
-        subtitle="Choose a school, then edit one of its live website pages. The page list follows the public website routes; shared site areas and the application form are grouped separately."
+        subtitle="Choose a school and page to edit live website content."
       />
 
       <div className="wce-schools" role="tablist" aria-label="School">

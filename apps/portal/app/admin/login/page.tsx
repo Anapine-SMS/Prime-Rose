@@ -71,10 +71,7 @@ function AdminLogin() {
           <h2>
             Run the school, <em>securely</em>
           </h2>
-          <p>
-            Registration, hostels, transport, fees, results publishing and full school reporting —
-            a single place for the staff who keep PRA running.
-          </p>
+          <p>School operations in one place.</p>
         </div>
       </div>
 

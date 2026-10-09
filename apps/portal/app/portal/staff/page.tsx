@@ -264,7 +264,7 @@ export default function StaffPage() {
       )}
 
       <Modal open={open} onClose={() => { setOpen(false); setEditing(null); }} title={editing ? `Edit staff — ${editing.firstName} ${editing.lastName}` : "Add staff member"}>
-        {!editing && <Alert tone="info" >Any one of email, phone or staff number works. The staff member signs in with that identifier and sets their own password on first login.</Alert>}
+        {!editing && <Alert tone="info" >Staff can sign in with email, phone, or staff ID.</Alert>}
         <div className="duga-form-grid" style={{ marginTop: 14 }}>
           {!editing ? (
             <>

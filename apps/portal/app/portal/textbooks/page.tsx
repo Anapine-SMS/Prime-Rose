@@ -105,7 +105,7 @@ export default function TextbooksPage() {
     <div>
       <PageHeader
         title="Textbooks"
-        subtitle="Upload the school's own textbooks so the AI lesson-note generator matches their actual content, depth and worked examples — not just general knowledge of the topic."
+        subtitle="Upload textbooks to guide AI-generated lesson notes."
       />
       {error && <Alert tone="danger">{error}</Alert>}
 

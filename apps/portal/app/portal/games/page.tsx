@@ -587,7 +587,7 @@ export default function GamesPage() {
     <div>
       <PageHeader
         title="Educational Games"
-        subtitle={isManager ? "Create and assign fun educational games, then track scores and reward points." : isParent ? "Games assigned to your children. Parents can review them but do not play or earn rewards." : "Play the games your teachers assign and earn reward points."}
+        subtitle={isManager ? "Create games and review scores." : isParent ? "Games assigned to your children." : "Play assigned games and earn points."}
         actions={
           isManager ? (
             leaderboardActions

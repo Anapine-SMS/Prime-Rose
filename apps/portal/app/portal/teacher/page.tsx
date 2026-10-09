@@ -120,7 +120,7 @@ export default function TeacherHomePage() {
     <div>
       <PageHeader
         title={isManager ? "Teaching" : "Teaching Overview"}
-        subtitle={isManager ? "Institutional view of teaching across the school — notes, assignments, CBT exams and grading progress." : "Manage your classes, notes, assignments, CBT exams and rewards."}
+        subtitle={isManager ? "Review teaching, assignments, exams, and grading." : "Manage your classes and teaching tasks."}
       />
 
       {error && <Alert tone="danger">{error}</Alert>}

@@ -193,7 +193,7 @@ export default function EmailTemplatesPage() {
     <div>
       <PageHeader
         title="Email templates"
-        subtitle="Edit the wording of the letter-style parts of each notification email — the actual fact (amount, name, admission number) always comes from live data."
+        subtitle="Edit notification email wording. Student and payment details stay current."
         actions={
           canSeeMainSettings ? (
             <Link href="/portal/settings" className="duga-btn duga-btn--ghost duga-btn--sm" style={{ display: "inline-flex" }}>

@@ -316,7 +316,7 @@ export default function MyClassPage() {
       <PageHeader title="My Class" subtitle="How your class is doing — attendance and performance across every subject, not just the ones you teach." />
 
       {error === "You are not a class teacher for any class" ? (
-        <EmptyState title="You're not a class teacher" hint="This page is only for the teacher assigned as a class's form teacher. Ask an admin if you believe this is wrong." />
+        <EmptyState title="You're not a class teacher" hint="Ask an admin to assign you as a class teacher." />
       ) : error ? (
         <Alert tone="danger">{error}</Alert>
       ) : loading || !data ? (

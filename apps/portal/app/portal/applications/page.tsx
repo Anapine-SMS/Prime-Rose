@@ -311,7 +311,7 @@ export default function ApplicationsPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Temp password (optional)" hint="Leave blank to generate a random one — it'll be shown to you after admitting, and the student changes it on first login.">
+            <Field label="Temp password (optional)" hint="Leave blank to generate one automatically.">
               <Input value={admitForm.tempPassword} onChange={(e) => setAdmitForm({ ...admitForm, tempPassword: e.target.value })} placeholder="Auto-generated if left blank" />
             </Field>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
