@@ -268,6 +268,15 @@ export const feesModule: Module = {
     const role = ctx.session.user.role;
 
     if (role === "STUDENT") {
+      const student = await prisma.student.findUnique({
+        where: { id: ctx.session.user.student!.id },
+        select: {
+          id: true, feeAmount: true, feeDays: true, feeStartDate: true, feePaidThrough: true,
+          enrollmentDate: true, admissionNumber: true,
+          user: { select: { firstName: true, lastName: true } },
+          classGroup: { select: { id: true, name: true, level: { select: { name: true, section: true, order: true } } } },
+        },
+      });
       const invoices = await prisma.invoice.findMany({
         where: { schoolId, studentId: ctx.session.user.student!.id },
         include: { items: true, payments: { orderBy: { createdAt: "desc" } }, term: true, installmentPlan: { include: { installments: { orderBy: { sequence: "asc" } } } } },
@@ -278,7 +287,13 @@ export const feesModule: Module = {
         paid: invoices.reduce((a, i) => a + Number(i.paidAmount), 0),
         balance: invoices.reduce((a, i) => a + Number(i.balance), 0),
       };
-      return { role, invoices, summary };
+      const schoolFeeLedger = student?.feeAmount && Number(student.feeAmount) > 0
+        ? await schoolFeeLedgerFor(schoolId, [student])
+        : new Map();
+      const schoolFeeStudents = student && schoolFeeLedger.has(student.id)
+        ? [{ ...student, schoolFee: schoolFeeLedger.get(student.id)! }]
+        : [];
+      return { role, invoices, summary, schoolFeeStudents };
     }
     if (role === "PARENT") {
       const links = await prisma.studentParent.findMany({
@@ -286,6 +301,19 @@ export const feesModule: Module = {
         include: { student: { select: { id: true, user: { select: { firstName: true, lastName: true } } } } },
       });
       const childIds = links.map((l) => l.studentId);
+      const feeConfiguredChildren = await prisma.student.findMany({
+        where: { schoolId, id: { in: childIds }, feeAmount: { gt: 0 }, user: { status: "ACTIVE" } },
+        select: {
+          id: true, feeAmount: true, feeDays: true, feeStartDate: true, feePaidThrough: true,
+          enrollmentDate: true, admissionNumber: true,
+          user: { select: { firstName: true, lastName: true } },
+          classGroup: { select: { id: true, name: true, level: { select: { name: true, section: true, order: true } } } },
+        },
+      });
+      const childFeeLedger = await schoolFeeLedgerFor(schoolId, feeConfiguredChildren);
+      const schoolFeeStudents = feeConfiguredChildren
+        .map((student) => ({ ...student, schoolFee: childFeeLedger.get(student.id)! }))
+        .sort((a, b) => `${a.user.lastName} ${a.user.firstName}`.localeCompare(`${b.user.lastName} ${b.user.firstName}`));
       const invoices = await prisma.invoice.findMany({
         where: { schoolId, studentId: { in: childIds } },
         include: { items: true, student: { include: { user: { select: { firstName: true, lastName: true } } } }, payments: { orderBy: { createdAt: "desc" } }, term: true, installmentPlan: { include: { installments: { orderBy: { sequence: "asc" } } } } },
@@ -302,14 +330,14 @@ export const feesModule: Module = {
         const childInvoices = invoices.filter((i) => i.studentId === link.studentId);
         return {
           studentId: link.studentId,
-          name: `${link.student.user.firstName} ${link.student.user.lastName}`,
+          name: `${link.student.user.lastName}, ${link.student.user.firstName}`,
           total: childInvoices.reduce((a, i) => a + Number(i.totalAmount), 0),
           paid: childInvoices.reduce((a, i) => a + Number(i.paidAmount), 0),
           balance: childInvoices.reduce((a, i) => a + Number(i.balance), 0),
           invoiceCount: childInvoices.length,
         };
       });
-      return { role, invoices, summary, byChild };
+      return { role, invoices, summary, byChild, schoolFeeStudents };
     }
     // Viewing the page requires at least the narrower other-fees access —
     // full finance access always satisfies it too. The response bundles

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Card, Stat, Badge, Table, PageHeader, Icon, EmptyState, Alert, Spinner, Button } from "@duga/ui";
+import { Card, Stat, Badge, Table, PageHeader, Icon, EmptyState, Alert, Spinner } from "@duga/ui";
 import { api } from "@/lib/client/api";
 import { useSection } from "@/components/SectionContext";
 import { groupClassSubjectsBySubject } from "@/lib/client/classSubjectOptions";
@@ -61,38 +61,10 @@ function ProgressBar({ value, tone = "blue" }: { value: number; tone?: "blue" | 
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [paying, setPaying] = useState<string | null>(null);
   const { section } = useSection();
 
   function load() {
     api<DashboardData>("dashboard").then(setData).catch((e) => setError(e.message));
-  }
-
-  async function paySchoolFee(studentId?: string) {
-    setPaying(studentId ?? "self");
-    try {
-      const d = await api<{ mock: boolean; authorization_url: string; status?: string }>("fees/initSchoolFeePayment", {
-        method: "POST",
-        body: studentId ? { studentId } : {},
-      });
-      if (d.mock) {
-        // Local-dev-only mock success (see fees.ts) — real deploys with no
-        // gateway configured throw instead of reaching this branch.
-        alert("Payment recorded (development mode — no real gateway configured).");
-        load();
-      } else {
-        window.location.href = d.authorization_url;
-      }
-    } catch (e) {
-      const msg = (e as Error).message;
-      if (msg.toLowerCase().includes("not configured")) {
-        alert("Online payment isn't set up yet for this school — please pay at the school office for now.");
-      } else {
-        alert(msg);
-      }
-    } finally {
-      setPaying(null);
-    }
   }
 
   useEffect(() => {
@@ -237,11 +209,7 @@ export default function DashboardPage() {
                 <Stat label="Paid" value={naira(data.schoolFee.paid)} tone="success" />
                 <Stat label="Owing" value={naira(data.schoolFee.owing)} tone={data.schoolFee.owing > 0 ? "danger" : "success"} />
               </div>
-              {data.schoolFee.owing > 0 && (
-                <Button loading={paying === "self"} onClick={() => paySchoolFee()}>
-                  Pay {naira(data.schoolFee.owing)} now
-                </Button>
-              )}
+              {data.schoolFee.owing > 0 && <p style={{ margin: 0, color: "var(--duga-muted)", fontSize: 13 }}>Please pay at the school office. The bursar will update your balance.</p>}
             </Card>
           )}
         </div>
@@ -255,7 +223,7 @@ export default function DashboardPage() {
                 {data.children.map((c) => (
                   <tr key={c.student.id}>
                     <td>
-                      {c.student.user.firstName} {c.student.user.lastName}
+                      {c.student.user.lastName}, {c.student.user.firstName}
                       <div style={{ fontSize: 12, color: "var(--duga-muted)" }}>{c.student.admissionNumber}</div>
                     </td>
                     <td>{c.student.classGroup ? `${c.student.classGroup.level.name} ${c.student.classGroup.name}` : "—"}</td>
@@ -271,11 +239,7 @@ export default function DashboardPage() {
                           )}
                         </td>
                         <td>
-                          {c.student.schoolFee.owing > 0 && (
-                            <Button size="sm" loading={paying === c.student.id} onClick={() => paySchoolFee(c.student.id)}>
-                              Pay
-                            </Button>
-                          )}
+                          {c.student.schoolFee.owing > 0 && <span style={{ fontSize: 12, color: "var(--duga-muted)" }}>Pay at school</span>}
                         </td>
                       </>
                     ) : (
@@ -297,7 +261,7 @@ export default function DashboardPage() {
                       <span>
                         <Badge tone={i.status === "PAID" ? "success" : i.status === "PARTIAL" ? "warning" : "danger"}>{i.status}</Badge>
                         <div style={{ fontSize: 12, color: "var(--duga-muted)", marginTop: 2 }}>
-                          {i.student ? `${i.student.user.firstName} ${i.student.user.lastName}` : ""}
+                          {i.student ? `${i.student.user.lastName}, ${i.student.user.firstName}` : ""}
                         </div>
                       </span>
                       <span>{naira(i.balance)}</span>
@@ -305,10 +269,10 @@ export default function DashboardPage() {
                   ))}
                 </ul>
               ) : (
-                <EmptyState title="No outstanding fees" />
+                <EmptyState title="No other fees owing" />
               )}
               <Link href="/portal/fees" className="duga-btn duga-btn--outline duga-btn--sm" style={{ marginTop: 12, display: "inline-flex" }}>
-                View / pay
+                View details
               </Link>
             </Card>
           )}

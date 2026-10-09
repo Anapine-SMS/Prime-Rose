@@ -799,7 +799,7 @@ const PRIMARY_DEFAULTS: BrandBlocks = {
       text: "Join our admissions this term and watch your child fall in love with learning.",
       buttonLabel: "Apply for Admission",
       buttonLink: "/apply",
-      avatarsText: "Already 1,200+ students learning",
+      avatarsText: "Over 150 students have learned and continue learning with us",
     },
   }),
   about: sections("about", {

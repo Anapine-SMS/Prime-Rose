@@ -178,7 +178,7 @@ export default function FeesPage() {
   const [standaloneStudent, setStandaloneStudent] = useState<{ id: string; name: string } | null>(null);
   const [standaloneForm, setStandaloneForm] = useState({ amount: "", method: "CASH", coversTo: "" });
   const [standaloneBusy, setStandaloneBusy] = useState(false);
-  const isStaff = role === "OWNER" || role === "BURSAR";
+  const isStaff = role === "OWNER" || role === "ADMIN" || role === "BURSAR";
   const { section } = useSection();
 
   const load = useCallback(async () => {
@@ -240,19 +240,6 @@ export default function FeesPage() {
     }
   }
 
-  async function pay(invoiceId: string) {
-    setPaying(invoiceId);
-    try {
-      const d = await api<{ authorization_url?: string; status?: string }>(`fees/${invoiceId}/initPayment`, { method: "POST", body: {} });
-      if (d.authorization_url) window.location.href = d.authorization_url;
-      else alert(d.status === "SUCCESS" ? "Payment recorded." : "Payment initialized. Check the invoice status.");
-    } catch (e) {
-      alert((e as Error).message);
-    } finally {
-      setPaying(null);
-    }
-  }
-
   function openRecordPayment(invoiceId: string) {
     setPayTarget(invoiceId);
     setPayForm({ amount: "", method: "CASH", coversTo: "" });
@@ -282,6 +269,14 @@ export default function FeesPage() {
     setStudentSearch("");
     setStudentResults([]);
     setStandaloneStudent(null);
+    setStandaloneForm({ amount: "", method: "CASH", coversTo: "" });
+  }
+
+  function openSchoolFeePayment(student: SchoolFeeStudent) {
+    setStandalonePayOpen(true);
+    setStudentSearch("");
+    setStudentResults([]);
+    setStandaloneStudent({ id: student.id, name: `${student.user.lastName}, ${student.user.firstName}` });
     setStandaloneForm({ amount: "", method: "CASH", coversTo: "" });
   }
 
@@ -353,27 +348,6 @@ export default function FeesPage() {
   function openPayInstallment(installment: Installment) {
     setInstallmentPayTarget(installment);
     setInstallmentPayAmount(String(Number(installment.amount) - Number(installment.paidAmount)));
-  }
-
-  async function payInstallmentOnline() {
-    if (!installmentTarget || !installmentPayTarget) return;
-    setInstallmentBusy(true);
-    try {
-      const d = await api<{ authorization_url?: string; status?: string }>(`fees/${installmentTarget.id}/initPayment`, {
-        method: "POST",
-        body: { installmentId: installmentPayTarget.id, amount: Number(installmentPayAmount) || undefined },
-      });
-      if (d.authorization_url && d.authorization_url !== "/portal/fees") window.location.href = d.authorization_url;
-      else {
-        alert("Payment recorded.");
-        await load();
-        setInstallmentPayTarget(null);
-      }
-    } catch (e) {
-      alert((e as Error).message);
-    } finally {
-      setInstallmentBusy(false);
-    }
   }
 
   async function recordInstallmentPaymentStaff() {
@@ -549,7 +523,7 @@ export default function FeesPage() {
         title={role === "PARENT" ? "Children's Fees" : role === "STUDENT" ? "My Fees" : "Fees & payments"}
         subtitle={
           role === "PARENT"
-            ? "Itemized invoices, balances and installment plans for each of your children."
+            ? "Core school fees and any other fees for each of your children. Payments are made at the school office."
             : role === "STUDENT"
               ? "Your invoices, balance and installment plan."
               : "Other fees (PTA levy, excursions, etc.) via invoices — core school fees are set per student on the Students page."
@@ -566,12 +540,31 @@ export default function FeesPage() {
         }
       />
 
+      {role === "PARENT" && schoolFeeStudents.length > 0 && (
+        <Card title="Core school fees" style={{ marginBottom: 20 }}>
+          <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 12 }}>
+            Current school-fee balances from the school ledger. Please make payments at the school office.
+          </div>
+          <Table headers={["Student", "Class", "School fee", "Paid", "Owing"]}>
+            {schoolFeeStudents.map((s) => (
+              <tr key={s.id}>
+                <td>{s.user.lastName}, {s.user.firstName}</td>
+                <td>{classLabel(s.classGroup)}</td>
+                <td>{naira(s.schoolFee.feeAmount)}</td>
+                <td style={{ color: "var(--duga-success, #1a7f37)" }}>{naira(s.schoolFee.paid)}</td>
+                <td>{s.schoolFee.owing > 0 ? <><Badge tone="danger">{naira(s.schoolFee.owing)}</Badge><div style={{ fontSize: 11, color: "var(--duga-muted)", marginTop: 4 }}>Pay at school</div></> : <Badge tone="success">Paid in full</Badge>}</td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+      )}
+
       {role === "PARENT" && byChild && byChild.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 14, marginBottom: 20 }}>
           {byChild.map((c) => (
             <Card key={c.studentId} title={c.name}>
               {c.invoiceCount === 0 ? (
-                <div style={{ fontSize: 13, color: "var(--duga-muted)" }}>No invoices generated yet.</div>
+                <div style={{ fontSize: 13, color: "var(--duga-muted)" }}>No other-fee invoices generated yet.</div>
               ) : (
                 <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
                   <Stat label="Billed" value={naira(c.total)} />
@@ -586,7 +579,7 @@ export default function FeesPage() {
 
       {summary && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginBottom: 20 }}>
-          <Stat label="Total billed" value={naira(summary.total)} />
+          <Stat label={role === "PARENT" || role === "STUDENT" ? "Other fees billed" : "Other fees billed"} value={naira(summary.total)} />
           {paymentRecordsVisible && (
             <Stat label={role === "STUDENT" || role === "PARENT" ? "Total paid" : "Collected"} value={naira(summary.paid)} tone="success" />
           )}
@@ -640,7 +633,7 @@ export default function FeesPage() {
                   <Table headers={["Student", "Admission no.", "Fee", "Paid", "Owing", ""]}>
                     {rows.map((s) => (
                       <tr key={s.id}>
-                        <td>{s.user.firstName} {s.user.lastName}</td>
+                        <td>{s.user.lastName}, {s.user.firstName}</td>
                         <td>{s.admissionNumber}</td>
                         <td>{naira(s.schoolFee.feeAmount)}</td>
                         <td style={{ color: "var(--duga-success, #1a7f37)" }}>{naira(s.schoolFee.paid)}</td>
@@ -652,11 +645,10 @@ export default function FeesPage() {
                           )}
                         </td>
                         <td>
-                          {s.schoolFee.owing > 0 && (
-                            <Button size="sm" variant="outline" onClick={() => openGrantOverride({ id: s.id, name: `${s.user.firstName} ${s.user.lastName}` })}>
-                              Grant exception
-                            </Button>
-                          )}
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            <Button size="sm" variant="outline" onClick={() => openSchoolFeePayment(s)}>Record payment</Button>
+                            {s.schoolFee.owing > 0 && <Button size="sm" variant="ghost" onClick={() => openGrantOverride({ id: s.id, name: `${s.user.lastName}, ${s.user.firstName}` })}>Grant exception</Button>}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -669,7 +661,7 @@ export default function FeesPage() {
       )}
 
       {isStaff && (
-        <Card title={`Fee exceptions / overrides (${overrides.length})`} style={{ marginBottom: 20 }}>
+          <Card title={`Fee exceptions / overrides (${overrides.length})`} style={{ marginBottom: 20 }}>
           <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 10 }}>
             A scholarship, payment plan, or one-off exception that grants access to every fee-gated feature (tests, assignments, e-learning, games, live classes, results) for a student regardless of their fee window.
           </div>
@@ -715,7 +707,7 @@ export default function FeesPage() {
                 <td>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     {i.status !== "PAID" && i.status !== "OVERPAID" && (
-                      <Button size="sm" loading={paying === i.id} onClick={() => pay(i.id)}>Pay</Button>
+                      <span style={{ alignSelf: "center", color: "var(--duga-muted)", fontSize: 12 }}>Pay at school</span>
                     )}
                     {i.installmentPlan && (
                       <Button size="sm" variant="outline" onClick={() => setInstallmentTarget(i)}>Installments</Button>
@@ -1123,11 +1115,10 @@ export default function FeesPage() {
                     </Badge>
                   </td>
                   <td>
-                    {inst.status !== "PAID" && (
-                      (role === "STUDENT" || role === "PARENT" || isStaff) && (
-                        <Button size="sm" variant="outline" onClick={() => openPayInstallment(inst)}>Pay</Button>
-                      )
+                    {inst.status !== "PAID" && isStaff && (
+                      <Button size="sm" variant="outline" onClick={() => openPayInstallment(inst)}>Record payment</Button>
                     )}
+                    {inst.status !== "PAID" && !isStaff && <span style={{ color: "var(--duga-muted)", fontSize: 12 }}>Pay at school</span>}
                   </td>
                 </tr>
               ))}
@@ -1149,11 +1140,7 @@ export default function FeesPage() {
         </Field>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
           <Button variant="ghost" onClick={() => setInstallmentPayTarget(null)}>Cancel</Button>
-          {isStaff ? (
-            <Button onClick={recordInstallmentPaymentStaff} loading={installmentBusy}>Record payment</Button>
-          ) : (
-            <Button onClick={payInstallmentOnline} loading={installmentBusy}>Pay now</Button>
-          )}
+          {isStaff ? <Button onClick={recordInstallmentPaymentStaff} loading={installmentBusy}>Record payment</Button> : <span style={{ color: "var(--duga-muted)", fontSize: 13 }}>Please pay at the school office.</span>}
         </div>
       </Modal>
     </div>

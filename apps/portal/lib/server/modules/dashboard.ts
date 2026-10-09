@@ -19,13 +19,10 @@ export const dashboardModule: Module = {
         ...(section ? { section } : {}),
       };
       const classWhere = { schoolId, ...(section ? { level: { section } } : {}) };
-      // Finance remains owner-only unless the owner explicitly grants the
-      // admin access. Never calculate or return it for an unauthorised admin.
-      let finance = financeOn;
-      if (role === "ADMIN") {
-        const row = await prisma.schoolSetting.findUnique({ where: { schoolId_key: { schoolId, key: "adminFinanceAccess" } } });
-        finance = financeOn && (row?.value === true || row?.value === "true");
-      }
+      // Match the finance visibility configured for the role: when the owner
+      // grants the admin the Fees feature (and Finance is enabled), show the
+      // same current school-fee ledger summary used by the fees workspace.
+      const finance = financeOn;
       const attendanceWhere = { schoolId, ...(section ? { student: { section } } : {}) };
       const [studentCount, staff, classCount, feeStudents, applications, unpaidOtherFees, today, attendanceTotal, attendancePresent, averageResult] = await Promise.all([
         prisma.student.count({ where: studentWhere }),

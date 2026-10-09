@@ -104,7 +104,7 @@ export const teacherModule: Module = {
       const students = await prisma.student.findMany({
         where: { schoolId, currentClassGroupId: classGroupId, status: "ACTIVE" },
         include: { user: { select: { firstName: true, lastName: true } } },
-        orderBy: { admissionNumber: "asc" },
+        orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
       });
 
       const date = ctx.query.get("date");
@@ -216,7 +216,7 @@ export const teacherModule: Module = {
         prisma.student.findMany({
           where: { schoolId, currentClassGroupId: selected.id, status: "ACTIVE" },
           include: { user: { select: { firstName: true, lastName: true } } },
-          orderBy: { admissionNumber: "asc" },
+        orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
         }),
         prisma.classSubject.findMany({
           where: { schoolId, classGroupId: selected.id },

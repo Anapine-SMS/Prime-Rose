@@ -1696,6 +1696,27 @@ body {
   .portal-topbar__signout { padding: 8px; }
 }
 
+/* iPhone 8 and similarly narrow phones: preserve readable tables and usable
+   controls without allowing any page's cards or grids to widen the viewport. */
+@media (max-width: 420px) {
+  .portal-shell, .portal-main, .portal-content, .duga-card, .duga-card__pad,
+  .duga-card__body, .portal-dashboard-grid, .portal-metrics { min-width: 0; max-width: 100%; }
+  .portal-content { padding-inline: 12px; }
+  .portal-topnav__row { padding-inline: 10px; gap: 8px; }
+  .portal-topnav__name { max-width: 122px; font-size: 12.5px; }
+  .portal-topnav__brand { gap: 7px; }
+  .portal-topnav__brand img { height: 32px; }
+  .portal-topnav__burger { min-width: 42px; width: 42px; padding-inline: 8px; }
+  .portal-topnav__burger span { display: none; }
+  .portal-topnav__actions { grid-template-columns: minmax(0, 1fr) 38px 38px 38px; gap: 5px; }
+  .duga-table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch; }
+  .duga-table { min-width: 620px; }
+  .portal-content .duga-btn { min-height: 40px; }
+  .portal-content input, .portal-content select, .portal-content textarea { max-width: 100%; }
+  .portal-content :is(.duga-grid--2, .duga-grid--3, .duga-grid--4) { grid-template-columns: minmax(0, 1fr); }
+  .portal-content [style*="minmax(320px"] { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
 /* Primary | Secondary section switcher (topbar) */
 .duga-seg {
   display: inline-flex;

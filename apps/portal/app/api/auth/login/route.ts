@@ -58,35 +58,46 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // One query covers every way to sign in — email, phone (with variants),
-    // internal user id, a teacher's or administrator's staff number, or a
-    // student's admission number — instead of up to seven sequential
-    // lookups. A direct email/phone/id match keeps priority over a staff or
-    // admission number, as before.
-    const candidates = await prisma.user.findMany({
-      where: {
-        OR: [
+    const portal = String(body.portal ?? "family").toLowerCase();
+    const requestedRole = String(body.role ?? "").toUpperCase();
+    const familyRole = requestedRole === "PARENT" || requestedRole === "TEACHER" || requestedRole === "STUDENT" ? requestedRole : null;
+    const phones = phoneVariants(identifier);
+    const identityMatches = portal === "admin"
+      ? [
           { email: identifier.toLowerCase() },
-          ...phoneVariants(identifier).map((phone) => ({ phone })),
-          { id: identifier },
+          ...phones.map((phone) => ({ phone })),
           { teacher: { is: { staffNumber: identifier } } },
           { admin: { is: { staffNumber: identifier } } },
-          { student: { is: { admissionNumber: ciEquals(identifier) } } },
-        ],
+        ]
+      : familyRole === "STUDENT"
+        ? [{ student: { is: { admissionNumber: ciEquals(identifier) } } }]
+        : familyRole === "TEACHER"
+          ? [
+              { email: identifier.toLowerCase() },
+              ...phones.map((phone) => ({ phone })),
+              { teacher: { is: { staffNumber: identifier } } },
+            ]
+          : [
+              { email: identifier.toLowerCase() },
+              ...phones.map((phone) => ({ phone })),
+            ];
+    const allowedRoles = portal === "admin"
+      ? ["OWNER", "ADMIN", "BURSAR", "SECURITY"]
+      : familyRole ? [familyRole] : ["PARENT", "TEACHER", "STUDENT"];
+
+    // Scope candidates to the role-specific identifiers shown on each sign-in
+    // screen. This prevents a shared phone number from selecting a linked
+    // child's account instead of the parent's, and keeps student login based
+    // on the admission number.
+    const candidates = await prisma.user.findMany({
+      where: {
+        role: { in: allowedRoles as never[] },
+        OR: identityMatches as never[],
       },
       include: { teacher: { select: { staffNumber: true } }, admin: { select: { staffNumber: true } }, student: { select: { admissionNumber: true } } },
       take: 10,
     });
-    const phones = new Set(phoneVariants(identifier));
-    const rank = (u: (typeof candidates)[number]) =>
-      u.email === identifier.toLowerCase() || (u.phone && phones.has(u.phone)) || u.id === identifier
-        ? 0
-        : u.teacher?.staffNumber === identifier
-          ? 1
-          : u.admin?.staffNumber === identifier
-            ? 2
-            : 3;
-    const user = candidates.sort((a, b) => rank(a) - rank(b))[0] ?? null;
+    const user = candidates[0] ?? null;
 
     // Password is checked before anything else is revealed about the
     // account — always via bcrypt.compare (dummy hash when no account
@@ -113,9 +124,8 @@ export async function POST(request: NextRequest) {
 
     // Portal separation: admin & proprietor sign in via the admin portal;
     // students, parents & teachers sign in on the family portal.
-    const bodyPortal = String(body.portal ?? "").toLowerCase();
     const isStaffRole = user.role === "OWNER" || user.role === "ADMIN" || user.role === "BURSAR" || user.role === "SECURITY";
-    const requestedAdmin = bodyPortal === "admin";
+    const requestedAdmin = portal === "admin";
     if (isStaffRole && !requestedAdmin) {
       return NextResponse.json({ ok: false, error: "Administrators and the proprietor sign in from the admin portal." }, { status: 403 });
     }

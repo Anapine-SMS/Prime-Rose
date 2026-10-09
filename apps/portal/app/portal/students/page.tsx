@@ -99,7 +99,7 @@ export default function StudentsPage() {
     arr.push(s);
     byClass.set(key, arr);
   }
-  const classGroups = [...byClass.entries()].sort(([a], [b]) => a.localeCompare(b));
+  const classGroups = [...byClass.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: "base" }));
   // The class drill-down keeps the full student list in `items`, so resolve the
   // clicked class's students directly instead of reusing `byClass` (which is
   // only built while viewing the section category and would be empty here).
@@ -109,7 +109,7 @@ export default function StudentsPage() {
           if (view.section === "UNASSIGNED") return !item.classGroup && "Unassigned" === view.className;
           const key = item.classGroup ? `${item.classGroup.level.name} ${item.classGroup.name}` : null;
           return key === view.className && item.classGroup?.level.section === view.section;
-        })
+        }).sort((a, b) => a.user.lastName.localeCompare(b.user.lastName, undefined, { sensitivity: "base" }) || a.user.firstName.localeCompare(b.user.firstName, undefined, { sensitivity: "base" }))
       : [];
 
   const { section } = useSection();
@@ -585,7 +585,7 @@ export default function StudentsPage() {
                         </div>
                       )}
                       <span>
-                        {s.user.firstName} {s.user.lastName}
+                        {s.user.lastName}, {s.user.firstName}
                         <div style={{ fontSize: 12, color: "var(--duga-muted)" }}>{s.user.email || "—"}</div>
                       </span>
                     </div>
@@ -624,11 +624,11 @@ export default function StudentsPage() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Enroll new student" wide>
         <div className="duga-form-grid">
-          <Field label="First name" required>
-            <Input value={form.firstName ?? ""} onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="First name" />
+          <Field label="Last name (surname)" required>
+            <Input value={form.lastName ?? ""} onChange={(e) => setForm({ ...form, lastName: e.target.value })} placeholder="Surname" />
           </Field>
-          <Field label="Last name" required>
-            <Input value={form.lastName ?? ""} onChange={(e) => setForm({ ...form, lastName: e.target.value })} placeholder="Last name" />
+          <Field label="First and other names" required>
+            <Input value={form.firstName ?? ""} onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="First name and other names" />
           </Field>
           <Field label="Email">
             <Input value={form.email ?? ""} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="student@school.com" />
@@ -750,11 +750,11 @@ export default function StudentsPage() {
           </div>
         </Field>
         <div className="duga-form-grid" style={{ marginTop: 14 }}>
-          <Field label="First name" required>
-            <Input value={editForm.firstName ?? ""} onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })} />
-          </Field>
-          <Field label="Last name" required>
+          <Field label="Last name (surname)" required>
             <Input value={editForm.lastName ?? ""} onChange={(e) => setEditForm({ ...editForm, lastName: e.target.value })} />
+          </Field>
+          <Field label="First and other names" required>
+            <Input value={editForm.firstName ?? ""} onChange={(e) => setEditForm({ ...editForm, firstName: e.target.value })} />
           </Field>
           <Field label="Email">
             <Input type="email" value={editForm.email ?? ""} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} placeholder="Leave empty if they use admission number" />

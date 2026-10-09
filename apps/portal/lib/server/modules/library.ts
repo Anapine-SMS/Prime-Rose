@@ -92,7 +92,7 @@ export const libraryModule: Module = {
       ? await prisma.student.findMany({
           where: { schoolId, ...(role === "TEACHER" ? { id: { in: myIds ?? [] } } : {}) },
           select: { id: true, admissionNumber: true, user: { select: { firstName: true, lastName: true } }, classGroup: { include: { level: true } } },
-          orderBy: { admissionNumber: "asc" },
+          orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
         })
       : undefined;
 

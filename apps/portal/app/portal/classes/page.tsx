@@ -440,7 +440,7 @@ export default function ClassesPage() {
               <EmptyState title={role === "TEACHER" ? "No classes assigned yet" : "No classes yet"} hint={role === "TEACHER" ? "Ask an admin to assign you to a class or subject." : "Check back later."} />
             ) : (
               Array.from(new Set(classes.map((c) => c.level.section))).map((sectionName) => {
-                const sectionClasses = [...classes.filter((c) => c.level.section === sectionName)].sort((a, b) => (a.level.order ?? 0) - (b.level.order ?? 0) || a.name.localeCompare(b.name));
+                const sectionClasses = [...classes.filter((c) => c.level.section === sectionName)].sort((a, b) => `${a.level.name} ${a.name}`.localeCompare(`${b.level.name} ${b.name}`, undefined, { sensitivity: "base" }));
                 return (
                   <section key={sectionName} className="classes-section">
                     <h2 style={{ fontSize: 17, margin: "0 0 12px", color: "var(--duga-primary-ink)" }}>
@@ -490,7 +490,7 @@ export default function ClassesPage() {
                 </span>
               ) : undefined}
               sections={sectionNames.map((section) => {
-                const items = classes.filter((item) => item.level.section === section).sort((a, b) => (a.level.order ?? 0) - (b.level.order ?? 0));
+                const items = classes.filter((item) => item.level.section === section).sort((a, b) => `${a.level.name} ${a.name}`.localeCompare(`${b.level.name} ${b.name}`, undefined, { sensitivity: "base" }));
                 return { section, label: section, count: items.length, items: items.map((item) => `${item.level.name} ${item.name}`) };
               })}
             />
@@ -511,7 +511,7 @@ export default function ClassesPage() {
                   ) : (
                     <div className="classes-card-grid">
                       {[...sectionClasses]
-                        .sort((a, b) => (a.level.order ?? 0) - (b.level.order ?? 0) || a.name.localeCompare(b.name))
+                        .sort((a, b) => `${a.level.name} ${a.name}`.localeCompare(`${b.level.name} ${b.name}`, undefined, { sensitivity: "base" }))
                         .map((c) => (
                           <Card key={c.id} title={`${c.level.name} ${c.name}`} className="classes-card">
                             <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 8 }}>
@@ -618,7 +618,7 @@ export default function ClassesPage() {
               sections={sectionNames.map((section) => {
                 const items = levels
                   .filter((item) => item.section === section)
-                  .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+                  .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
                 return { section, label: section, count: items.length, items: items.map((item) => item.name) };
               })}
             />
@@ -629,7 +629,7 @@ export default function ClassesPage() {
             (() => {
               const sectionLevels = levels
                 .filter((item) => item.section === view.section)
-                .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+                .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
               return (
                 <Card title={`${view.section} levels`}>
                   <div style={{ fontSize: 13.5, color: "var(--duga-ink-2)", marginBottom: 12 }}>

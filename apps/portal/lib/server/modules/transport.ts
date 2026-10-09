@@ -43,7 +43,7 @@ export const transportModule: Module = {
     const students = await prisma.student.findMany({
       where: { schoolId, status: "ACTIVE" },
       select: { id: true, admissionNumber: true, user: { select: { firstName: true, lastName: true } } },
-      orderBy: { admissionNumber: "asc" },
+      orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
       take: 500,
     });
     return { role, routes, vehicles, drivers, students };

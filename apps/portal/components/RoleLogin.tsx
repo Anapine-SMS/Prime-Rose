@@ -52,7 +52,7 @@ export default function RoleLogin({ config = DEFAULTS }: { config?: Partial<Role
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const res = await postForm("/api/auth/login", { email: identifier, identifier, password, portal: "family" });
+    const res = await postForm("/api/auth/login", { email: identifier, identifier, password, portal: "family", role: cfg.role });
     setLoading(false);
     if (!res.ok) {
       setError(res.error || "Login failed");
@@ -106,7 +106,7 @@ export default function RoleLogin({ config = DEFAULTS }: { config?: Partial<Role
           </div>
 
           <form onSubmit={submit} autoComplete="off">
-            <label className="duga-field__label" htmlFor="role-email">Email, phone or ID</label>
+            <label className="duga-field__label" htmlFor="role-email">{cfg.role === "PARENT" ? "Email or phone number" : cfg.role === "TEACHER" ? "Staff ID, email or phone number" : "Student admission number"}</label>
             <input
               className="duga-input"
               id="role-email"
@@ -116,7 +116,7 @@ export default function RoleLogin({ config = DEFAULTS }: { config?: Partial<Role
               autoComplete="username"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="Email, phone or admission number"
+              placeholder={cfg.role === "PARENT" ? "Enter your email or phone" : cfg.role === "TEACHER" ? "Enter your staff ID, email or phone" : "Enter your admission number"}
               spellCheck={false}
               autoCorrect="off"
               autoCapitalize="off"

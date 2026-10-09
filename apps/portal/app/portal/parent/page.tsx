@@ -12,9 +12,8 @@ interface ChildStudent {
   lastName?: string;
   user?: { firstName: string; lastName: string };
   classGroup: { level: { name: string }; name: string } | null;
+  schoolFee?: { feeAmount: number; paid: number; owing: number } | null;
   reportAverage?: number | null;
-  feeBalance?: string | number | null;
-  feeStatus?: string | null;
   attendancePct?: number | null;
   subjectCount?: number;
   subjects?: Array<{ id: string; name: string }>;
@@ -103,7 +102,7 @@ export default function ParentHomePage() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 16 }}>
             {children.map((c) => {
               const s = c.student;
-              const name = `${s.user?.firstName ?? ""} ${s.user?.lastName ?? ""}`.trim() || s.admissionNumber;
+              const name = `${s.user?.lastName ?? ""}, ${s.user?.firstName ?? ""}`.trim().replace(/^,\s*/, "") || s.admissionNumber;
               const className = s.classGroup ? `${s.classGroup.level.name} ${s.classGroup.name}`.trim() : "Not assigned";
               const section = s.classGroup?.level.name?.includes("JSS") || s.classGroup?.level.name?.includes("SSS") ? "SECONDARY" : "PRIMARY";
               const average = s.reportAverage;
@@ -171,10 +170,10 @@ export default function ParentHomePage() {
                       </div>
                     )}
 
-                    {s.feeBalance != null && Number(s.feeBalance) > 0 && (
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, background: "var(--duga-danger-soft)", borderRadius: 10, padding: "8px 12px" }}>
-                        <span style={{ fontSize: 12.5, color: "var(--duga-danger)", fontWeight: 700 }}>Fees owing</span>
-                        <span style={{ fontSize: 13.5, fontWeight: 800, color: "var(--duga-danger)" }}>{naira(s.feeBalance)}</span>
+                    {s.schoolFee && Number(s.schoolFee.feeAmount) > 0 && (
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, background: s.schoolFee.owing > 0 ? "var(--duga-danger-soft)" : "var(--duga-success-soft, #e9f7ef)", borderRadius: 10, padding: "8px 12px" }}>
+                        <span style={{ fontSize: 12.5, color: s.schoolFee.owing > 0 ? "var(--duga-danger)" : "var(--duga-success)", fontWeight: 700 }}>{s.schoolFee.owing > 0 ? "School fees owing" : "School fees paid"}</span>
+                        <span style={{ fontSize: 13.5, fontWeight: 800, color: s.schoolFee.owing > 0 ? "var(--duga-danger)" : "var(--duga-success)" }}>{naira(s.schoolFee.owing > 0 ? s.schoolFee.owing : s.schoolFee.feeAmount)}</span>
                       </div>
                     )}
 
@@ -192,24 +191,24 @@ export default function ParentHomePage() {
             })}
           </div>
 
-          {/* Two-column: outstanding fees + announcements */}
+          {/* Supplementary invoice balances + announcements */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 16 }}>
-            <Card title="Outstanding fees">
+            <Card title="Other fees (PTA, trips, etc.)">
               {openInvoices.length === 0 ? (
-                <EmptyState title="All fees are settled" hint="Great — there is nothing owing on your children's accounts." />
+                <EmptyState title="No other fees owing" hint="Core school-fee balances are shown on each child’s card above." />
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {openInvoices.map((inv) => (
                     <div key={inv.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, border: "1px solid var(--duga-border)", borderRadius: 10, padding: "10px 12px" }}>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 13.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {inv.student?.user?.firstName ? `${inv.student.user.firstName} ${inv.student.user.lastName}`.trim() : "Student"}
+                          {inv.student?.user?.firstName ? `${inv.student.user.lastName}, ${inv.student.user.firstName}`.trim() : "Student"}
                         </div>
                         <Badge tone={inv.status === "PARTIAL" ? "warning" : "danger"}>{inv.status}</Badge>
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <span style={{ fontWeight: 800, fontSize: 14 }}>{naira(inv.balance)}</span>
-                        <Link href="/portal/fees" className="duga-btn duga-btn--sm duga-btn--accent">Pay</Link>
+                        <Link href="/portal/fees" className="duga-btn duga-btn--sm duga-btn--outline">View details</Link>
                       </div>
                     </div>
                   ))}
