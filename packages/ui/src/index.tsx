@@ -174,7 +174,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
         <h1>{title}</h1>
         {subtitle && <p>{subtitle}</p>}
       </div>
-      {actions}
+      {actions && <div className="duga-page-head__actions">{actions}</div>}
     </div>
   );
 }

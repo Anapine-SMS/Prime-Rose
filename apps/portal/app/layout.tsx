@@ -26,7 +26,7 @@ const fredoka = Fredoka({
 
 export const metadata: Metadata = {
   title: { default: "School Portal", template: "%s | Prime Rose Academy Portal" },
-  description: "School portal for students, parents, teachers, administrators and the proprietor.",
+  description: "School portal for students, parents, teachers, administrators and the director.",
   manifest: "/manifest.json",
   icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
 };

@@ -32,7 +32,7 @@ export default function ReportsPage() {
 
   return (
     <div>
-      <PageHeader title="Reports" subtitle="Whole-school summary for the proprietor." />
+      <PageHeader title="Reports" subtitle="Whole-school summary for the director." />
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginBottom: 20 }}>
         <Stat label="Students" value={data.counts.studentCount} />

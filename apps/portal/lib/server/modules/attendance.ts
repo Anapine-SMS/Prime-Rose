@@ -99,6 +99,8 @@ export const attendanceModule: Module = {
     const isRangeView = role === "STUDENT" || role === "PARENT";
     const fromParam = ctx.query.get("from");
     const toParam = ctx.query.get("to");
+    const studentFilter = ctx.query.get("studentId");
+    const termId = ctx.query.get("termId");
     const date = ctx.query.get("date") ?? isoDay(new Date());
     const where: Record<string, unknown> = { schoolId };
     if (isRangeView) {
@@ -113,11 +115,24 @@ export const attendanceModule: Module = {
 
     // Role scoping
     let childIds: string[] | undefined;
+    let parentChildren: Array<{ id: string; name: string }> | undefined;
+    let terms: Array<{ id: string; name: string; startDate: Date | null; endDate: Date | null }> | undefined;
     if (role === "STUDENT") where.studentId = ctx.session.user.student!.id;
     if (role === "PARENT") {
-      const links = await prisma.studentParent.findMany({ where: { parentId: ctx.session.user.parent!.id }, select: { studentId: true } });
+      const links = await prisma.studentParent.findMany({
+        where: { parentId: ctx.session.user.parent!.id },
+        include: { student: { select: { id: true, user: { select: { firstName: true, lastName: true } } } } },
+      });
       childIds = links.map((l) => l.studentId);
-      where.studentId = { in: childIds };
+      parentChildren = links.map(({ student }) => ({ id: student.id, name: `${student.user.lastName}, ${student.user.firstName}` })).sort((a, b) => a.name.localeCompare(b.name));
+      if (studentFilter && !childIds.includes(studentFilter)) throw new Error("Select one of your linked children");
+      where.studentId = studentFilter ? studentFilter : { in: childIds };
+      terms = await prisma.term.findMany({ where: { schoolId }, select: { id: true, name: true, startDate: true, endDate: true }, orderBy: [{ startDate: "desc" }, { name: "asc" }] });
+      if (termId) {
+        const selectedTerm = terms.find((term) => term.id === termId);
+        if (!selectedTerm?.startDate || !selectedTerm.endDate) throw new Error("That term does not have attendance dates set");
+        where.date = { gte: selectedTerm.startDate, lte: selectedTerm.endDate };
+      }
     }
     if (role === "TEACHER") {
       const teacher = ctx.session.user.teacher!;
@@ -154,7 +169,7 @@ export const attendanceModule: Module = {
       byChild = childIds.map((id) => map.get(id)).filter((e): e is NonNullable<typeof e> => !!e);
     }
 
-    return { role, items: records, summary, byChild, date, isRangeView };
+    return { role, items: records, summary, byChild, children: parentChildren, terms, date, isRangeView };
   },
 
   // Take student attendance for a class/period

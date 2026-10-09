@@ -158,7 +158,7 @@ export function isOwnerOrAdmin(ctx: Ctx): boolean {
 
 export function requireOwnerOrAdmin(ctx: Ctx): void {
   if (!isOwnerOrAdmin(ctx)) {
-    const err = new Error("Only the proprietor or school admin can perform this action") as Error & { status?: number };
+    const err = new Error("Only the director or school admin can perform this action") as Error & { status?: number };
     err.status = 403;
     throw err;
   }
@@ -340,7 +340,7 @@ export async function ensureTeacher(ctx: Ctx): Promise<NonNullable<Ctx["session"
       userId: ctx.session.user.id,
       schoolId,
       staffNumber: `ADM-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
-      designation: ctx.session.user.role === "OWNER" ? "Proprietor" : "Administrator",
+      designation: ctx.session.user.role === "OWNER" ? "Director" : "Administrator",
     },
   });
 }

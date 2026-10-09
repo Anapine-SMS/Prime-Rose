@@ -1511,6 +1511,8 @@ body {
 /* Shared UI kit — bigger, bolder body and label text */
 .duga-page-head h1 { font-size: 24px; font-weight: 750; }
 .duga-page-head p { font-size: 14px; font-weight: 550; color: var(--duga-ink-2); }
+.duga-page-head__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.duga-page-head__actions > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .duga-card__title { font-size: 16px; font-weight: 750; }
 .duga-card__pad, .duga-card__body { font-size: 14px; font-weight: 520; }
 .duga-stat__label { font-size: 13px; font-weight: 650; color: var(--duga-ink-2); }
@@ -1734,6 +1736,10 @@ body {
   .results-component-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .results-component-row > :first-child { grid-column: 1 / -1; }
   .results-component-row > :last-child { grid-column: 1 / -1; justify-self: start; }
+  .duga-page-head { align-items: stretch !important; }
+  .duga-page-head > div:first-child { width: 100%; min-width: 0; }
+  .duga-page-head__actions { width: 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .duga-page-head__actions .duga-btn { flex: 1 1 135px; min-width: 0; max-width: 100%; white-space: normal; text-align: center; line-height: 1.2; }
 }
 @media (max-width: 420px) {
   .duga-ai { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }

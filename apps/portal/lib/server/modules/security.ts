@@ -234,7 +234,7 @@ export const securityModule: Module = {
     // The student's own QR payload, for printing on an ID card. Owner/admin
     // only — this is meant for administration, not general staff use.
     qrCode: async (ctx) => {
-      if (!isOwnerOrAdmin(ctx)) throw new Error("Only the proprietor or school admin can generate ID card codes");
+      if (!isOwnerOrAdmin(ctx)) throw new Error("Only the director or school admin can generate ID card codes");
       const schoolId = ctx.session.user.schoolId;
       const studentId = str(ctx.body.studentId) ?? ctx.id;
       if (!studentId) throw new Error("studentId required");

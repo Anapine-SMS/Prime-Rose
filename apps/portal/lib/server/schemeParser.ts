@@ -60,7 +60,7 @@ export interface SchemeChunk {
   pageEnd: number;
 }
 
-export function parseSchemeText(pagedText: string): SchemeChunk[] {
+export function parseSchemeText(pagedText: string, knownSubjects: string[] = []): SchemeChunk[] {
   // pagedText is a concatenation of "\n\n===== PAGE N =====\n<page text>"
   // blocks (see scheme.ts ingest). Split into individual pages first so each
   // chunk can carry an accurate page range.
@@ -79,8 +79,14 @@ export function parseSchemeText(pagedText: string): SchemeChunk[] {
     let charIndex = 0;
     for (const rawLine of lines) {
       const line = normalizeLine(rawLine);
-      if (/SCHEME\s*OF\s*WORK/i.test(line) && line.length < 120 && !isTocLine(line)) {
-        hits.push({ pageIndex, charIndex, header: line });
+      const normalizedLine = line.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const knownSubject = knownSubjects.find((subject) => {
+        const normalizedSubject = subject.toUpperCase().replace(/[^A-Z0-9]/g, "");
+        return normalizedSubject.length > 2 && normalizedLine.includes(normalizedSubject);
+      });
+      const looksLikeHeader = /SCHEME\s*OF\s*WORK/i.test(line) || (!!knownSubject && (LEVEL_PATTERN.test(line) || TERM_PATTERN.test(line)));
+      if (looksLikeHeader && line.length < 160 && !isTocLine(line)) {
+        hits.push({ pageIndex, charIndex, header: knownSubject ? line.replace(/SCHEME\s*OF\s*WORK/i, "") : line });
       }
       charIndex += rawLine.length + 1;
     }
@@ -110,7 +116,7 @@ export function parseSchemeText(pagedText: string): SchemeChunk[] {
     const termMatch = text.match(TERM_PATTERN);
     chunks.push({
       levelName: levelFromHeader(hit.header),
-      subjectName: subjectFromHeader(hit.header) || hit.header,
+      subjectName: knownSubjects.find((subject) => hit.header.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(subject.toUpperCase().replace(/[^A-Z0-9]/g, ""))) ?? (subjectFromHeader(hit.header) || hit.header),
       term: termMatch ? termMatch[1]!.toUpperCase() : null,
       text,
       pageStart: pages[hit.pageIndex]!.num,

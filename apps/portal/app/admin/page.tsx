@@ -13,11 +13,11 @@ interface RoleOption {
   img: string;
 }
 
-// Admin console: administrators and the proprietor only.
+// Admin console: administrators and the director only.
 const OPTIONS: RoleOption[] = [
   { role: "ADMIN", label: "Admin / Staff", desc: "Register, hostels, transport & reporting", img: "/images/logo.png" },
   { role: "BURSAR", label: "Bursar", desc: "Fees, payments and payroll", img: "/images/logo.png" },
-  { role: "OWNER", label: "Proprietor", desc: "Full control & oversight", img: "/images/logo.png" },
+  { role: "OWNER", label: "Director", desc: "Full control & oversight", img: "/images/logo.png" },
 ];
 
 export default function AdminLandingPage() {
@@ -48,7 +48,7 @@ export default function AdminLandingPage() {
             <img src="/images/logo.png" alt="Prime Rose & Unicorn Cosmopolitan Academy logo" />
           </Link>
           <h1>School Administration</h1>
-          <p>Restricted portal for administrators and the proprietor.</p>
+          <p>Restricted portal for administrators and the director.</p>
         </div>
 
         <div className="role-drop-field">
@@ -62,7 +62,7 @@ export default function AdminLandingPage() {
             </option>
             <option value="ADMIN">Admin / Staff</option>
             <option value="BURSAR">Bursar</option>
-            <option value="OWNER">Proprietor</option>
+            <option value="OWNER">Director</option>
           </select>
         </div>
 

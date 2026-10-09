@@ -964,7 +964,7 @@ export default function FeesPage() {
           <Select value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}>
             <option value="CASH">Cash</option>
             <option value="BANK_TRANSFER">Bank transfer</option>
-            <option value="TRANSFER">Transfer</option>
+            <option value="POS">POS</option>
             <option value="USSD">USSD</option>
           </Select>
         </Field>
@@ -1025,7 +1025,7 @@ export default function FeesPage() {
               <Select value={standaloneForm.method} onChange={(e) => setStandaloneForm({ ...standaloneForm, method: e.target.value })}>
                 <option value="CASH">Cash</option>
                 <option value="BANK_TRANSFER">Bank transfer</option>
-                <option value="TRANSFER">Transfer</option>
+                <option value="POS">POS</option>
                 <option value="USSD">USSD</option>
               </Select>
             </Field>

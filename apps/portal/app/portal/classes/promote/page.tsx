@@ -149,7 +149,7 @@ export default function PromoteStudentsPage() {
     return (
       <div>
         <PageHeader title="Promote students" />
-        <Alert tone="danger">Only the proprietor or school admin can promote students.</Alert>
+        <Alert tone="danger">Only the director or school admin can promote students.</Alert>
       </div>
     );
   }

@@ -177,7 +177,8 @@ export const schemeModule: Module = {
       const { PDFParse } = await import("pdf-parse");
       const parsed = await new PDFParse({ data: new Uint8Array(buffer) }).getText();
       const pagedText = parsed.pages.map((p) => `\n\n===== PAGE ${p.num} =====\n${stripNulBytes(p.text)}`).join("");
-      const rawChunks = parseSchemeText(pagedText);
+      const subjects = await prisma.subject.findMany({ where: { schoolId }, select: { name: true } });
+      const rawChunks = parseSchemeText(pagedText, subjects.map((subject) => subject.name).sort((a, b) => b.length - a.length));
       if (rawChunks.length === 0) throw new Error("Couldn't find any recognizable curriculum sections in this PDF");
 
       // Forward-fill a missing level tag from the nearest earlier chunk that

@@ -10,7 +10,7 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { siteHomeUrl } from "@/lib/client/site";
 
 const ROLES: Record<string, { label: string }> = {
-  OWNER: { label: "Proprietor" },
+  OWNER: { label: "Director" },
   ADMIN: { label: "Admin" },
   BURSAR: { label: "Bursar" },
   SECURITY: { label: "Security" },

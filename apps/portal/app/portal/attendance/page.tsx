@@ -20,6 +20,9 @@ interface ChildSummary {
   total: number;
 }
 
+interface AttendanceChild { id: string; name: string }
+interface AttendanceTerm { id: string; name: string; startDate: string | null; endDate: string | null }
+
 interface ClassOption {
   id: string;
   name: string;
@@ -48,6 +51,7 @@ function fmtDate(d: string) {
 }
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
+const localIso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
 // Mark or correct attendance, right on the same page the records are
 // viewed — two scopes share this:
@@ -258,6 +262,11 @@ export default function AttendancePage() {
   const [byChild, setByChild] = useState<ChildSummary[] | undefined>(undefined);
   const [isRangeView, setIsRangeView] = useState(false);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [parentChildId, setParentChildId] = useState("");
+  const [parentPeriod, setParentPeriod] = useState<"day" | "week" | "term">("week");
+  const [children, setChildren] = useState<AttendanceChild[]>([]);
+  const [terms, setTerms] = useState<AttendanceTerm[]>([]);
+  const [termId, setTermId] = useState("");
   const [classGroupId, setClassGroupId] = useState("");
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -266,20 +275,36 @@ export default function AttendancePage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const d = await api<{ role: string; items: RecordRow[]; summary: Record<string, number>; byChild?: ChildSummary[]; isRangeView: boolean }>("attendance", {
-        query: { date, classGroupId: classGroupId || undefined },
+      const selectedDate = new Date(`${date}T00:00:00`);
+      let from = date;
+      let to = date;
+      if (parentPeriod === "week") {
+        const weekday = (selectedDate.getDay() + 6) % 7;
+        const monday = new Date(selectedDate);
+        monday.setDate(selectedDate.getDate() - weekday);
+        const sunday = new Date(monday);
+        sunday.setDate(monday.getDate() + 6);
+        from = localIso(monday);
+        to = localIso(sunday);
+      }
+      const d = await api<{ role: string; items: RecordRow[]; summary: Record<string, number>; byChild?: ChildSummary[]; children?: AttendanceChild[]; terms?: AttendanceTerm[]; isRangeView: boolean }>("attendance", {
+        query: { date, classGroupId: classGroupId || undefined, ...(role === "PARENT" ? { studentId: parentChildId || undefined, ...(parentPeriod === "term" ? { termId: termId || undefined } : { from, to }) } : {}) },
       });
       setRole(d.role);
       setItems(d.items);
       setSummary(d.summary);
       setByChild(d.byChild);
+      setChildren(d.children ?? []);
+      if (d.children?.length && !parentChildId) setParentChildId(d.children[0].id);
+      setTerms(d.terms ?? []);
+      if (d.terms?.length && !termId) setTermId(d.terms.find((term) => term.startDate && term.endDate)?.id ?? "");
       setIsRangeView(d.isRangeView);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setLoading(false);
     }
-  }, [date, classGroupId]);
+  }, [date, classGroupId, parentChildId, parentPeriod, termId, role]);
 
   useEffect(() => {
     load();
@@ -297,7 +322,7 @@ export default function AttendancePage() {
 
   const title = isParent ? "Children's Attendance" : isStudent ? "My Attendance" : isAdmin ? "Attendance Management" : "Attendance";
   const subtitle = isParent
-    ? "Your children's attendance over the last 30 days."
+    ? "Choose a child and attendance period."
     : isStudent
       ? "Your attendance over the last 30 days."
       : isAdmin
@@ -328,7 +353,29 @@ export default function AttendancePage() {
         </div>
       )}
 
-      {isParent && byChild && byChild.length > 0 && (
+      {isParent && (
+        <div className="duga-attend-controls" style={{ marginBottom: 16 }}>
+          <Select value={parentChildId} onChange={(e) => setParentChildId(e.target.value)}>
+            <option value="">All children</option>
+            {children.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
+          </Select>
+          <Select value={parentPeriod} onChange={(e) => setParentPeriod(e.target.value as "day" | "week" | "term")}>
+            <option value="day">By day</option>
+            <option value="week">By week</option>
+            <option value="term">By term</option>
+          </Select>
+          {parentPeriod === "term" ? (
+            <Select value={termId} onChange={(e) => setTermId(e.target.value)}>
+              <option value="">Select a term</option>
+              {terms.filter((term) => term.startDate && term.endDate).map((term) => <option key={term.id} value={term.id}>{term.name}</option>)}
+            </Select>
+          ) : (
+            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          )}
+        </div>
+      )}
+
+      {isParent && byChild && byChild.length > 0 && !parentChildId && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 14, marginBottom: 20 }}>
           {byChild.map((c) => {
             const present = c.summary.PRESENT ?? 0;

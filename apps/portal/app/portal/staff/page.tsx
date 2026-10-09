@@ -181,7 +181,7 @@ export default function StaffPage() {
     <div>
       <PageHeader
         title="Staff"
-        subtitle="Teachers, administrators, bursars and the proprietor."
+        subtitle="Teachers, administrators, bursars and the director."
         actions={canAddStaff ? <Button onClick={() => { setEditing(null); setForm({}); setSelectedSubjectIds([]); setSelectedSections([]); setOpen(true); }}><Icon name="plus" size={16} /> Add staff</Button> : undefined}
       />
       {error && <Alert tone="danger">{error}</Alert>}
