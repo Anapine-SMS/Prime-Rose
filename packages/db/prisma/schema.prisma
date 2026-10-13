@@ -125,7 +125,6 @@ enum FeeApplicability {
 enum PaymentMethod {
   CARD
   BANK_TRANSFER
-  POS
   USSD
   TRANSFER
   CASH
