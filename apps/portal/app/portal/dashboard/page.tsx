@@ -103,6 +103,7 @@ export default function DashboardPage() {
             <Stat label="Bursar staff" value={data.counts?.staff?.bursar} />
             <Stat label="Security staff" value={data.counts?.staff?.security} />
             <Stat label="Classes" value={data.counts?.classCount} />
+            {data.schoolFeeSummary && <Stat label="School fees billed" value={naira(data.schoolFeeSummary.total)} />}
             {data.schoolFeeSummary && <Stat label="School fees collected" value={naira(data.schoolFeeSummary.paid)} tone="success" />}
             {data.schoolFeeSummary && <Stat label="School fees owing" value={naira(data.schoolFeeSummary.owing)} tone="danger" />}
             <Stat label="New applications" value={data.counts?.applications} tone="info" />
@@ -334,7 +335,7 @@ export default function DashboardPage() {
               <>
                 <Stat label="School fees collected" value={naira(data.schoolFeeSummary.paid)} tone="success" />
                 <Stat label="School fees owing" value={naira(data.schoolFeeSummary.owing)} tone="danger" />
-                <Stat label="Total school fees expected" value={naira(data.schoolFeeSummary.total)} />
+                <Stat label="School fees billed" value={naira(data.schoolFeeSummary.total)} />
                 <Stat label="Students owing" value={data.counts?.owing ?? 0} tone="info" />
               </>
             ) : (

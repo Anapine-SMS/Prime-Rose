@@ -75,7 +75,7 @@ export default function StudentsArchivePage() {
     <div>
       <PageHeader
         title="Students Archive"
-        subtitle="Withdrawn students — kept on record, not deleted, and never shown in the active class lists. Reinstate one to bring them back into their class."
+        subtitle="Reinstate a withdrawn student to return them to active class lists."
         actions={
           <Link href="/portal/students" className="duga-btn duga-btn--outline duga-btn--sm">
             <Icon name="back" size={14} /> Back to Students

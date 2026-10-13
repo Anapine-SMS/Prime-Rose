@@ -105,7 +105,7 @@ export default function GalleryAdminPage() {
     <div>
       <PageHeader
         title="Website gallery"
-        subtitle="Exactly the photos on the website's Gallery page. Upload, caption, move between schools or remove them here — the website updates straight away."
+        subtitle="Manage the photos shown on the website gallery."
       />
       {error && <Alert tone="danger">{error}</Alert>}
 

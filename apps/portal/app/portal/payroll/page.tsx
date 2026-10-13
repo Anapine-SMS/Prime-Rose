@@ -115,7 +115,7 @@ export default function PayrollPage() {
   } />
     {role === "OWNER" && <Card title="Bursar access" style={{ marginBottom: 16 }}><p>The bursar can manage fees and payroll only when you grant access.</p><Button variant={bursarAccess ? "outline" : "primary"} onClick={toggleBursar}>{bursarAccess ? "Remove bursar finance access" : "Grant bursar finance access"}</Button></Card>}
     {canManagePayroll && <Card title="Attendance & penalty rules" style={{ marginBottom: 16 }}>
-      <p>Late days are pulled automatically from real clock-in records when payroll is generated — a staff member counts as late on any day they clock in after this time. A day they never clock in at all is an absence, not lateness, and never counts here. The late penalty is one school-wide amount that applies to every staff member the same way.</p>
+      <p>Late days use clock-in records, and one school-wide penalty applies to all staff.</p>
       <div style={{ display: "flex", alignItems: "flex-end", gap: 10, flexWrap: "wrap" }}>
         <Field label="Staff must clock in by"><Input type="time" value={lateTimeDraft} onChange={e => setLateTimeDraft(e.target.value)} /></Field>
         <Field label="Late penalty per day (₦)"><Input type="number" min={0} value={latePenaltyDraft} onChange={e => setLatePenaltyDraft(e.target.value)} /></Field>

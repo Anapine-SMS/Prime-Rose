@@ -179,6 +179,14 @@ export default function FeesPage() {
   const [standaloneForm, setStandaloneForm] = useState({ amount: "", method: "CASH", coversTo: "" });
   const [standaloneBusy, setStandaloneBusy] = useState(false);
   const isStaff = role === "OWNER" || role === "ADMIN" || role === "BURSAR";
+  const schoolFeeTotals = schoolFeeStudents.reduce(
+    (totals, student) => ({
+      billed: totals.billed + Number(student.schoolFee.feeAmount || 0),
+      collected: totals.collected + Number(student.schoolFee.paid || 0),
+      owing: totals.owing + Number(student.schoolFee.owing || 0),
+    }),
+    { billed: 0, collected: 0, owing: 0 },
+  );
   const { section } = useSection();
 
   const load = useCallback(async () => {
@@ -523,14 +531,14 @@ export default function FeesPage() {
         title={role === "PARENT" ? "Children's Fees" : role === "STUDENT" ? "My Fees" : "Fees & payments"}
         subtitle={
           role === "PARENT"
-            ? "Core school fees and any other fees for each of your children. Payments are made at the school office."
+            ? "View each child’s school fees and invoice balance."
             : role === "STUDENT"
               ? "Your invoices, balance and installment plan."
-              : "Other fees (PTA levy, excursions, etc.) via invoices — core school fees are set per student on the Students page."
+              : "Manage school fees and supplementary fee invoices."
         }
         actions={
           isStaff ? (
-            <div style={{ display: "flex", gap: 8 }}>
+            <div className="fees-header-actions" style={{ display: "flex", gap: 8 }}>
               <Button variant="outline" onClick={() => openSetup("type")}><Icon name="plus" size={16} /> Add fee type</Button>
               <Button variant="outline" onClick={sendReminders}><Icon name="notifications" size={16} /> Send reminders</Button>
               <Button variant="outline" onClick={openStandalonePayment}><Icon name="plus" size={16} /> Record school-fee payment</Button>
@@ -540,10 +548,18 @@ export default function FeesPage() {
         }
       />
 
+      {isStaff && (
+        <div className="portal-metrics" style={{ marginBottom: 20 }}>
+          <Stat label="School fees billed" value={naira(schoolFeeTotals.billed)} />
+          <Stat label="School fees collected" value={naira(schoolFeeTotals.collected)} tone="success" />
+          <Stat label="School fees owing" value={naira(schoolFeeTotals.owing)} tone="danger" />
+        </div>
+      )}
+
       {role === "PARENT" && schoolFeeStudents.length > 0 && (
         <Card title="Core school fees" style={{ marginBottom: 20 }}>
           <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 12 }}>
-            Current school-fee balances from the school ledger. Please make payments at the school office.
+            School fee balances from the ledger; pay at the school office.
           </div>
           <Table headers={["Student", "Class", "School fee", "Paid", "Owing"]}>
             {schoolFeeStudents.map((s) => (
@@ -590,7 +606,7 @@ export default function FeesPage() {
       {isStaff && schoolFeeStudents.length > 0 && (
         <Card title={`School fees — ${schoolFeeStudents.length} student${schoolFeeStudents.length === 1 ? "" : "s"} with a fee set`} style={{ marginBottom: 20 }}>
           <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 10 }}>
-            Every student with a core school fee set (via &quot;Set school fees&quot; on the Students page) — what they&apos;ve paid and what they still owe, grouped by class. This is exactly what the dashboard&apos;s totals are built from; use it to check any figure there against the actual students behind it.
+            Students with school fees set, grouped by class.
           </div>
           {Array.from(
             [...schoolFeeStudents]
@@ -798,7 +814,7 @@ export default function FeesPage() {
         <>
           <Card title="Fee types (other fees)" style={{ marginTop: 20 }}>
             <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 12 }}>
-              For supplementary fees only — PTA levy, excursions, uniforms, and the like — never the core school fee, which is set per student on the Students page instead. A fee type is just a named category; attach an actual ₦ amount to it per class/term under &quot;Fee structures&quot; below.
+              Create a supplementary fee category, then set its amount under Fee structures.
             </div>
             {feeTypes.length === 0 ? (
               <EmptyState title="No fee types yet" hint="Add fee types (e.g. Tuition, Transport) then attach amounts per class." />
@@ -824,7 +840,7 @@ export default function FeesPage() {
 
           <Card title="Fee structures" style={{ marginTop: 20 }}>
             <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 12 }}>
-              This is where the actual ₦ amounts live — each row attaches one fee type to an amount, scoped to a term, class/level/section, and boarding-or-day. &quot;Generate invoices&quot; above bills students using whichever of these rows apply to them.
+              Set each fee amount and the classes or term it applies to.
             </div>
             {feeStructures.length === 0 ? (
               <EmptyState title="No fee structures yet" hint="Attach an amount to a fee type for a class, level, section or term." />
@@ -861,7 +877,7 @@ export default function FeesPage() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Generate other-fee invoices">
         <Alert tone="info">
-          For supplementary fees only (PTA levy, excursions, etc.) — never the core school fee, which is set per student on the Students page and never needs an invoice. Bills every active student in the selected term (or just one class) using the amounts set up under &quot;Fee structures&quot; below. Students who already have an invoice for this term are skipped, so this is safe to run again later.
+          Generate supplementary fee invoices for active students in the selected term or class.
         </Alert>
         <Field label="Term" required>
           <Select value={form.termId ?? ""} onChange={(e) => setForm({ ...form, termId: e.target.value })}>
