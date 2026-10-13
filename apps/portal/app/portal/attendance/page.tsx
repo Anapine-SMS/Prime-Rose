@@ -295,7 +295,8 @@ export default function AttendancePage() {
       setSummary(d.summary);
       setByChild(d.byChild);
       setChildren(d.children ?? []);
-      if (d.children?.length && !parentChildId) setParentChildId(d.children[0].id);
+      const firstChild = d.children?.[0];
+      if (firstChild && !parentChildId) setParentChildId(firstChild.id);
       setTerms(d.terms ?? []);
       if (d.terms?.length && !termId) setTermId(d.terms.find((term) => term.startDate && term.endDate)?.id ?? "");
       setIsRangeView(d.isRangeView);
