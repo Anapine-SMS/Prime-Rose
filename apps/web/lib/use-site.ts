@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { portalUrl } from "@/lib/content";
+import { portalUrl, siteUrl } from "@/lib/content";
 import { mergeContent, type SiteContentData, type SiteSchoolInfo, type ApplicationFieldDef, DEFAULT_APPLICATION_FORM } from "@/lib/site-data";
-import { WEB_PAGE_SLUGS, WEB_FEATURE_IDS } from "@duga/core";
+import { DEFAULT_GALLERY, WEB_PAGE_SLUGS, WEB_FEATURE_IDS } from "@duga/core";
 
 export interface SiteGalleryItem {
   id: string;
@@ -55,8 +55,16 @@ export interface SiteContent {
 }
 
 export function useSiteContent(): SiteContent {
+  const localGallery: SiteGalleryItem[] = DEFAULT_GALLERY.map((photo, i) => ({
+    ...photo,
+    id: `local-default-${i}`,
+    url: `${siteUrl}${photo.url}`,
+    createdAt: new Date(0).toISOString(),
+  }));
   const [state, setState] = useState<SiteContent>({
-    gallery: [],
+    // Keep the built-in school albums available if the portal API is down.
+    // The API response replaces these with the editable gallery when it loads.
+    gallery: localGallery,
     news: [],
     school: null,
     content: mergeContent(null),
@@ -70,7 +78,10 @@ export function useSiteContent(): SiteContent {
     let alive = true;
     const absolute = (u?: string | null) => {
       if (!u) return "";
-      return /^https?:\/\//.test(u) ? u : `${portalUrl}${u}`;
+      if (/^https?:\/\//.test(u)) return u;
+      // Built-in site images belong to this website's static assets. Other
+      // relative paths are portal uploads and remain rooted at the portal.
+      return u.startsWith("/images/") ? `${siteUrl}${u}` : `${portalUrl}${u}`;
     };
     fetch(`${portalUrl}/api/public/site`, { cache: "no-store" })
       .then((r) => r.json())
