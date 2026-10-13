@@ -23,6 +23,7 @@ export interface ReportCardPdfSchool {
   address: string | null;
   phone?: string | null;
   logoUrl: string | null;
+  sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null };
 }
 
 export interface ReportCardPdfConfig {
@@ -745,8 +746,10 @@ async function buildReportCardCanvas(
   gradeBands: ReportCardPdfGradeBand[],
 ): Promise<HTMLCanvasElement> {
   const brand = brandFor(card.section ?? card.sheet?.section ?? config.sectionLabel);
+  const section = card.section ?? card.sheet?.section ?? config.sectionLabel;
+  const sectionKey = brand === UNICORN ? "SECONDARY" : "PRIMARY";
   const [logo, photo, formSig, headSig] = await Promise.all([
-    config.showLogo ? toDataUrl(brand.logo) : Promise.resolve(null),
+    config.showLogo ? toDataUrl(school.sectionLogos?.[sectionKey] ?? school.logoUrl ?? brand.logo) : Promise.resolve(null),
     toDataUrl(card.student.photoUrl ?? null),
     toDataUrl(card.formMasterSignatureUrl ?? null),
     toDataUrl(card.principalSignatureUrl ?? null),

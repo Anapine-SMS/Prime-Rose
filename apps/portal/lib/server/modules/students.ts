@@ -554,10 +554,14 @@ export const studentsModule: Module = {
         orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
       });
       if (students.length === 0) throw new Error("No active students found");
-      const [school, theme] = await Promise.all([
+      const [school, theme, sectionLogosSetting] = await Promise.all([
         prisma.school.findUnique({ where: { id: schoolId }, select: { name: true, shortName: true, address: true, phone: true, logoUrl: true } }),
         readIdCardTheme(schoolId),
+        prisma.schoolSetting.findUnique({ where: { schoolId_key: { schoolId, key: "sectionLogos" } }, select: { value: true } }),
       ]);
+      const sectionLogos = sectionLogosSetting?.value && typeof sectionLogosSetting.value === "object"
+        ? sectionLogosSetting.value as { PRIMARY?: string | null; SECONDARY?: string | null }
+        : {};
       const cards = await Promise.all(
         students.map(async (s) => ({
           studentId: s.id,
@@ -572,7 +576,7 @@ export const studentsModule: Module = {
           code: await signGateToken(s.id, schoolId),
         })),
       );
-      return { school, cards, theme };
+      return { school: school ? { ...school, sectionLogos } : null, cards, theme };
     },
 
     idCardTheme: async (ctx) => {

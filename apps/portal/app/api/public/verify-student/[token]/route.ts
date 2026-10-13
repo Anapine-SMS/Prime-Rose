@@ -22,7 +22,13 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ token: 
       return NextResponse.json({ ok: false, error: "No matching student record." }, { status: 404 });
     }
 
-    const school = await prisma.school.findUnique({ where: { id: claims.schoolId }, select: { name: true, shortName: true, logoUrl: true } });
+    const [school, sectionLogosSetting] = await Promise.all([
+      prisma.school.findUnique({ where: { id: claims.schoolId }, select: { name: true, shortName: true, logoUrl: true } }),
+      prisma.schoolSetting.findUnique({ where: { schoolId_key: { schoolId: claims.schoolId, key: "sectionLogos" } }, select: { value: true } }),
+    ]);
+    const sectionLogos = sectionLogosSetting?.value && typeof sectionLogosSetting.value === "object"
+      ? sectionLogosSetting.value as { PRIMARY?: string | null; SECONDARY?: string | null }
+      : {};
 
     return NextResponse.json({
       ok: true,
@@ -34,7 +40,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ token: 
         className: student.classGroup ? `${student.classGroup.level.name} ${student.classGroup.name}` : null,
         section: student.section,
         photoUrl: student.photoUrl,
-        school,
+        school: school ? { ...school, sectionLogos } : null,
       },
     });
   } catch (e) {

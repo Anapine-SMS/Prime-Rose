@@ -26,11 +26,12 @@ function BrandedShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function BrandMark() {
+function BrandMark({ sectionLogos }: { sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null } }) {
   const brand = useResolvedBrand();
   const name = brand === "secondary" ? "Unicorn Cosmopolitan" : "Prime Rose";
   const sub = brand === "secondary" ? "College Portal" : "Academy Portal";
-  const logo = brand === "secondary" ? "/images/logo-unicorn.png" : "/images/logo-prime-rose.png";
+  const section = brand === "secondary" ? "SECONDARY" : "PRIMARY";
+  const logo = sectionLogos?.[section] || (brand === "secondary" ? "/images/logo-unicorn.png" : "/images/logo-prime-rose.png");
   return (
     <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label={`${name} home`} className="portal-topnav__brand">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -429,6 +430,7 @@ interface ShellUser {
   name: string;
   role: Role;
   schoolId: string;
+  sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null };
   photoUrl?: string | null;
   designation?: string | null;
   financeAccess?: boolean;
@@ -684,7 +686,7 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
       <BrandedShell>
       <header className="portal-topnav">
         <div className="portal-topnav__row">
-          <BrandMark />
+          <BrandMark sectionLogos={user.sectionLogos} />
 
           <button className="portal-topnav__burger" onClick={() => setMobileNavOpen((v) => !v)} aria-label="Toggle menu" aria-expanded={mobileNavOpen}>
             <Icon name={mobileNavOpen ? "close" : "menu"} size={20} />

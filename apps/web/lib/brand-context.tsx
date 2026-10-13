@@ -27,7 +27,7 @@ const DEFAULT_BLOCKS = normalizeSiteBlocks(null);
 // is a deliberate click, not something that persists across visits. The
 // website's editable content (both schools) is fetched once by the root
 // layout and handed down here, so any component can read its own section.
-export function BrandProvider({ children, blocks }: { children: ReactNode; blocks?: SiteBlocks }) {
+export function BrandProvider({ children, blocks, sectionLogos }: { children: ReactNode; blocks?: SiteBlocks; sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null } }) {
   const [brand, setBrand] = useState<BrandKey>("PRIMARY");
   // ?school=unicorn (used by the portal's "View page" link) opens that school.
   useEffect(() => {
@@ -35,8 +35,28 @@ export function BrandProvider({ children, blocks }: { children: ReactNode; block
     if (school === "unicorn" || school === "secondary") setBrand("SECONDARY");
   }, []);
   const value = useMemo(() => ({ brand, setBrand }), [brand]);
+  const configuredBlocks = useMemo(() => {
+    if (!blocks || (!sectionLogos?.PRIMARY && !sectionLogos?.SECONDARY)) return blocks ?? DEFAULT_BLOCKS;
+    return {
+      ...blocks,
+      PRIMARY: {
+        ...blocks.PRIMARY,
+        site: {
+          ...blocks.PRIMARY.site,
+          identity: { hidden: blocks.PRIMARY.site?.identity?.hidden ?? false, values: { ...blocks.PRIMARY.site?.identity?.values, logo: sectionLogos.PRIMARY || blockText(blocks.PRIMARY.site?.identity, "logo") } },
+        },
+      },
+      SECONDARY: {
+        ...blocks.SECONDARY,
+        site: {
+          ...blocks.SECONDARY.site,
+          identity: { hidden: blocks.SECONDARY.site?.identity?.hidden ?? false, values: { ...blocks.SECONDARY.site?.identity?.values, logo: sectionLogos.SECONDARY || blockText(blocks.SECONDARY.site?.identity, "logo") } },
+        },
+      },
+    };
+  }, [blocks, sectionLogos]);
   return (
-    <SiteBlocksContext.Provider value={blocks ?? DEFAULT_BLOCKS}>
+    <SiteBlocksContext.Provider value={configuredBlocks}>
       <BrandContext.Provider value={value}>
         <div data-brand={brand === "SECONDARY" ? "secondary" : "primary"}>{children}</div>
       </BrandContext.Provider>

@@ -9,6 +9,7 @@ export interface IdCardSchool {
   address: string | null;
   phone: string | null;
   logoUrl: string | null;
+  sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null };
 }
 
 export interface IdCardStudent {
@@ -116,7 +117,9 @@ export async function downloadIdCardsPdf(
   const s = (n: number) => n * scale; // scale a mm/pt value
 
   const doc = new jsPDF({ unit: "mm", format: [CARD_W, CARD_H], orientation: "portrait" });
-  const logoDataUrl = config.showLogo ? await toDataUrl(school.logoUrl) : null;
+  const logoDataBySection = config.showLogo
+    ? Object.fromEntries(await Promise.all((["PRIMARY", "SECONDARY"] as const).map(async (section) => [section, await toDataUrl(school.sectionLogos?.[section] ?? school.logoUrl)]))) as Record<string, string | null>
+    : {};
   const { primary, accent, inkColor, mutedColor } = config;
 
   // Subtle faceted-glass background — a handful of large, low-contrast
@@ -161,7 +164,7 @@ export async function downloadIdCardsPdf(
   // brand mark) since a school's full legal name routinely overflows a
   // narrow card — the full name still appears, in small print, wrapped and
   // measured dynamically so it can never overlap what follows it.
-  function header() {
+  function header(logoDataUrl: string | null) {
     backgroundTexture();
     cornerTriangle("tl");
     cornerTriangle("br");
@@ -200,6 +203,7 @@ export async function downloadIdCardsPdf(
 
   let first = true;
   for (const st of students) {
+    const logoDataUrl = logoDataBySection[st.section] ?? await toDataUrl(school.logoUrl);
     const [photoDataUrl, qrDataUrl] = await Promise.all([
       toDataUrl(st.photoUrl),
       config.showQrCode ? QRCode.toDataURL(verifyUrl(st.code), { width: 240, margin: 1, color: { dark: primary } }) : Promise.resolve(null),
@@ -209,7 +213,7 @@ export async function downloadIdCardsPdf(
     if (!first) doc.addPage([CARD_W, CARD_H], "portrait");
     first = false;
 
-    let y = header();
+    let y = header(logoDataUrl);
 
     const photoR = s(10);
     const photoCx = CARD_W / 2;
@@ -293,7 +297,7 @@ export async function downloadIdCardsPdf(
 
     // ---- Back ----
     doc.addPage([CARD_W, CARD_H], "portrait");
-    let by = header();
+    let by = header(logoDataUrl);
     by += s(4);
     doc.setTextColor(primary);
     doc.setFont("helvetica", "bold");

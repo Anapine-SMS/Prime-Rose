@@ -65,7 +65,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <div className="mkt-grain" aria-hidden="true" />
         {website.enabled ? (
-          <BrandProvider blocks={site}>
+          <BrandProvider blocks={site} sectionLogos={schoolInfo?.sectionLogos}>
             <div className="mkt-shell">
               <SiteHeader />
               <main className="mkt-main">{children}</main>

@@ -37,6 +37,7 @@ interface RestrictionsConfig {
 
 interface SettingsData {
   school: { id: string; name: string; shortName: string; phone: string | null; email: string | null; address: string | null; logoUrl: string | null };
+  sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null };
   subscription: { plan: string; status: string; expiresAt: string | null } | null;
   terms: Term[];
   sessions?: SessionOpt[];
@@ -78,13 +79,15 @@ export default function SettingsPage() {
   const [datesTarget, setDatesTarget] = useState<Term | null>(null);
   const [datesForm, setDatesForm] = useState<{ startDate: string; endDate: string; feesDueDate: string }>({ startDate: "", endDate: "", feesDueDate: "" });
   const [datesBusy, setDatesBusy] = useState(false);
-  const [uploadingLogo, setUploadingLogo] = useState(false);
-  const logoInputRef = useRef<HTMLInputElement>(null);
+  const [sectionLogos, setSectionLogos] = useState<{ PRIMARY?: string | null; SECONDARY?: string | null }>({});
+  const [uploadingLogo, setUploadingLogo] = useState<"PRIMARY" | "SECONDARY" | null>(null);
+  const logoInputRefs = useRef<Record<"PRIMARY" | "SECONDARY", HTMLInputElement | null>>({ PRIMARY: null, SECONDARY: null });
 
   useEffect(() => {
     api<SettingsData>("settings")
       .then((d) => {
         setData(d);
+        setSectionLogos(d.sectionLogos ?? {});
         setForm({
           name: d.school.name,
           shortName: d.school.shortName,
@@ -187,9 +190,9 @@ export default function SettingsPage() {
     }
   }
 
-  async function uploadLogo(file: File | undefined) {
+  async function uploadLogo(section: "PRIMARY" | "SECONDARY", file: File | undefined) {
     if (!file) return;
-    setUploadingLogo(true);
+    setUploadingLogo(section);
     setError(null);
     try {
       const fd = new FormData();
@@ -197,13 +200,14 @@ export default function SettingsPage() {
       const res = await fetch("/api/upload?purpose=school-logo", { method: "POST", body: fd });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error || "Upload failed");
-      setForm((f) => ({ ...f, logoUrl: json.data.url }));
-      await api("settings", { method: "PATCH", body: { logoUrl: json.data.url } });
+      const next = { ...sectionLogos, [section]: json.data.url };
+      await api("settings/saveSectionLogos", { method: "POST", body: { sectionLogos: next } });
+      setSectionLogos(next);
       setSaved(true);
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setUploadingLogo(false);
+      setUploadingLogo(null);
     }
   }
 
@@ -238,20 +242,29 @@ export default function SettingsPage() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 18 }}>
         <div>
           <Card title="School profile">
-            <Field label="School logo" hint="Shown on ID cards, report cards, and the public site. Square images work best.">
-              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                {form.logoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={form.logoUrl} alt="School logo" style={{ width: 56, height: 56, objectFit: "contain", borderRadius: 8, border: "1px solid var(--duga-border)", background: "#fff" }} />
-                ) : (
-                  <div style={{ width: 56, height: 56, borderRadius: 8, border: "1px dashed var(--duga-border)", display: "grid", placeItems: "center", fontSize: 11, color: "var(--duga-muted)", textAlign: "center" }}>
-                    No logo
-                  </div>
-                )}
-                <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={(e) => uploadLogo(e.target.files?.[0])} />
-                <Button type="button" variant="outline" size="sm" loading={uploadingLogo} onClick={() => logoInputRef.current?.click()}>
-                  {form.logoUrl ? "Change logo" : "Upload logo"}
-                </Button>
+            <Field label="School logos" hint="Upload each section’s logo for ID and report cards.">
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12 }}>
+                {(["PRIMARY", "SECONDARY"] as const).map((section) => {
+                  const label = section === "PRIMARY" ? "Prime Rose" : "Unicorn Cosmopolitan";
+                  const logoUrl = sectionLogos[section];
+                  return (
+                    <div key={section} style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, border: "1px solid var(--duga-border)", borderRadius: 10 }}>
+                      {logoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={logoUrl} alt={`${label} logo`} style={{ width: 56, height: 56, objectFit: "contain", borderRadius: 8, border: "1px solid var(--duga-border)", background: "#fff" }} />
+                      ) : (
+                        <div style={{ width: 56, height: 56, borderRadius: 8, border: "1px dashed var(--duga-border)", display: "grid", placeItems: "center", fontSize: 10, color: "var(--duga-muted)", textAlign: "center" }}>No logo</div>
+                      )}
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{label}</div>
+                        <input ref={(el) => { logoInputRefs.current[section] = el; }} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={(e) => uploadLogo(section, e.target.files?.[0])} />
+                        <Button type="button" variant="outline" size="sm" loading={uploadingLogo === section} onClick={() => logoInputRefs.current[section]?.click()}>
+                          {logoUrl ? "Change logo" : "Upload logo"}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </Field>
             <Field label="School name"><Input value={form.name ?? ""} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>

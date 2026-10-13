@@ -11,7 +11,7 @@ interface VerifyResponse {
   className: string | null;
   section: string;
   photoUrl: string | null;
-  school: { name: string; shortName: string; logoUrl: string | null } | null;
+  school: { name: string; shortName: string; logoUrl: string | null; sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null } } | null;
 }
 
 // Public, unauthenticated: what an ordinary camera or QR app shows when it
@@ -58,13 +58,14 @@ export default function VerifyStudentPage() {
 
   const primary = "#1e3a5f";
   const accent = "#c8a448";
+  const schoolLogo = data.school?.sectionLogos?.[data.section === "SECONDARY" ? "SECONDARY" : "PRIMARY"] || data.school?.logoUrl;
 
   return wrap(
     <div style={{ background: "#fff", borderRadius: 16, overflow: "hidden", boxShadow: "0 10px 30px rgba(0,0,0,.1)" }}>
       <div style={{ background: primary, padding: "18px 20px", display: "flex", alignItems: "center", gap: 10 }}>
-        {data.school?.logoUrl ? (
+        {schoolLogo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={data.school.logoUrl} alt="" style={{ width: 30, height: 30, borderRadius: 6, objectFit: "contain", background: "#fff" }} />
+          <img src={schoolLogo} alt="" style={{ width: 30, height: 30, borderRadius: 6, objectFit: "contain", background: "#fff" }} />
         ) : null}
         <div style={{ color: "#fff", fontWeight: 800, fontSize: 14, letterSpacing: 0.3 }}>{data.school?.name ?? "PRA"}</div>
       </div>

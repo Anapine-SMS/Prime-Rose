@@ -15,6 +15,7 @@ export interface SiteSchoolInfo {
   phone: string | null;
   email: string | null;
   logoUrl: string | null;
+  sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null };
 }
 
 export interface SiteWebsiteConfig {

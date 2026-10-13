@@ -6,6 +6,8 @@ import { can } from "../helpers";
 const SCHOOL_DAYS_KEY = "schoolDays";
 const RESTRICTIONS_KEY = "restrictions";
 const PERIOD_TEMPLATE_KEY = "periodTemplate";
+const SECTION_LOGOS_KEY = "sectionLogos";
+type SectionLogos = { PRIMARY?: string | null; SECONDARY?: string | null };
 
 export interface SchoolDaysConfig {
   /** Weekly pattern — keys are ISO weekday names (monday..sunday). */
@@ -78,6 +80,7 @@ export const settingsModule: Module = {
     can(ctx, "settings:manage");
     const school = await prisma.school.findUnique({ where: { id: ctx.session.user.schoolId } });
     const settings = await prisma.schoolSetting.findMany({ where: { schoolId: ctx.session.user.schoolId } });
+    const sectionLogos = await readSetting<SectionLogos>(ctx.session.user.schoolId, SECTION_LOGOS_KEY, {});
     const subscription = await prisma.subscription.findUnique({ where: { schoolId: ctx.session.user.schoolId } });
     const terms = await prisma.term.findMany({ where: { schoolId: ctx.session.user.schoolId }, include: { session: true }, orderBy: [{ session: { createdAt: "desc" } }, { termNumber: "asc" }] });
     const sessions = await prisma.academicSession.findMany({ where: { schoolId: ctx.session.user.schoolId }, orderBy: { createdAt: "desc" } });
@@ -113,6 +116,7 @@ export const settingsModule: Module = {
     restrictions.feeGatedFeatures = [...gatedFeatures];
     return {
       school,
+      sectionLogos,
       settings,
       subscription,
       terms,
@@ -146,6 +150,23 @@ export const settingsModule: Module = {
   },
 
   actions: {
+    saveSectionLogos: async (ctx) => {
+      can(ctx, "settings:manage");
+      const schoolId = ctx.session.user.schoolId;
+      const current = await readSetting<SectionLogos>(schoolId, SECTION_LOGOS_KEY, {});
+      const body = ctx.body.sectionLogos && typeof ctx.body.sectionLogos === "object"
+        ? ctx.body.sectionLogos as Record<string, unknown>
+        : {};
+      const next: SectionLogos = { ...current };
+      for (const section of ["PRIMARY", "SECONDARY"] as const) {
+        const value = body[section];
+        if (typeof value === "string" || value === null) next[section] = value;
+      }
+      await writeSetting(schoolId, SECTION_LOGOS_KEY, next);
+      await logAudit({ schoolId, userId: ctx.session.user.id, action: "settings.sectionLogosUpdated", entityType: "School", entityId: schoolId, meta: { configuredSections: Object.keys(next).filter((key) => Boolean(next[key as keyof SectionLogos])) } });
+      return next;
+    },
+
     setSetting: async (ctx) => {
       can(ctx, "settings:manage");
       const schoolId = ctx.session.user.schoolId;

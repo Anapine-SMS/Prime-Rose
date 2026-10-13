@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
       return cors(NextResponse.json({ ok: false, error: "School not found" }, { status: 404 }));
     }
 
-    const [galleryRows, galleryImported, news, contentRow, website, pta, applicationForm] = await Promise.all([
+    const [galleryRows, galleryImported, news, contentRow, website, pta, applicationForm, sectionLogosSetting] = await Promise.all([
       prisma.galleryImage.findMany({
         where: { schoolId: school.id },
         orderBy: { createdAt: "desc" },
@@ -66,7 +66,11 @@ export async function GET(request: NextRequest) {
       getWebsiteConfig(school.id),
       loadPta(school.id),
       loadApplicationForm(school.id),
+      prisma.schoolSetting.findUnique({ where: { schoolId_key: { schoolId: school.id, key: "sectionLogos" } }, select: { value: true } }),
     ]);
+    const sectionLogos = sectionLogosSetting?.value && typeof sectionLogosSetting.value === "object"
+      ? sectionLogosSetting.value as { PRIMARY?: string | null; SECONDARY?: string | null }
+      : {};
 
     // Until the portal's Gallery page has taken over the built-in photos, serve
     // them from here (read-only) so the website and the portal agree.
@@ -79,7 +83,7 @@ export async function GET(request: NextRequest) {
       NextResponse.json({
         ok: true,
         data: {
-          school,
+          school: { ...school, sectionLogos },
           gallery,
           news,
           website,

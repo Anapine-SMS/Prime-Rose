@@ -24,14 +24,18 @@ export async function gpaCalculator(schoolId: string, section?: string) {
 // PDF renderer has everything it needs (school letterhead + which sections
 // to render) without a separate round trip.
 export async function schoolAndReportCardConfig(schoolId: string, section?: string) {
-  const [school, sectionConfig, fallbackConfig] = await Promise.all([
+  const [school, sectionConfig, fallbackConfig, sectionLogosSetting] = await Promise.all([
     prisma.school.findUnique({ where: { id: schoolId }, select: { name: true, shortName: true, address: true, phone: true, logoUrl: true } }),
     section ? prisma.reportCardConfig.findUnique({ where: { schoolId_section: { schoolId, section } } }) : Promise.resolve(null),
     prisma.reportCardConfig.findUnique({ where: { schoolId_section: { schoolId, section: "" } } }),
+    prisma.schoolSetting.findUnique({ where: { schoolId_key: { schoolId, key: "sectionLogos" } }, select: { value: true } }),
   ]);
+  const sectionLogos = sectionLogosSetting?.value && typeof sectionLogosSetting.value === "object"
+    ? sectionLogosSetting.value as { PRIMARY?: string | null; SECONDARY?: string | null }
+    : {};
   const row = sectionConfig ?? fallbackConfig;
   return {
-    school,
+    school: school ? { ...school, sectionLogos } : null,
     reportCardConfig: {
       showCognitive: row?.showCognitive ?? true,
       showPsychomotor: row?.showPsychomotor ?? true,

@@ -74,15 +74,19 @@ export default async function PortalLayout({ children }: { children: React.React
   // None of these depend on each other's result — run them concurrently
   // instead of one after another. This layout wraps every /portal/* page,
   // so the saved round trips add up across every single navigation.
-  const [financeAccess, features, subfeatures, sectionInfo, isClassTeacher] = await Promise.all([
+  const [financeAccess, features, subfeatures, sectionInfo, isClassTeacher, sectionLogosSetting] = await Promise.all([
     computeFinanceAccess(user),
     featuresForRole(user.schoolId, user.role),
     subfeaturesForRole(user.schoolId, user.role),
     computeSections(user),
     computeIsClassTeacher(user),
+    prisma.schoolSetting.findUnique({ where: { schoolId_key: { schoolId: user.schoolId, key: "sectionLogos" } }, select: { value: true } }),
   ]);
   const { sections, canSwitchSection } = sectionInfo;
   const hasBoarding = computeHasBoarding(user);
+  const sectionLogos = sectionLogosSetting?.value && typeof sectionLogosSetting.value === "object"
+    ? sectionLogosSetting.value as { PRIMARY?: string | null; SECONDARY?: string | null }
+    : {};
 
   return (
     <PortalShell
@@ -91,6 +95,7 @@ export default async function PortalLayout({ children }: { children: React.React
         name: `${user.firstName} ${user.lastName}`,
         role: user.role,
         schoolId: user.schoolId,
+        sectionLogos,
         photoUrl: user.avatarUrl ?? user.student?.photoUrl ?? null,
         designation: user.teacher?.designation ?? user.admin?.designation ?? null,
         financeAccess,
