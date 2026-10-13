@@ -12,7 +12,13 @@ function appUrl(raw: string | undefined, fallback: string): string {
   return clean(value);
 }
 
-export const portalUrl = appUrl(process.env.NEXT_PUBLIC_PORTAL_URL, "https://portal.primeroseandunicorn.com/");
+const configuredPortalUrl = appUrl(process.env.NEXT_PUBLIC_PORTAL_URL, "https://www.portal.primeroseandunicorn.com/");
+// The portal project redirects its canonical host to www. Normalize an
+// existing no-www env value too, so the website button skips the redirect.
+export const portalUrl = configuredPortalUrl.replace(
+  /^https:\/\/portal\.primeroseandunicorn\.com(?=\/|$)/i,
+  "https://www.portal.primeroseandunicorn.com",
+);
 export const siteUrl = appUrl(process.env.NEXT_PUBLIC_SITE_URL, "https://primeroseandunicorn.com");
 
 export const school = {
