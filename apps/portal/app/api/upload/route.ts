@@ -81,16 +81,17 @@ export async function POST(request: NextRequest) {
   if (crossSite) return crossSite;
   try {
     const session = await requireSession();
-    const rl = checkRateLimit(`upload:${session.user.id}`, 20, 5 * 60_000);
+    const stateUrl = new URL(request.url);
+    const purpose = stateUrl.searchParams.get("purpose") ?? "gallery";
+    // Owner bulk student imports upload many individual photos in one batch.
+    // Keep the normal cap for all other uploads while allowing a bounded batch.
+    const rl = checkRateLimit(`upload:${session.user.id}`, purpose === "student-photo" ? 200 : 20, 5 * 60_000);
     if (!rl.allowed) {
       return NextResponse.json(
         { ok: false, error: "Too many uploads. Please wait a few minutes and try again." },
         { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
       );
     }
-    const stateUrl = new URL(request.url);
-    const purpose = stateUrl.searchParams.get("purpose") ?? "gallery";
-
     if (purpose === "library" || purpose === "scheme") {
       assertPermission(session.user.role, purpose === "scheme" ? "settings:manage" : "library:manage");
     } else if (purpose === "textbook") {

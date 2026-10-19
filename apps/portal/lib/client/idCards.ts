@@ -10,6 +10,7 @@ export interface IdCardSchool {
   phone: string | null;
   logoUrl: string | null;
   sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null };
+  sectionIdentity?: { PRIMARY?: { name?: string; shortName?: string }; SECONDARY?: { name?: string; shortName?: string } };
 }
 
 export interface IdCardStudent {
@@ -164,7 +165,7 @@ export async function downloadIdCardsPdf(
   // brand mark) since a school's full legal name routinely overflows a
   // narrow card — the full name still appears, in small print, wrapped and
   // measured dynamically so it can never overlap what follows it.
-  function header(logoDataUrl: string | null) {
+  function header(logoDataUrl: string | null, identity: { name: string; shortName: string }) {
     backgroundTexture();
     cornerTriangle("tl");
     cornerTriangle("br");
@@ -183,13 +184,13 @@ export async function downloadIdCardsPdf(
     doc.setTextColor(primary);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(s(10));
-    doc.text((school.shortName || school.name).toUpperCase(), CARD_W / 2, y + s(3), { align: "center" });
+    doc.text((identity.shortName || identity.name).toUpperCase(), CARD_W / 2, y + s(3), { align: "center" });
     y += s(6.5);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(s(5.2));
     doc.setTextColor(mutedColor);
-    const nameLines = doc.splitTextToSize(school.name, CARD_W - s(12));
+    const nameLines = doc.splitTextToSize(identity.name, CARD_W - s(12));
     doc.text(nameLines, CARD_W / 2, y, { align: "center" });
     y += nameLines.length * s(2.3) + s(2);
     return y;
@@ -203,6 +204,12 @@ export async function downloadIdCardsPdf(
 
   let first = true;
   for (const st of students) {
+    const brand = st.section === "SECONDARY" ? "SECONDARY" : "PRIMARY";
+    const cardSchool = {
+      ...school,
+      name: school.sectionIdentity?.[brand]?.name || school.name,
+      shortName: school.sectionIdentity?.[brand]?.shortName || school.shortName,
+    };
     const logoDataUrl = logoDataBySection[st.section] ?? await toDataUrl(school.logoUrl);
     const [photoDataUrl, qrDataUrl] = await Promise.all([
       toDataUrl(st.photoUrl),
@@ -213,7 +220,7 @@ export async function downloadIdCardsPdf(
     if (!first) doc.addPage([CARD_W, CARD_H], "portrait");
     first = false;
 
-    let y = header(logoDataUrl);
+    let y = header(logoDataUrl, { name: cardSchool.name, shortName: cardSchool.shortName });
 
     const photoR = s(10);
     const photoCx = CARD_W / 2;
@@ -297,7 +304,7 @@ export async function downloadIdCardsPdf(
 
     // ---- Back ----
     doc.addPage([CARD_W, CARD_H], "portrait");
-    let by = header(logoDataUrl);
+    let by = header(logoDataUrl, { name: cardSchool.name, shortName: cardSchool.shortName });
     by += s(4);
     doc.setTextColor(primary);
     doc.setFont("helvetica", "bold");

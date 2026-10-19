@@ -6,6 +6,7 @@ import { Card, Badge, Table, PageHeader, Button, Modal, Field, Input, Select, Em
 import { api } from "@/lib/client/api";
 import { useSection } from "@/components/SectionContext";
 import { downloadIdCardsPdf, DEFAULT_ID_CARD_CONFIG, type IdCardSchool, type IdCardStudent, type IdCardConfig } from "@/lib/client/idCards";
+import { BulkStudentImport } from "./BulkStudentImport";
 
 interface FeeInfo {
   feeAmount: string;
@@ -53,6 +54,7 @@ export default function StudentsPage() {
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [canManage, setCanManage] = useState(false);
   const [canSetFee, setCanSetFee] = useState(false);
+  const [role, setRole] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -118,10 +120,11 @@ export default function StudentsPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api<{ items: Student[]; canManage: boolean; canSetFee: boolean }>("students", { query: { search: search || undefined } });
+      const data = await api<{ items: Student[]; canManage: boolean; canSetFee: boolean; role: string }>("students", { query: { search: search || undefined } });
       setItems(data.items);
       setCanManage(data.canManage);
       setCanSetFee(data.canSetFee);
+      setRole(data.role);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -459,6 +462,7 @@ export default function StudentsPage() {
         actions={
           canManage ? (
             <div style={{ display: "flex", gap: 8 }}>
+              {role === "OWNER" && <BulkStudentImport classes={classes} onComplete={() => { void load(); }} />}
               <Link href="/portal/students/archive" className="duga-btn duga-btn--outline">Archive</Link>
               <Button onClick={() => setOpen(true)}>
                 <Icon name="plus" size={16} /> Enroll student

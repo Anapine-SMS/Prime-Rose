@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import { prisma, signGateToken, schoolFeeLedgerFor } from "@duga/core/server";
-import { hasPermission } from "@duga/core";
+import { blockText, hasPermission, normalizeSiteBlocks } from "@duga/core";
 import type { Module } from ".";
 import { can, pick, str, num, bool, idArray, studentScope, feeInfoOf, feeDaysBetween, assertContactFree, resolveSection, generateTempPassword } from "../helpers";
 
@@ -309,6 +309,7 @@ export const studentsModule: Module = {
           dateOfBirth,
           isBoarding,
           currentClassGroupId: classGroup.id,
+          photoUrl: str(b.photoUrl) ?? null,
           feeAmount,
           feeDays,
           feeStartDate,
@@ -427,6 +428,60 @@ export const studentsModule: Module = {
 
   // Promote / change class
   actions: {
+    // Temporary owner-only batch path for importing a school roster from the
+    // Students page. It reuses the normal enrolment flow and does not alter the
+    // database schema; remove this action once the one-off import is complete.
+    bulkImport: async (ctx) => {
+      if (ctx.session.user.role !== "OWNER") {
+        throw Object.assign(new Error("Only the owner can import a student roster"), { status: 403 });
+      }
+      const rows = Array.isArray(ctx.body.students) ? ctx.body.students : [];
+      if (rows.length === 0 || rows.length > 150) throw new Error("Upload between 1 and 150 students at a time");
+
+      const results: Array<{ row: number; status: "created" | "skipped" | "photo-updated" | "error"; name: string; admissionNumber?: string; tempPassword?: string; message?: string }> = [];
+      for (let index = 0; index < rows.length; index++) {
+        const row = rows[index] as Record<string, unknown>;
+        const firstName = str(row.firstName);
+        const lastName = str(row.lastName);
+        const name = [lastName, firstName].filter(Boolean).join(", ");
+        try {
+          const classGroupId = str(row.classGroupId);
+          if (!firstName || !lastName || !classGroupId) throw new Error("First name, surname and class are required");
+          const duplicate = await prisma.student.findFirst({
+            where: {
+              schoolId: ctx.session.user.schoolId,
+              currentClassGroupId: classGroupId,
+              status: "ACTIVE",
+              user: {
+                firstName: { equals: firstName, mode: "insensitive" },
+                lastName: { equals: lastName, mode: "insensitive" },
+              },
+            },
+            select: { id: true, admissionNumber: true, photoUrl: true },
+          });
+          if (duplicate) {
+            const photoUrl = str(row.photoUrl);
+            if (photoUrl && !duplicate.photoUrl) {
+              await prisma.student.update({ where: { id: duplicate.id }, data: { photoUrl } });
+              results.push({ row: index + 1, status: "photo-updated", name, admissionNumber: duplicate.admissionNumber, message: "Existing student photo added" });
+              continue;
+            }
+            if (row.photoOnly === true && !photoUrl) throw new Error("Photo file is required for a photo-only row");
+            results.push({ row: index + 1, status: "skipped", name, admissionNumber: duplicate.admissionNumber, message: "Already enrolled in this class" });
+            continue;
+          }
+          if (row.photoOnly === true) throw new Error("No existing student matched this name and class");
+          const created = await studentsModule.create!({ ...ctx, body: row });
+          const account = created as { admissionNumber: string; tempPassword: string };
+          results.push({ row: index + 1, status: "created", name, admissionNumber: account.admissionNumber, tempPassword: account.tempPassword });
+        } catch (error) {
+          results.push({ row: index + 1, status: "error", name, message: error instanceof Error ? error.message : "Could not enroll this student" });
+        }
+      }
+      await logAudit({ schoolId: ctx.session.user.schoolId, userId: ctx.session.user.id, action: "student.bulkImport", entityType: "Student", entityId: ctx.session.user.schoolId, meta: { total: rows.length, created: results.filter((r) => r.status === "created").length, skipped: results.filter((r) => r.status === "skipped").length, errors: results.filter((r) => r.status === "error").length } });
+      return { results };
+    },
+
     // Reverses `remove` — reactivates the account and restores ACTIVE
     // status. Their classGroupId was never cleared on withdrawal, so this
     // puts them straight back into the class they were in when withdrawn.
@@ -554,14 +609,33 @@ export const studentsModule: Module = {
         orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
       });
       if (students.length === 0) throw new Error("No active students found");
-      const [school, theme, sectionLogosSetting] = await Promise.all([
+      const [school, theme, sectionLogosSetting, siteContentSetting] = await Promise.all([
         prisma.school.findUnique({ where: { id: schoolId }, select: { name: true, shortName: true, address: true, phone: true, logoUrl: true } }),
         readIdCardTheme(schoolId),
         prisma.schoolSetting.findUnique({ where: { schoolId_key: { schoolId, key: "sectionLogos" } }, select: { value: true } }),
+        prisma.schoolSetting.findUnique({ where: { schoolId_key: { schoolId, key: "siteContent" } }, select: { value: true } }),
       ]);
-      const sectionLogos = sectionLogosSetting?.value && typeof sectionLogosSetting.value === "object"
+      const savedSectionLogos = sectionLogosSetting?.value && typeof sectionLogosSetting.value === "object"
         ? sectionLogosSetting.value as { PRIMARY?: string | null; SECONDARY?: string | null }
         : {};
+      const savedSite = siteContentSetting?.value && typeof siteContentSetting.value === "object"
+        ? (siteContentSetting.value as { site?: unknown }).site
+        : null;
+      const site = normalizeSiteBlocks(savedSite);
+      const sectionLogos = {
+        PRIMARY: savedSectionLogos.PRIMARY || blockText(site.PRIMARY?.site?.identity, "logo") || school?.logoUrl,
+        SECONDARY: savedSectionLogos.SECONDARY || blockText(site.SECONDARY?.site?.identity, "logo") || school?.logoUrl,
+      };
+      const sectionIdentity = {
+        PRIMARY: {
+          name: blockText(site.PRIMARY?.site?.identity, "name") || "Prime Rose Academy",
+          shortName: blockText(site.PRIMARY?.site?.identity, "shortName") || "Prime Rose",
+        },
+        SECONDARY: {
+          name: blockText(site.SECONDARY?.site?.identity, "name") || "Unicorn Cosmopolitan College",
+          shortName: blockText(site.SECONDARY?.site?.identity, "shortName") || "Unicorn Cosmopolitan",
+        },
+      };
       const cards = await Promise.all(
         students.map(async (s) => ({
           studentId: s.id,
@@ -569,14 +643,14 @@ export const studentsModule: Module = {
           lastName: s.user.lastName,
           admissionNumber: s.admissionNumber,
           className: s.classGroup ? `${s.classGroup.level.name} ${s.classGroup.name}` : null,
-          section: s.section,
+          section: s.classGroup?.level.section ?? s.section,
           dateOfBirth: s.dateOfBirth,
           gender: s.gender,
           photoUrl: s.photoUrl,
           code: await signGateToken(s.id, schoolId),
         })),
       );
-      return { school: school ? { ...school, sectionLogos } : null, cards, theme };
+      return { school: school ? { ...school, sectionLogos, sectionIdentity } : null, cards, theme };
     },
 
     idCardTheme: async (ctx) => {
