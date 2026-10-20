@@ -16,8 +16,9 @@ function normalize(value: string) {
 function classKey(value: string) {
   const words: Record<string, string> = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6" };
   return normalize(value)
+    .replace(/(class|classroom|stream|arm)$/g, "")
+    .replace(/^(prep|preparatory|preprimary|preschool)$/, "preparatory")
     .replace(/primary/g, "grade")
-    .replace(/^prep$/, "preparatory")
     .replace(/juniorsecondary/g, "jss")
     .replace(/seniorsecondary/g, "sss")
     .replace(/nursery(one|two|three|four|five|six)/g, (_, n: string) => `nursery${words[n]}`)
