@@ -46,6 +46,35 @@ async function toDataUrl(url: string | null): Promise<string | null> {
   }
 }
 
+// ID-card portraits are square. Crop portrait uploads slightly below the
+// top edge so the head and shoulders stay in frame instead of stretching a
+// full-body photo into the circular badge.
+async function cropStudentPortrait(dataUrl: string): Promise<string> {
+  try {
+    const image = new Image();
+    image.src = dataUrl;
+    if (typeof image.decode === "function") await image.decode();
+    else await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("Could not decode student photo"));
+    });
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    const side = Math.min(width, height);
+    const sx = (width - side) / 2;
+    const sy = height > width ? Math.min(height - side, height * 0.05) : 0;
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const context = canvas.getContext("2d");
+    if (!context) return dataUrl;
+    context.drawImage(image, sx, sy, side, side, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.92);
+  } catch {
+    return dataUrl;
+  }
+}
+
 function imageFormat(dataUrl: string): "PNG" | "JPEG" | "WEBP" {
   if (dataUrl.startsWith("data:image/png")) return "PNG";
   if (dataUrl.startsWith("data:image/webp")) return "WEBP";
@@ -211,10 +240,11 @@ export async function downloadIdCardsPdf(
       shortName: school.sectionIdentity?.[brand]?.shortName || school.shortName,
     };
     const logoDataUrl = logoDataBySection[st.section] ?? await toDataUrl(school.logoUrl);
-    const [photoDataUrl, qrDataUrl] = await Promise.all([
+    const [rawPhotoDataUrl, qrDataUrl] = await Promise.all([
       toDataUrl(st.photoUrl),
       config.showQrCode ? QRCode.toDataURL(verifyUrl(st.code), { width: 240, margin: 1, color: { dark: primary } }) : Promise.resolve(null),
     ]);
+    const photoDataUrl = rawPhotoDataUrl ? await cropStudentPortrait(rawPhotoDataUrl) : null;
 
     // ---- Front ----
     if (!first) doc.addPage([CARD_W, CARD_H], "portrait");
