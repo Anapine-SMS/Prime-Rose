@@ -9,9 +9,28 @@
 // than trying to parse the week/topic/subtopic table structure ourselves.
 
 const LEVEL_PATTERN =
-  /\b(PRE-?NURSERY|NURSERY\s?[123]|PRIMARY\s?[1-6]|JSS\s?[123]|JS\s?[123]|SSS\s?[123]|SS\s?[123])\b/;
+  /\b(PRE-?NURSERY|PREPARATORY|PREP|NURSERY\s?(?:[123]|ONE|TWO|THREE)|PRIMARY\s?(?:[1-6]|ONE|TWO|THREE|FOUR|FIVE|SIX)|GRADE\s?(?:[1-6]|ONE|TWO|THREE|FOUR|FIVE|SIX)|JSS\s?[123]|JS\s?[123]|SSS\s?[123]|SS\s?[123])\b/i;
 
-const TERM_PATTERN = /\b(FIRST|SECOND|THIRD)\s+TERM\b/;
+const TERM_PATTERN = /\b(?:(FIRST|SECOND|THIRD)\s+TERM|TERM\s+(1|2|3|ONE|TWO|THREE)|([123])(?:ST|ND|RD)\s+TERM)\b/i;
+const NUMBER_WORDS: Record<string, string> = { ONE: "1", TWO: "2", THREE: "3", FOUR: "4", FIVE: "5", SIX: "6" };
+
+function normalizeLevelLabel(value: string): string {
+  const compact = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (["PREP", "PREPARATORY", "PRENURSERY"].includes(compact)) return "PREPARATORY";
+  const match = compact.match(/^(GRADE|PRIMARY|NURSERY|JSS|JS|SSS|SS)([A-Z0-9]+)$/);
+  if (!match) return compact;
+  const prefix = match[1] === "GRADE" ? "PRIMARY" : match[1] === "JS" ? "JSS" : match[1] === "SS" ? "SSS" : match[1]!;
+  const suffix = NUMBER_WORDS[match[2]!] ?? match[2]!;
+  return `${prefix}${suffix}`;
+}
+
+function termFromText(text: string): string | null {
+  const match = text.match(TERM_PATTERN);
+  if (!match) return null;
+  if (match[1]) return match[1].toUpperCase();
+  const number = match[2] ?? match[3];
+  return ({ "1": "FIRST", ONE: "FIRST", "2": "SECOND", TWO: "SECOND", "3": "THIRD", THREE: "THIRD" })[number!.toUpperCase()] ?? null;
+}
 
 // A real section header ("MATHEMATICS SCHEME OF WORK (PRIMARY 4)") vs a
 // table-of-contents line ("MATHEMATICS SCHEME OF WORK ....... 780") — TOC
@@ -28,11 +47,10 @@ function normalizeLine(line: string): string {
 function levelFromHeader(header: string): string | null {
   const m = header.match(LEVEL_PATTERN);
   if (!m) return null;
-  // Normalize spacing/casing: "JSS1" / "JSS 1" -> "JSS 1", "SS2" -> "SS 2".
-  const raw = m[1]!.toUpperCase();
-  const compact = raw.match(/^([A-Z-]+)\s?(\d)?$/);
-  if (!compact) return raw;
-  return compact[2] ? `${compact[1]!.replace(/^JS$/, "JSS")} ${compact[2]}` : compact[1]!;
+  const raw = m[1]!.toUpperCase().replace(/[ \t]+/g, " ").trim();
+  const normalized = normalizeLevelLabel(raw);
+  const display = normalized.match(/^(PREPARATORY|NURSERY|PRIMARY|JSS|SSS)(\d)$/);
+  return display ? `${display[1]} ${display[2]}` : raw;
 }
 
 function subjectFromHeader(header: string): string {
@@ -113,11 +131,10 @@ export function parseSchemeText(pagedText: string, knownSubjects: string[] = [])
     // a stray "SCHEME OF WORK" mention in a sentence elsewhere won't.
     if (text.length < 200) continue;
 
-    const termMatch = text.match(TERM_PATTERN);
     chunks.push({
       levelName: levelFromHeader(hit.header),
       subjectName: knownSubjects.find((subject) => hit.header.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(subject.toUpperCase().replace(/[^A-Z0-9]/g, ""))) ?? (subjectFromHeader(hit.header) || hit.header),
-      term: termMatch ? termMatch[1]!.toUpperCase() : null,
+      term: termFromText(text),
       text,
       pageStart: pages[hit.pageIndex]!.num,
       pageEnd: pages[endPageIndex]!.num,

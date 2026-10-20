@@ -1030,7 +1030,7 @@ export const feesModule: Module = {
           invoiceId: invoiceRow?.id,
           termId: invoiceRow?.termId ?? str(ctx.body.termId),
           amount,
-          method: (str(ctx.body.method) === "POS" ? "TRANSFER" : str(ctx.body.method) as "CASH" | "BANK_TRANSFER" | "TRANSFER") ?? "CASH",
+          method: (str(ctx.body.method) as "CASH" | "BANK_TRANSFER" | "POS" | "USSD" | "TRANSFER") ?? "CASH",
           status: "SUCCESS",
           reference,
           gateway: "MANUAL",

@@ -84,11 +84,15 @@ export async function POST(request: NextRequest) {
     const stateUrl = new URL(request.url);
     const purpose = stateUrl.searchParams.get("purpose") ?? "gallery";
     // Owner bulk student imports upload many individual photos in one batch.
-    // Keep the normal cap for all other uploads while allowing a bounded batch.
-    const rl = checkRateLimit(`upload:${session.user.id}`, purpose === "student-photo" ? 200 : 20, 5 * 60_000);
+    // Keep their quota separate from gallery/profile uploads so earlier uploads
+    // in another feature cannot consume the roster import's photo allowance.
+    const rl = checkRateLimit(`upload:${purpose}:${session.user.id}`, purpose === "student-photo" ? 200 : 20, 5 * 60_000);
     if (!rl.allowed) {
+      const waitMinutes = Math.max(1, Math.ceil((rl.retryAfterSeconds ?? 60) / 60));
       return NextResponse.json(
-        { ok: false, error: "Too many uploads. Please wait a few minutes and try again." },
+        { ok: false, error: purpose === "student-photo"
+          ? `Student photo upload limit reached. Please wait about ${waitMinutes} minute${waitMinutes === 1 ? "" : "s"} and try again.`
+          : `Too many uploads. Please wait about ${waitMinutes} minute${waitMinutes === 1 ? "" : "s"} and try again.` },
         { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
       );
     }

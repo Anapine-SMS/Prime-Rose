@@ -12,6 +12,16 @@ function normalize(s: string): string {
   return s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
+function normalizeLevel(s: string): string {
+  const compact = normalize(s);
+  if (["PREP", "PREPARATORY", "PRENURSERY", "PREPRIMARY"].includes(compact)) return "PREPARATORY";
+  const numberWords: Record<string, string> = { ONE: "1", TWO: "2", THREE: "3", FOUR: "4", FIVE: "5", SIX: "6" };
+  const match = compact.match(/^(GRADE|PRIMARY|NURSERY|JSS|JS|SSS|SS)([A-Z0-9]+)$/);
+  if (!match) return compact;
+  const prefix = match[1] === "GRADE" ? "PRIMARY" : match[1] === "JS" ? "JSS" : match[1] === "SS" ? "SSS" : match[1]!;
+  return `${prefix}${numberWords[match[2]!] ?? match[2]!}`;
+}
+
 // Chunk text is fed straight into an AI prompt alongside the model's other
 // instructions — cap it well under the model's context window so one
 // unusually large section (the parser has no upper bound; see
@@ -54,7 +64,7 @@ function normalizeSchemeText(s: string): string {
 async function levelSectionMap(schoolId: string): Promise<Map<string, string>> {
   const levels = await prisma.classLevel.findMany({ where: { schoolId }, select: { name: true, section: true } });
   const map = new Map<string, string>();
-  for (const l of levels) map.set(normalize(l.name), l.section);
+  for (const l of levels) map.set(normalizeLevel(l.name), l.section);
   return map;
 }
 
@@ -70,7 +80,7 @@ export async function activeTermWord(schoolId: string): Promise<string | null> {
 
 function deriveSection(levelName: string | null, levelMap: Map<string, string>, fallback: string): string {
   if (!levelName) return fallback;
-  const n = normalize(levelName);
+  const n = normalizeLevel(levelName);
   if (levelMap.has(n)) return levelMap.get(n)!;
   for (const [key, section] of levelMap) {
     if (n.includes(key) || key.includes(n)) return section;
@@ -268,7 +278,7 @@ export const schemeModule: Module = {
           where: { id: ctx.session.user.student?.id ?? "none" },
           select: { currentClassGroupId: true, classGroup: { select: { level: { select: { name: true } } } } },
         });
-        allowedLevels = student?.classGroup?.level ? [normalize(student.classGroup.level.name)] : [];
+        allowedLevels = student?.classGroup?.level ? [normalizeLevel(student.classGroup.level.name)] : [];
         // A level (e.g. "Primary 4") can span several class groups that
         // don't all take the same subjects (4A takes French, 4B doesn't) —
         // scope to what this student's OWN class is actually assigned,
@@ -283,7 +293,7 @@ export const schemeModule: Module = {
           select: { student: { select: { classGroup: { select: { level: { select: { name: true } } } } } } },
         });
         allowedLevels = [
-          ...new Set(links.map((l) => l.student.classGroup?.level.name).filter((v): v is string => !!v).map(normalize)),
+          ...new Set(links.map((l) => l.student.classGroup?.level.name).filter((v): v is string => !!v).map(normalizeLevel)),
         ];
       }
 
@@ -300,7 +310,7 @@ export const schemeModule: Module = {
 
       const chunks = withSection.filter((c) => {
         if (section && normalize(c.section) !== normalize(section)) return false;
-        if (allowedLevels && (!c.levelName || !allowedLevels.includes(normalize(c.levelName)))) return false;
+        if (allowedLevels && (!c.levelName || !allowedLevels.includes(normalizeLevel(c.levelName)))) return false;
         if (allowedSubjects && !allowedSubjects.some((s) => normalize(c.subjectName).includes(s) || s.includes(normalize(c.subjectName)))) return false;
         return true;
       });
@@ -356,14 +366,14 @@ export const schemeModule: Module = {
       const subjectName = str(ctx.query.get("subjectName"));
       const levelName = str(ctx.query.get("levelName"));
       if (!subjectName || !levelName) throw new Error("subjectName and levelName required");
-      const level = normalize(levelName);
+      const level = normalizeLevel(levelName);
       const subject = normalize(subjectName);
       const candidates = await prisma.schemeOfWorkChunk.findMany({
         where: { scheme: { schoolId } },
         select: { id: true, schemeId: true, levelName: true, subjectName: true, term: true, text: true, tableJson: true },
       });
       let matches = candidates.filter((c) => {
-        const levelOk = c.levelName && normalize(c.levelName) === level;
+        const levelOk = c.levelName && normalizeLevel(c.levelName) === level;
         const subjectOk = normalize(c.subjectName).includes(subject) || subject.includes(normalize(c.subjectName));
         return levelOk && subjectOk;
       });
@@ -437,7 +447,7 @@ export const schemeModule: Module = {
 // wrote it, and of a topic/week hint the teacher typed matching something in
 // the chunk's own body text (not just its header tags).
 export async function findSchemeChunks(schoolId: string, opts: { levelName?: string; subjectName?: string; topicHint?: string }): Promise<Array<{ text: string; levelName: string | null; subjectName: string; term: string | null }>> {
-  const level = opts.levelName ? normalize(opts.levelName) : null;
+  const level = opts.levelName ? normalizeLevel(opts.levelName) : null;
   const subject = opts.subjectName ? normalize(opts.subjectName) : null;
 
   const candidates = await prisma.schemeOfWorkChunk.findMany({
@@ -447,7 +457,7 @@ export async function findSchemeChunks(schoolId: string, opts: { levelName?: str
   });
 
   let matches = candidates.filter((c) => {
-    const levelOk = !level || (c.levelName && normalize(c.levelName) === level);
+    const levelOk = !level || (c.levelName && normalizeLevel(c.levelName) === level);
     const subjectOk = !subject || normalize(c.subjectName).includes(subject) || subject.includes(normalize(c.subjectName));
     return levelOk && subjectOk;
   });
