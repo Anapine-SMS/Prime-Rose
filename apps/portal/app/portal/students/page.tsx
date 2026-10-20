@@ -49,6 +49,9 @@ interface ClassOption {
   session: { name: string };
 }
 
+const sameSection = (left: string | null | undefined, right: string | null | undefined) =>
+  (left ?? "").trim().toLocaleLowerCase() === (right ?? "").trim().toLocaleLowerCase();
+
 export default function StudentsPage() {
   const [items, setItems] = useState<Student[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
@@ -86,13 +89,20 @@ export default function StudentsPage() {
   type View = { name: "overview" } | { name: "category"; section: string } | { name: "class"; section: string; className: string };
   const [view, setView] = useState<View>({ name: "overview" });
   const unassignedStudents = items.filter((s) => !s.classGroup);
-  const schoolSections = [...new Set([
+  const sectionNames = [
     ...classes.map((item) => item.level.section),
     ...levels.map((item) => item.section),
     ...items.flatMap((item) => item.classGroup ? [item.classGroup.level.section] : []),
-  ].filter(Boolean))];
+  ].filter(Boolean);
+  const sectionMap = new Map<string, string>();
+  for (const name of sectionNames) {
+    const key = name.trim().toLocaleLowerCase();
+    const existing = sectionMap.get(key);
+    if (!existing || (existing === existing.toLocaleUpperCase() && name !== name.toLocaleUpperCase())) sectionMap.set(key, name.trim());
+  }
+  const schoolSections = [...sectionMap.values()];
   const sectionItems = view.name === "category"
-    ? view.section === "UNASSIGNED" ? unassignedStudents : items.filter((item) => item.classGroup?.level.section === view.section)
+    ? view.section === "UNASSIGNED" ? unassignedStudents : items.filter((item) => sameSection(item.classGroup?.level.section, view.section))
     : [];
   const byClass = new Map<string, Student[]>();
   for (const s of sectionItems) {
@@ -110,7 +120,7 @@ export default function StudentsPage() {
       ? items.filter((item) => {
           if (view.section === "UNASSIGNED") return !item.classGroup && "Unassigned" === view.className;
           const key = item.classGroup ? `${item.classGroup.level.name} ${item.classGroup.name}` : null;
-          return key === view.className && item.classGroup?.level.section === view.section;
+          return key === view.className && sameSection(item.classGroup?.level.section, view.section);
         }).sort((a, b) => a.user.lastName.localeCompare(b.user.lastName, undefined, { sensitivity: "base" }) || a.user.firstName.localeCompare(b.user.firstName, undefined, { sensitivity: "base" }))
       : [];
 
@@ -486,7 +496,7 @@ export default function StudentsPage() {
       ) : view.name === "overview" ? (
         <div className="classes-drill">
           {schoolSections.map((schoolSection, index) => {
-            const count = items.filter((item) => item.classGroup?.level.section === schoolSection).length;
+            const count = items.filter((item) => sameSection(item.classGroup?.level.section, schoolSection)).length;
             return (
               <button key={schoolSection} className={`classes-drill-card${index % 2 ? " classes-drill-card--primary" : ""}`} onClick={() => setView({ name: "category", section: schoolSection })}>
                 <div className="classes-drill-card__icon"><Icon name="students" size={20} /></div>
@@ -657,7 +667,7 @@ export default function StudentsPage() {
                   <Select value={newClass.levelId ?? ""} onChange={(e) => setNewClass({ ...newClass, levelId: e.target.value })}>
                     <option value="">Select level…</option>
                     {schoolSections.map((schoolSection) => {
-                      const sectionLevels = levels.filter((level) => level.section === schoolSection);
+                      const sectionLevels = levels.filter((level) => sameSection(level.section, schoolSection));
                       return sectionLevels.length > 0 ? <optgroup key={schoolSection} label={schoolSection}>{sectionLevels.map((level) => <option key={level.id} value={level.id}>{level.name}</option>)}</optgroup> : null;
                     })}
                   </Select>
