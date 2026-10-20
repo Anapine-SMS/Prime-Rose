@@ -59,6 +59,9 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [files, setFiles] = useState<Record<string, Uint8Array>>({});
+  const [importClasses, setImportClasses] = useState(classes);
+  const [loadingImportClasses, setLoadingImportClasses] = useState(false);
+  const [classLoadError, setClassLoadError] = useState("");
   const [filename, setFilename] = useState("");
   const [error, setError] = useState("");
   const [progress, setProgress] = useState("");
@@ -66,17 +69,52 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
   const [results, setResults] = useState<ImportResult[]>([]);
 
   const levelNames = useMemo(() => [...new Set(rows.map((r) => r.className).filter(Boolean))], [rows]);
-  const groupOptions = (label: string) => classes.filter((c) => classKey(c.level.name) === classKey(label) || classKey(`${c.level.name} ${c.name}`) === classKey(label) || classKey(c.name) === classKey(label));
+  const exactGroupOptions = (label: string) => importClasses.filter((c) => classKey(c.level.name) === classKey(label) || classKey(`${c.level.name} ${c.name}`) === classKey(label) || classKey(c.name) === classKey(label));
+  const groupOptions = (label: string) => {
+    const exact = exactGroupOptions(label);
+    if (exact.length) return exact;
+    const key = classKey(label);
+    const isSecondary = key.startsWith("jss") || key.startsWith("sss");
+    const isPrimary = key.startsWith("grade") || key.startsWith("nursery") || key === "preparatory";
+    if (isSecondary || isPrimary) {
+      const sectionMatches = importClasses.filter((c) => {
+        const section = normalize(c.level.section);
+        return isSecondary ? section.includes("secondary") : !section.includes("secondary");
+      });
+      if (sectionMatches.length) return sectionMatches;
+    }
+    return importClasses;
+  };
   const ready = rows.length > 0 && rows.every((r) => r.lastName && r.firstName && r.classGroupId && !r.error);
 
   useEffect(() => {
-    if (!classes.length) return;
+    if (!open) return;
+    let cancelled = false;
+    setLoadingImportClasses(true);
+    setImportClasses([]);
+    setClassLoadError("");
+    // The roster spans both school sections, so load every class even when
+    // the portal header currently scopes the page to Primary or Secondary.
+    api<{ items: ClassOption[] }>("classes?section=", { loading: false })
+      .then((data) => { if (!cancelled) setImportClasses(data.items); })
+      .catch(() => {
+        if (!cancelled) {
+          setImportClasses(classes);
+          setClassLoadError("Could not load classes across both school sections. Refresh the portal and try again.");
+        }
+      })
+      .finally(() => { if (!cancelled) setLoadingImportClasses(false); });
+    return () => { cancelled = true; };
+  }, [open, classes]);
+
+  useEffect(() => {
+    if (!importClasses.length) return;
     setRows((current) => current.map((row) => {
       if (row.classGroupId) return row;
-      const options = classes.filter((c) => classKey(c.level.name) === classKey(row.className) || classKey(`${c.level.name} ${c.name}`) === classKey(row.className) || classKey(c.name) === classKey(row.className));
+      const options = exactGroupOptions(row.className);
       return options.length === 1 ? { ...row, classGroupId: options[0]!.id } : row;
     }));
-  }, [classes]);
+  }, [importClasses]);
 
   function downloadResults() {
     const csv = ["status,name,admissionNumber,tempPassword,message", ...results.map((r) => [r.status, r.name, r.admissionNumber ?? "", r.tempPassword ?? "", r.message ?? ""].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n");
@@ -121,7 +159,7 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
         const photoOnly = modeCol >= 0 && normalize(cells[modeCol] ?? "") === "photoonly";
         const genderValue = genderCol >= 0 ? normalize(cells[genderCol] ?? "") : "";
         const gender = ["f", "female", "girl", "girls"].includes(genderValue) ? "FEMALE" : ["m", "male", "boy", "boys"].includes(genderValue) ? "MALE" : "";
-        const options = groupOptions(className);
+        const options = exactGroupOptions(className);
         return { line: i + 2, className, lastName, firstName, gender, photoFile, photoOnly, classGroupId: options.length === 1 ? options[0]!.id : "", error: !className || !lastName || !firstName ? "Missing class or name" : undefined };
       });
       if (parsed.length > 150) throw new Error("Import at most 150 students per ZIP.");
@@ -185,8 +223,10 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
           return <Field key={name} label={`Class for ${name}`} required><Select value={rows.find((r) => r.className === name)?.classGroupId ?? ""} onChange={(e) => setRows((all) => all.map((r) => r.className === name ? { ...r, classGroupId: e.target.value } : r))}>
             <option value="">Choose class</option>
             {options.map((c) => <option key={c.id} value={c.id}>{c.level.name} {c.name} · {c.session.name}</option>)}
-          </Select>{options.length === 0 && <small>No matching class was found. Check the class name in the CSV.</small>}</Field>;
+          </Select>{exactGroupOptions(name).length === 0 && <small>No exact name match; choose the correct existing class from the list.</small>}</Field>;
         })}
+        {loadingImportClasses && <Alert tone="info">Loading classes from both school sections…</Alert>}
+        {classLoadError && <Alert tone="warning">{classLoadError}</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}
         {progress && <Alert tone="info">{progress}</Alert>}
         {results.length > 0 && <>
@@ -195,7 +235,7 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
         </>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Close</Button>
-          <Button onClick={() => void upload()} disabled={!ready || busy} loading={busy}>Upload roster</Button>
+          <Button onClick={() => void upload()} disabled={!ready || busy || loadingImportClasses} loading={busy}>Upload roster</Button>
         </div>
       </div>
     </Modal>
