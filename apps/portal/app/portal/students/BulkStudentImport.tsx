@@ -25,6 +25,7 @@ function classKey(value: string) {
     .replace(/grade(one|two|three|four|five|six)/g, (_, n: string) => `grade${words[n]}`)
     .replace(/jss(one|two|three)/g, (_, n: string) => `jss${words[n]}`)
     .replace(/js(one|two|three)/g, (_, n: string) => `jss${words[n]}`)
+    .replace(/^ss([123])/g, "sss$1")
     .replace(/sss(one|two|three)/g, (_, n: string) => `sss${words[n]}`)
     .replace(/ss(one|two|three)/g, (_, n: string) => `sss${words[n]}`);
 }
