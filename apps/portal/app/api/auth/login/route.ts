@@ -119,16 +119,15 @@ export async function POST(request: NextRequest) {
     const staffPasswordAliases = user && ["TEACHER", "ADMIN", "BURSAR", "SECURITY", "OWNER"].includes(user.role)
       ? [user.admin?.staffNumber, user.teacher?.staffNumber].filter((value): value is string => Boolean(value))
       : [];
-    // Parents from the old portal can still use their saved phone as the
-    // temporary password. Existing staff and student accounts receive a
-    // one-time ID-based bootstrap; changing that password disables the path.
+    // Every role's initial credential is a one-time bootstrap. Once the user
+    // sets a personal password, the stored flag is cleared and this path ends.
     if (initialPassword && user) {
       const submitted = new Set(phoneVariants(password));
       const initialCredentialMatches = user.role === "PARENT"
         ? phoneVariants(initialPassword).some((variant) => submitted.has(variant))
         : [initialPassword, ...staffPasswordAliases]
             .some((credential) => credential.trim().toLowerCase() === password.trim().toLowerCase());
-      if (initialCredentialMatches && (user.role === "PARENT" || user.mustChangePassword || user.initialPasswordEnabled)) {
+      if (initialCredentialMatches && (user.mustChangePassword || user.initialPasswordEnabled)) {
         valid = true;
         mustChangePassword = true;
         if (!hashAlreadyMatched || !user.mustChangePassword || password !== initialPassword) {

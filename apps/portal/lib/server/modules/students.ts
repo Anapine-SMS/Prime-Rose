@@ -87,6 +87,7 @@ async function upsertParent(
         lastName: nameParts.slice(1).join(" ") || "Guardian",
         phone,
         mustChangePassword: true,
+        initialPasswordEnabled: true,
         passwordChangedAt: new Date(),
       },
     });
@@ -97,7 +98,7 @@ async function upsertParent(
       data: {
         ...(email ? { email } : {}), phone,
         ...(nameParts.length ? { firstName: nameParts[0], lastName: nameParts.slice(1).join(" ") || "Guardian" } : {}),
-        passwordHash: await bcrypt.hash(phone, 12), mustChangePassword: true, passwordChangedAt: new Date(),
+        passwordHash: await bcrypt.hash(phone, 12), mustChangePassword: true, initialPasswordEnabled: true, passwordChangedAt: new Date(),
       },
     });
   }
