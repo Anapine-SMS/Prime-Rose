@@ -233,13 +233,13 @@ export async function downloadIdCardsPdf(
 
   let first = true;
   for (const st of students) {
-    const brand = st.section === "SECONDARY" ? "SECONDARY" : "PRIMARY";
+    const brand = /SECONDARY/i.test(st.section) ? "SECONDARY" : "PRIMARY";
     const cardSchool = {
       ...school,
       name: school.sectionIdentity?.[brand]?.name || school.name,
       shortName: school.sectionIdentity?.[brand]?.shortName || school.shortName,
     };
-    const logoDataUrl = logoDataBySection[st.section] ?? await toDataUrl(school.logoUrl);
+    const logoDataUrl = logoDataBySection[brand] ?? await toDataUrl(school.logoUrl);
     const [rawPhotoDataUrl, qrDataUrl] = await Promise.all([
       toDataUrl(st.photoUrl),
       config.showQrCode ? QRCode.toDataURL(verifyUrl(st.code), { width: 240, margin: 1, color: { dark: primary } }) : Promise.resolve(null),
@@ -287,7 +287,7 @@ export async function downloadIdCardsPdf(
     doc.setTextColor(inkColor);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(s(10));
-    const nameLines = doc.splitTextToSize(`${st.firstName} ${st.lastName}`.toUpperCase(), CARD_W - s(8));
+    const nameLines = doc.splitTextToSize(`${st.lastName} ${st.firstName}`.toUpperCase(), CARD_W - s(8));
     doc.text(nameLines, CARD_W / 2, y, { align: "center" });
     y += (nameLines.length - 1) * s(4);
 

@@ -138,7 +138,7 @@ const STAFF_NAV: NavSection[] = [
     title: "Attendance",
     items: [
       { href: "/portal/attendance/clock", label: "Clock In / Out", icon: "clock", perm: "staff:clock", feature: "attendance" },
-      { href: "/portal/attendance/records", label: "Staff Clock Records", icon: "attendance", perm: "staff:attendance:view", feature: "attendance" },
+      { href: "/portal/attendance/records", label: "Staff Attendance", icon: "attendance", perm: "staff:attendance:view", feature: "attendance" },
     ],
   },
   {
@@ -385,7 +385,7 @@ const TITLES: Array<{ match: string; title: string }> = [
   { match: "/portal/student", title: "My Home" },
   { match: "/portal/parent", title: "My Family Home" },
   { match: "/portal/attendance/clock", title: "Clock In / Out" },
-  { match: "/portal/attendance/records", title: "Staff Clock Records" },
+  { match: "/portal/attendance/records", title: "Staff Attendance" },
   { match: "/portal/students/archive", title: "Students Archive" },
   { match: "/portal/students", title: "Students" },
   { match: "/portal/classes", title: "Classes" },

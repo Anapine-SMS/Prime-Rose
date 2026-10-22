@@ -725,11 +725,8 @@ export default function StudentsPage() {
           <Field label="Parent name">
             <Input value={form.parentName ?? ""} onChange={(e) => setForm({ ...form, parentName: e.target.value })} placeholder="Parent name" />
           </Field>
-          <Field label="Parent phone">
+          <Field label="Parent phone" hint="Used for parent login and as the temporary password.">
             <Input value={form.parentPhone ?? ""} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} placeholder="0803 000 0000" />
-          </Field>
-          <Field label="Parent temp password (optional)" hint="Leave blank to generate one automatically.">
-            <Input value={form.parentTempPassword ?? ""} onChange={(e) => setForm({ ...form, parentTempPassword: e.target.value })} placeholder="Auto-generated if left blank" />
           </Field>
         </div>
         {(form.feeStartDate ?? activeTermDates.start) && (form.feeEndDate ?? activeTermDates.end) && (
@@ -821,11 +818,8 @@ export default function StudentsPage() {
             <Field label="Parent name">
               <Input value={editForm.parentName ?? ""} onChange={(e) => setEditForm({ ...editForm, parentName: e.target.value })} placeholder="Parent name" />
             </Field>
-            <Field label="Parent phone">
+            <Field label="Parent phone" hint="This phone number will be reset as the temporary password.">
               <Input value={editForm.parentPhone ?? ""} onChange={(e) => setEditForm({ ...editForm, parentPhone: e.target.value })} placeholder="0803 000 0000" />
-            </Field>
-            <Field label="Parent temp password" hint="Leave empty to keep the current password. A new one resets their login and must be changed on next sign-in.">
-              <Input value={editForm.parentTempPassword ?? ""} onChange={(e) => setEditForm({ ...editForm, parentTempPassword: e.target.value })} placeholder="At least 8 characters" />
             </Field>
           </div>
         </div>

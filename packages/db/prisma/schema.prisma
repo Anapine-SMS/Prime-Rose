@@ -2581,18 +2581,10 @@ model GameProgress {
 // child health, study support, fun activities) that replaces giving parents
 // access to the school's student book catalogue. Admin/Owner author and
 // publish; parents only ever see isPublished:true items.
-enum FamilyContentCategory {
-  RECIPES
-  PARENTING_TIPS
-  CHILD_HEALTH
-  STUDY_SUPPORT
-  FUN_ACTIVITIES
-}
-
 model FamilyContent {
   id                String                @id @default(cuid())
   schoolId          String
-  category          FamilyContentCategory
+  category          String
   title             String
   body              String
   imageUrl          String?

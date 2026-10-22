@@ -36,7 +36,7 @@ interface RestrictionsConfig {
 }
 
 interface SettingsData {
-  school: { id: string; name: string; shortName: string; phone: string | null; email: string | null; address: string | null; logoUrl: string | null };
+  school: { id: string; name: string; shortName: string; phone: string | null; email: string | null; address: string | null; logoUrl: string | null; gpsLat: number | null; gpsLng: number | null };
   sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null };
   subscription: { plan: string; status: string; expiresAt: string | null } | null;
   terms: Term[];
@@ -95,6 +95,8 @@ export default function SettingsPage() {
           email: d.school.email ?? "",
           address: d.school.address ?? "",
           logoUrl: d.school.logoUrl ?? "",
+          gpsLat: d.school.gpsLat == null ? "" : String(d.school.gpsLat),
+          gpsLng: d.school.gpsLng == null ? "" : String(d.school.gpsLng),
         });
         if (d.schoolDays) {
           setDays({ ...DEFAULT_DAYS, ...d.schoolDays.weekdays });
@@ -272,6 +274,11 @@ export default function SettingsPage() {
             <Field label="Phone"><Input value={form.phone ?? ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
             <Field label="Email"><Input value={form.email ?? ""} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
             <Field label="Address"><Input value={form.address ?? ""} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
+            <div style={{ fontSize: 13, color: "var(--duga-muted)", margin: "12px 0 8px" }}>Set the school location for staff geofenced attendance. Allow location access on staff devices.</div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <Field label="School latitude"><Input type="number" step="any" min="-90" max="90" value={form.gpsLat ?? ""} onChange={(e) => setForm({ ...form, gpsLat: e.target.value })} placeholder="e.g. 6.5244" /></Field>
+              <Field label="School longitude"><Input type="number" step="any" min="-180" max="180" value={form.gpsLng ?? ""} onChange={(e) => setForm({ ...form, gpsLng: e.target.value })} placeholder="e.g. 3.3792" /></Field>
+            </div>
             {saved && <Alert tone="success">Saved.</Alert>}
             <Button onClick={save} style={{ marginTop: 14 }}>Save profile</Button>
           </Card>

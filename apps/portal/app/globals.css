@@ -1442,7 +1442,7 @@ html, body {
   .portal-topnav__actions { margin-left: 0; width: 100%; justify-content: space-between; order: 3; }
   .duga-section-switcher { flex: 0 1 220px; max-width: 220px; margin-right: 0; }
   .duga-section-switcher__select { min-width: 170px; max-width: 220px; width: 100%; }
-  .portal-subnav { position: static; }
+  .portal-subnav { position: sticky; top: 150px; }
 }
 @media (max-width: 480px) {
   .portal-topnav__name { font-size: 13px; max-width: 150px; }

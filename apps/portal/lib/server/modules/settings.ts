@@ -142,8 +142,17 @@ export const settingsModule: Module = {
     if (b.email) data.email = String(b.email);
     if (b.address) data.address = String(b.address);
     if (b.logoUrl) data.logoUrl = String(b.logoUrl);
-    if (b.gpsLat) data.gpsLat = Number(b.gpsLat);
-    if (b.gpsLng) data.gpsLng = Number(b.gpsLng);
+    for (const key of ["gpsLat", "gpsLng"] as const) {
+      if (!(key in b)) continue;
+      if (b[key] === "" || b[key] === null) {
+        data[key] = null;
+        continue;
+      }
+      const value = Number(b[key]);
+      const valid = Number.isFinite(value) && (key === "gpsLat" ? value >= -90 && value <= 90 : value >= -180 && value <= 180);
+      if (!valid) throw new Error(key === "gpsLat" ? "Latitude must be between -90 and 90" : "Longitude must be between -180 and 180");
+      data[key] = value;
+    }
     const school = await prisma.school.update({ where: { id: schoolId }, data });
     await logAudit({ schoolId, userId: ctx.session.user.id, action: "settings.updated", entityType: "School", entityId: schoolId, meta: data });
     return school;

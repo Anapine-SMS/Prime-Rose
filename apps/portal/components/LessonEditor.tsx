@@ -29,6 +29,8 @@ const ReactQuill = dynamic(async () => {
 const TOOLBAR = [
   [{ header: [1, 2, 3, 4, false] }],
   ["bold", "italic", "underline"],
+  [{ color: [] }, { background: [] }],
+  [{ align: [] }],
   [{ list: "ordered" }, { list: "bullet" }],
   ["clean"],
 ];
@@ -38,11 +40,13 @@ export default function LessonEditor({
   onChange,
   imageContext,
   placeholder,
+  uploadPurpose = "lesson-note",
 }: {
   value: string;
   onChange: (html: string) => void;
   imageContext?: string;
   placeholder?: string;
+  uploadPurpose?: string;
 }) {
   const quillRef = useRef<ReactQuillType | null>(null);
   const savedRangeRef = useRef<{ index: number; length: number } | null>(null);
@@ -105,7 +109,7 @@ export default function LessonEditor({
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/upload?purpose=lesson-note", { method: "POST", body: fd });
+      const res = await fetch(`/api/upload?purpose=${encodeURIComponent(uploadPurpose)}`, { method: "POST", body: fd });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error || "Upload failed");
       insertImageAtCursor(json.data.url);

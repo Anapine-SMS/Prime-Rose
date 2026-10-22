@@ -60,60 +60,46 @@ async function upsertParent(
   opts: { email?: string; name?: string; phone?: string; tempPassword?: string },
 ): Promise<string | undefined> {
   const email = opts.email ? opts.email.toLowerCase() : undefined;
+  const requestedPhone = opts.phone?.trim();
   const current = await prisma.studentParent.findFirst({
     where: { studentId },
     orderBy: { isPrimary: "desc" },
     include: { parent: { include: { user: true } } },
   });
 
-  // Same parent already linked — just refresh name/phone.
-  if (current && email && current.parent.user.email?.toLowerCase() === email) {
-    const userData: Record<string, unknown> = {};
-    if (opts.name) {
-      const [fn, ...ln] = opts.name.trim().split(/\s+/);
-      userData.firstName = fn ?? "Parent";
-      userData.lastName = ln.join(" ") || "Guardian";
-    }
-    if (opts.phone) userData.phone = opts.phone;
-    if (opts.tempPassword) {
-      if (opts.tempPassword.length < 8) throw new Error("Parent password must be at least 8 characters");
-      userData.passwordHash = await bcrypt.hash(opts.tempPassword, 12);
-      userData.mustChangePassword = true;
-      userData.passwordChangedAt = new Date();
-    }
-    if (Object.keys(userData).length) await prisma.user.update({ where: { id: current.parent.user.id }, data: userData });
-    return opts.tempPassword;
-  }
-
-  // A parent email is required to link a (new) parent.
-  if (!email) return undefined;
-  let parentUser = await prisma.user.findUnique({ where: { schoolId_email: { schoolId, email } } });
-  let usedTempPassword: string | undefined;
+  const currentUser = current?.parent.user;
+  const phone = requestedPhone || currentUser?.phone?.trim();
+  if (!phone) throw new Error("A parent phone number is required to create or reset parent login access");
+  let parentUser = currentUser && (!email || currentUser.email?.toLowerCase() === email)
+    ? currentUser
+    : email ? await prisma.user.findUnique({ where: { schoolId_email: { schoolId, email } } })
+      : await prisma.user.findFirst({ where: { schoolId, role: "PARENT", phone } });
+  const nameParts = opts.name?.trim().split(/\s+/).filter(Boolean) ?? [];
+  const usedTempPassword = phone;
   if (!parentUser) {
-    const name = opts.name?.trim() ?? "";
-    usedTempPassword = opts.tempPassword ?? generateTempPassword();
     parentUser = await prisma.user.create({
       data: {
         schoolId,
         role: "PARENT",
-        email,
-        passwordHash: await bcrypt.hash(usedTempPassword, 12),
-        firstName: name.split(/\s+/)[0] ?? "Parent",
-        lastName: name.split(/\s+/).slice(1).join(" ") || "Guardian",
-        phone: opts.phone || null,
+        email: email ?? null,
+        passwordHash: await bcrypt.hash(phone, 12),
+        firstName: nameParts[0] ?? "Parent",
+        lastName: nameParts.slice(1).join(" ") || "Guardian",
+        phone,
         mustChangePassword: true,
+        passwordChangedAt: new Date(),
       },
     });
     await prisma.parent.create({ data: { userId: parentUser.id, schoolId } });
-  } else if (opts.tempPassword) {
-    if (opts.tempPassword.length < 8) throw new Error("Parent password must be at least 8 characters");
-    usedTempPassword = opts.tempPassword;
+  } else {
     await prisma.user.update({
       where: { id: parentUser.id },
-      data: { passwordHash: await bcrypt.hash(opts.tempPassword, 12), mustChangePassword: true, passwordChangedAt: new Date() },
+      data: {
+        ...(email ? { email } : {}), phone,
+        ...(nameParts.length ? { firstName: nameParts[0], lastName: nameParts.slice(1).join(" ") || "Guardian" } : {}),
+        passwordHash: await bcrypt.hash(phone, 12), mustChangePassword: true, passwordChangedAt: new Date(),
+      },
     });
-  } else if (opts.phone && !parentUser.phone) {
-    await prisma.user.update({ where: { id: parentUser.id }, data: { phone: opts.phone } });
   }
   const parentProfile = await prisma.parent.findUnique({ where: { userId: parentUser.id } });
   if (parentProfile) {
@@ -327,12 +313,11 @@ export const studentsModule: Module = {
     });
 
     let parentTempPassword: string | undefined;
-    if (b.parentEmail || b.parentName) {
+    if (b.parentEmail || b.parentName || b.parentPhone) {
       parentTempPassword = await upsertParent(schoolId, student.id, {
         email: str(b.parentEmail),
         name: str(b.parentName),
         phone: b.parentPhone ? str(b.parentPhone) : undefined,
-        tempPassword: b.parentTempPassword ? str(b.parentTempPassword) : undefined,
       });
     }
 
@@ -400,7 +385,6 @@ export const studentsModule: Module = {
         email: parentEmail,
         name: parentName,
         phone: parentPhone,
-        tempPassword: typeof ctx.body.parentTempPassword === "string" && ctx.body.parentTempPassword ? String(ctx.body.parentTempPassword) : undefined,
       });
     }
 

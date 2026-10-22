@@ -52,7 +52,7 @@ export default function StaffClockRecordsPage() {
 
   return (
     <div>
-      <PageHeader title="Staff Clock Records" subtitle="Geofenced clock-in/out history for all staff." />
+      <PageHeader title="Staff Attendance" subtitle="Staff attendance history." />
 
       <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
         <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 180 }} />

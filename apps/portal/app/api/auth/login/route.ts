@@ -106,7 +106,24 @@ export async function POST(request: NextRequest) {
     // or nonexistent account without first supplying a correct password.
     // The school's status is fetched while bcrypt runs, not after it.
     const schoolPromise = user ? prisma.school.findUnique({ where: { id: user.schoolId }, select: { platformStatus: true, name: true } }).catch(() => null) : null;
-    const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+    let valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+    let mustChangePassword = user?.mustChangePassword ?? false;
+    // Migrate existing parent accounts to the phone-number temporary password
+    // on first use. Accept equivalent Nigerian phone formats, then store the
+    // account's canonical saved phone as its bcrypt password.
+    if (user?.role === "PARENT" && user.phone) {
+      const submitted = new Set(phoneVariants(password));
+      if (phoneVariants(user.phone).some((variant) => submitted.has(variant))) {
+        valid = true;
+        mustChangePassword = true;
+        if (!user.mustChangePassword || password !== user.phone) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: { passwordHash: await bcrypt.hash(user.phone, 12), mustChangePassword: true, passwordChangedAt: new Date() },
+          });
+        }
+      }
+    }
     if (!user || !valid) {
       return NextResponse.json({ ok: false, error: "Invalid credentials" }, { status: 401 });
     }
@@ -148,7 +165,7 @@ export async function POST(request: NextRequest) {
 
     const response = NextResponse.json({
       ok: true,
-      user: { id: user.id, name: `${user.firstName} ${user.lastName}`, role: user.role, schoolId: user.schoolId, email: user.email ?? "", mustChangePassword: user.mustChangePassword },
+      user: { id: user.id, name: `${user.firstName} ${user.lastName}`, role: user.role, schoolId: user.schoolId, email: user.email ?? "", mustChangePassword },
     });
     response.cookies.set(COOKIE_NAMES.AUTH_COOKIE, token, cookieOptions(getJwtLifetimeSeconds(process.env.JWT_EXPIRES_IN)));
     return response;

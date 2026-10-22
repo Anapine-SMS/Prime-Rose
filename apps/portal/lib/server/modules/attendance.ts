@@ -266,7 +266,8 @@ export const attendanceModule: Module = {
           name: `${s.user.lastName}, ${s.user.firstName}`,
           status: row?.status ?? "UNMARKED",
           remark: row?.remark ?? null,
-          enrolledOnDate: s.enrollmentDate <= dateObj,
+          // Compare calendar dates so enrollment later on the selected day counts.
+          enrolledOnDate: isoDay(s.enrollmentDate) <= date,
         };
       });
       return { classGroupId, date, roster, summary: existing.reduce<Record<string, number>>((acc, r) => { acc[r.status] = (acc[r.status] ?? 0) + 1; return acc; }, {}) };
