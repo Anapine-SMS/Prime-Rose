@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@duga/core/server";
 import { logAudit } from "@duga/core/server";
 import type { Module } from ".";
-import { can, str, num, bool, assertContactFree, resolveSection, sectionArray, sectionsOfAdmin, sectionsOfTeacher, generateTempPassword } from "../helpers";
+import { can, str, num, bool, assertContactFree, resolveSection, sectionArray, sectionsOfAdmin, sectionsOfTeacher } from "../helpers";
 
 function assertStaffTargetAccess(actorRole: string, targetRole: string) {
   if (actorRole !== "OWNER" && ["OWNER", "ADMIN", "BURSAR"].includes(targetRole)) {
@@ -23,11 +23,19 @@ function teacherSections(value: unknown): string[] {
 // STF- prefix; administrators/bursars the ADM- prefix. When one is not given,
 // the next sequential number is generated.
 async function nextStaffNumber(schoolId: string, prefix: "STF" | "ADM", model: "teacher" | "admin"): Promise<string> {
-  const count =
+  let count =
     model === "teacher"
       ? await prisma.teacher.count({ where: { schoolId } })
       : await prisma.admin.count({ where: { schoolId } });
-  return `${prefix}-${String(count + 1).padStart(3, "0")}`;
+  let candidate = "";
+  do {
+    candidate = `${prefix}-${String(++count).padStart(3, "0")}`;
+    const [teacher, admin] = await Promise.all([
+      prisma.teacher.findFirst({ where: { schoolId, staffNumber: candidate }, select: { id: true } }),
+      prisma.admin.findFirst({ where: { schoolId, staffNumber: candidate }, select: { id: true } }),
+    ]);
+    if (!teacher && !admin) return candidate;
+  } while (true);
 }
 
 export const staffModule: Module = {
@@ -111,8 +119,6 @@ export const staffModule: Module = {
     const email = str(b.email)?.toLowerCase();
     const phone = str(b.phone);
     const staffNumber = str(b.staffNumber);
-    const tempPassword = str(b.tempPassword);
-    const effectiveTempPassword = tempPassword ?? generateTempPassword();
     const assignedSubjectIds = subjectIds(b.subjectIds);
     const assignedSections = teacherSections(b.sections);
     // An admin can also be given subject-teaching duties on top of their
@@ -125,7 +131,6 @@ export const staffModule: Module = {
     if (!email && !phone && !staffNumber) throw new Error("Provide at least one of email, phone number or staff ID");
     if (!["TEACHER", "ADMIN", "BURSAR", "SECURITY"].includes(role)) throw new Error("Invalid staff role");
     assertStaffTargetAccess(ctx.session.user.role, role);
-    if (tempPassword && tempPassword.length < 8) throw new Error("Temporary password must be at least 8 characters");
     if (!teaches && assignedSubjectIds.length) throw new Error("Only teachers (or admins marked as also teaching) can be assigned subjects");
     if (ctx.session.user.role !== "OWNER" && role !== "TEACHER" && !alsoTeaches && assignedSections.length) throw new Error("Only the school owner can assign sections to administrators or bursars");
     if (teaches && assignedSections.length === 0) throw new Error("Assign at least one school section to teach in");
@@ -135,20 +140,20 @@ export const staffModule: Module = {
     }
 
     const existing = await prisma.user.findFirst({
-      where: { schoolId, OR: [...(email ? [{ email }] : []), ...(phone ? [{ phone }] : [])] },
+      where: { schoolId, OR: [...(email ? [{ email }] : []), ...(phone ? [{ phone }] : []), ...(staffNumber ? [{ teacher: { is: { staffNumber } } }, { admin: { is: { staffNumber } } }] : [])] },
       include: { teacher: true, admin: true },
     });
     if (existing && existing.status !== "DEACTIVATED") {
       throw new Error("A user with this email, phone or staff ID already exists");
     }
-    if (staffNumber && role === "TEACHER") {
-      // On reactivation the existing user's own teacher record must not count
-      // as a conflict when they keep their staff number.
-      const takenNo = await prisma.teacher.findFirst({
-        where: { schoolId, staffNumber, ...(existing ? { userId: { not: existing.id } } : {}) },
-      });
-      if (takenNo) throw new Error("A teacher with this staff number already exists");
-    }
+    const canonicalStaffNumber = staffNumber ?? (role === "TEACHER" ? existing?.teacher?.staffNumber : existing?.admin?.staffNumber) ??
+      await nextStaffNumber(schoolId, role === "TEACHER" ? "STF" : "ADM", role === "TEACHER" ? "teacher" : "admin");
+    const effectiveTempPassword = canonicalStaffNumber;
+    const [takenTeacherId, takenAdminId] = await Promise.all([
+      prisma.teacher.findFirst({ where: { schoolId, staffNumber: canonicalStaffNumber, ...(existing ? { userId: { not: existing.id } } : {}) }, select: { id: true } }),
+      prisma.admin.findFirst({ where: { schoolId, staffNumber: canonicalStaffNumber, ...(existing ? { userId: { not: existing.id } } : {}) }, select: { id: true } }),
+    ]);
+    if (takenTeacherId || takenAdminId) throw new Error(`Staff ID ${canonicalStaffNumber} is already assigned`);
 
     // A removed account (soft delete) still holds its email/phone, so re-adding
     // the same staff member reactivates that row instead of creating a
@@ -177,7 +182,7 @@ export const staffModule: Module = {
           await prisma.teacher.update({
             where: { userId: existing.id },
             data: {
-              staffNumber: staffNumber ?? existing.teacher.staffNumber,
+              staffNumber: canonicalStaffNumber,
               specialty: str(b.specialty),
               subjectIds: assignedSubjectIds,
               sections: assignedSections,
@@ -189,7 +194,7 @@ export const staffModule: Module = {
             data: {
               userId: existing.id,
               schoolId,
-              staffNumber: staffNumber ?? (await nextStaffNumber(schoolId, "STF", "teacher")),
+              staffNumber: canonicalStaffNumber,
               specialty: str(b.specialty),
               subjectIds: assignedSubjectIds,
               sections: assignedSections,
@@ -202,11 +207,11 @@ export const staffModule: Module = {
           if (existing.teacher) {
             await prisma.teacher.update({
               where: { userId: existing.id },
-              data: { staffNumber: staffNumber ?? existing.teacher.staffNumber, subjectIds: assignedSubjectIds, sections: assignedSections, designation: str(b.designation) ?? "Teacher" },
+            data: { staffNumber: canonicalStaffNumber, subjectIds: assignedSubjectIds, sections: assignedSections, designation: str(b.designation) ?? "Teacher" },
             });
           } else {
             await prisma.teacher.create({
-              data: { userId: existing.id, schoolId, staffNumber: await nextStaffNumber(schoolId, "STF", "teacher"), subjectIds: assignedSubjectIds, sections: assignedSections, designation: str(b.designation) ?? "Teacher" },
+              data: { userId: existing.id, schoolId, staffNumber: canonicalStaffNumber, subjectIds: assignedSubjectIds, sections: assignedSections, designation: str(b.designation) ?? "Teacher" },
             });
           }
         } else {
@@ -218,7 +223,7 @@ export const staffModule: Module = {
             data: {
               designation: str(b.designation) ?? "Staff",
               sections: alsoTeaches ? undefined : assignedSections.length ? assignedSections : undefined,
-              staffNumber: staffNumber ?? existing.admin.staffNumber,
+              staffNumber: canonicalStaffNumber,
             },
           });
         } else {
@@ -228,13 +233,13 @@ export const staffModule: Module = {
               schoolId,
               designation: str(b.designation) ?? "Staff",
               sections: alsoTeaches ? undefined : assignedSections.length ? assignedSections : undefined,
-              staffNumber: staffNumber ?? (await nextStaffNumber(schoolId, "ADM", "admin")),
+              staffNumber: canonicalStaffNumber,
             },
           });
         }
       }
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "staff.reactivated", entityType: "User", entityId: existing.id, meta: { role } });
-      return { id: existing.id, email: user.email, tempPassword: effectiveTempPassword, reactivated: true };
+      return { id: existing.id, email: user.email, staffNumber: canonicalStaffNumber, tempPassword: effectiveTempPassword, reactivated: true };
     }
 
     const user = await prisma.user.create({
@@ -255,7 +260,7 @@ export const staffModule: Module = {
         data: {
           userId: user.id,
           schoolId,
-          staffNumber: staffNumber ?? (await nextStaffNumber(schoolId, "STF", "teacher")),
+          staffNumber: canonicalStaffNumber,
           specialty: str(b.specialty),
           subjectIds: assignedSubjectIds,
           sections: assignedSections,
@@ -269,7 +274,7 @@ export const staffModule: Module = {
           schoolId,
           designation: str(b.designation) ?? "Staff",
           sections: alsoTeaches ? undefined : assignedSections.length ? assignedSections : undefined,
-          staffNumber: staffNumber ?? (await nextStaffNumber(schoolId, "ADM", "admin")),
+          staffNumber: canonicalStaffNumber,
         },
       });
       if (alsoTeaches) {
@@ -277,7 +282,7 @@ export const staffModule: Module = {
           data: {
             userId: user.id,
             schoolId,
-            staffNumber: await nextStaffNumber(schoolId, "STF", "teacher"),
+            staffNumber: canonicalStaffNumber,
             subjectIds: assignedSubjectIds,
             sections: assignedSections,
             designation: str(b.designation) ?? "Teacher",
@@ -287,7 +292,7 @@ export const staffModule: Module = {
     }
 
     await logAudit({ schoolId, userId: ctx.session.user.id, action: "staff.created", entityType: "User", entityId: user.id, meta: { role, alsoTeaches } });
-    return { id: user.id, email: user.email, tempPassword: effectiveTempPassword };
+    return { id: user.id, email: user.email, staffNumber: canonicalStaffNumber, tempPassword: effectiveTempPassword };
   },
 
   async update(ctx) {
@@ -443,20 +448,18 @@ export const staffModule: Module = {
   },
 
   actions: {
-    // Owner/admin can issue a temporary password so the staff member can sign
-    // in; they must then change it on first login (mustChangePassword = true).
+    // Reset access to the staff ID and require a password change at sign-in.
     setTempPassword: async (ctx) => {
       can(ctx, "staff:manage");
       const targetId = ctx.id ?? ctx.body.userId;
       if (!targetId) throw new Error("Staff member id required");
-      const tempPassword = str(ctx.body.tempPassword);
-      if (!tempPassword) throw new Error("Temporary password is required");
-      if (tempPassword.length < 8) throw new Error("Temporary password must be at least 8 characters");
-      const target = await prisma.user.findFirst({ where: { id: targetId, schoolId: ctx.session.user.schoolId } });
+      const target = await prisma.user.findFirst({ where: { id: targetId, schoolId: ctx.session.user.schoolId }, include: { teacher: { select: { staffNumber: true } }, admin: { select: { staffNumber: true } } } });
       if (!target) throw new Error("Staff member not found");
       if (!["TEACHER", "ADMIN", "BURSAR", "OWNER", "SECURITY"].includes(target.role)) throw new Error("Not a staff member");
       assertStaffTargetAccess(ctx.session.user.role, target.role);
       if (target.role === "OWNER" && ctx.session.user.role !== "OWNER") throw new Error("Only the school owner can reset the owner password");
+      const tempPassword = target.admin?.staffNumber ?? target.teacher?.staffNumber;
+      if (!tempPassword) throw new Error("This account needs a staff ID before its password can be reset");
       await prisma.user.update({
         where: { id: target.id },
         data: { passwordHash: await bcrypt.hash(tempPassword, 12), mustChangePassword: true, passwordChangedAt: new Date() },
@@ -469,7 +472,7 @@ export const staffModule: Module = {
         entityId: target.id,
         meta: { resetBy: ctx.session.user.id },
       });
-      return { ok: true };
+      return { ok: true, tempPassword };
     },
   },
 };

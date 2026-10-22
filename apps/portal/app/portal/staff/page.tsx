@@ -37,7 +37,6 @@ export default function StaffPage() {
 
   // Reset-password modal
   const [resetTarget, setResetTarget] = useState<StaffUser | null>(null);
-  const [tempPassword, setTempPassword] = useState("");
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetSaving, setResetSaving] = useState(false);
   // Change-role modal (owner only)
@@ -76,10 +75,8 @@ export default function StaffPage() {
         await api(`staff/${editing.id}`, { method: "PATCH", body: { ...form, subjectIds: selectedSubjectIds, sections: selectedSections } });
         setNotice("Staff member updated.");
       } else {
-        const result = await api<{ tempPassword?: string }>("staff", { method: "POST", body: { ...form, subjectIds: selectedSubjectIds, sections: selectedSections } });
-        setNotice(result.tempPassword
-          ? `Staff member added. Temporary password: ${result.tempPassword} — share this with them directly; they'll be asked to change it on first login.`
-          : "Staff member added. They will be asked to set their own password on first login.");
+        const result = await api<{ tempPassword?: string; staffNumber?: string }>("staff", { method: "POST", body: { ...form, subjectIds: selectedSubjectIds, sections: selectedSections } });
+        setNotice(`Staff member added. Staff ID: ${result.staffNumber ?? ""}. Initial password: ${result.tempPassword ?? result.staffNumber ?? "staff ID"}. They must change it at first login.`);
       }
       setOpen(false);
       setEditing(null);
@@ -129,16 +126,11 @@ export default function StaffPage() {
   async function submitTempPassword() {
     if (!resetTarget) return;
     setResetError(null);
-    if (tempPassword.length < 8) {
-      setResetError("Temporary password must be at least 8 characters");
-      return;
-    }
     setResetSaving(true);
     try {
-      await api(`staff/${resetTarget.id}/setTempPassword`, { method: "POST", body: { tempPassword } });
+      const result = await api<{ tempPassword: string }>(`staff/${resetTarget.id}/setTempPassword`, { method: "POST", body: {} });
       setResetTarget(null);
-      setTempPassword("");
-      setNotice(`${resetTarget.firstName} ${resetTarget.lastName} can now sign in with the temporary password and will be asked to change it on first login.`);
+      setNotice(`${resetTarget.firstName} ${resetTarget.lastName} can sign in with staff ID ${result.tempPassword}; they must change it at first login.`);
     } catch (e) {
       setResetError((e as Error).message);
     } finally {
@@ -243,8 +235,8 @@ export default function StaffPage() {
                               <Button size="sm" variant="accent" onClick={() => openRole(u)}>Change role</Button>
                             )}
                             {canManage(u) && (
-                              <Button size="sm" variant="ghost" onClick={() => { setResetTarget(u); setTempPassword(""); setResetError(null); }}>
-                                Set password
+                              <Button size="sm" variant="ghost" onClick={() => { setResetTarget(u); setResetError(null); }}>
+                                Reset password
                               </Button>
                             )}
                             {canManage(u) && <Button size="sm" variant="outline" onClick={() => openEdit(u)}>Edit</Button>}
@@ -407,11 +399,7 @@ export default function StaffPage() {
               )}
             </div>
           )}
-          {!editing && (
-          <Field label="Temporary password" hint="Optional — leave empty to let them set their own password on first login.">
-            <Input value={form.tempPassword ?? ""} onChange={(e) => setForm({ ...form, tempPassword: e.target.value })} placeholder="At least 8 characters" />
-          </Field>
-          )}
+          {!editing && <Alert tone="info">Initial password will be the staff ID shown after creation.</Alert>}
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
           <Button variant="ghost" onClick={() => { setOpen(false); setEditing(null); }}>Cancel</Button>
@@ -419,19 +407,16 @@ export default function StaffPage() {
         </div>
       </Modal>
 
-      <Modal open={!!resetTarget} onClose={() => setResetTarget(null)} title={resetTarget ? `Set temporary password — ${resetTarget.firstName} ${resetTarget.lastName}` : ""}>
+      <Modal open={!!resetTarget} onClose={() => setResetTarget(null)} title={resetTarget ? `Reset password — ${resetTarget.firstName} ${resetTarget.lastName}` : ""}>
         <Alert tone="info">
-          The staff member will sign in with this temporary password using their email, phone or staff ID, and will be asked to change it on first login.
+          The staff ID will be reset as the temporary password. They can sign in with their staff ID, email, or phone, then must change the password.
         </Alert>
         <div style={{ marginTop: 14 }}>
-          <Field label="Temporary password" required hint="At least 8 characters">
-            <Input type="text" value={tempPassword} onChange={(e) => setTempPassword(e.target.value)} placeholder="e.g. Welcome2026!" autoComplete="off" />
-          </Field>
           {resetError && <Alert tone="danger">{resetError}</Alert>}
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
           <Button variant="ghost" onClick={() => setResetTarget(null)}>Cancel</Button>
-          <Button onClick={submitTempPassword} loading={resetSaving}>Set temporary password</Button>
+          <Button onClick={submitTempPassword} loading={resetSaving}>Reset to staff ID</Button>
         </div>
       </Modal>
 

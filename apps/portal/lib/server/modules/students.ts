@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma, signGateToken, schoolFeeLedgerFor } from "@duga/core/server";
 import { blockText, hasPermission, normalizeSiteBlocks } from "@duga/core";
 import type { Module } from ".";
-import { can, pick, str, num, bool, idArray, studentScope, feeInfoOf, feeDaysBetween, assertContactFree, resolveSection, generateTempPassword } from "../helpers";
+import { can, pick, str, num, bool, idArray, studentScope, feeInfoOf, feeDaysBetween, assertContactFree, resolveSection } from "../helpers";
 
 const ID_CARD_THEME_KEY = "idCardTheme";
 
@@ -57,7 +57,7 @@ async function readIdCardTheme(schoolId: string): Promise<IdCardConfig> {
 async function upsertParent(
   schoolId: string,
   studentId: string,
-  opts: { email?: string; name?: string; phone?: string; tempPassword?: string },
+  opts: { email?: string; name?: string; phone?: string },
 ): Promise<string | undefined> {
   const email = opts.email ? opts.email.toLowerCase() : undefined;
   const requestedPhone = opts.phone?.trim();
@@ -258,7 +258,7 @@ export const studentsModule: Module = {
         (await prisma.student.count({ where: { schoolId } })) + 1,
       ).padStart(4, "0")}`;
 
-    const studentTempPassword = str(b.tempPassword) ?? generateTempPassword();
+    const studentTempPassword = admissionNumber;
     const passwordHash = await bcrypt.hash(studentTempPassword, 12);
 
     // This config is a price and duration, not a payment. Access begins only
@@ -559,17 +559,14 @@ export const studentsModule: Module = {
     setTempPassword: async (ctx) => {
       can(ctx, "students:manage");
       const schoolId = ctx.session.user.schoolId;
-      const tempPassword = str(ctx.body.tempPassword);
-      if (!tempPassword) throw new Error("Temporary password is required");
-      if (tempPassword.length < 8) throw new Error("Temporary password must be at least 8 characters");
-      const student = await prisma.student.findFirst({ where: { id: ctx.id, schoolId }, select: { userId: true } });
+      const student = await prisma.student.findFirst({ where: { id: ctx.id, schoolId }, select: { userId: true, admissionNumber: true } });
       if (!student) throw new Error("Student not found");
       await prisma.user.update({
         where: { id: student.userId },
-        data: { passwordHash: await bcrypt.hash(tempPassword, 12), mustChangePassword: true, passwordChangedAt: new Date() },
+        data: { passwordHash: await bcrypt.hash(student.admissionNumber, 12), mustChangePassword: true, passwordChangedAt: new Date() },
       });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "student.tempPasswordSet", entityType: "Student", entityId: ctx.id });
-      return { ok: true };
+      return { ok: true, tempPassword: student.admissionNumber };
     },
 
     // Printable ID card data for one class (or an explicit list of students):

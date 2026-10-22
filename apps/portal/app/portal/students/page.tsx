@@ -70,7 +70,6 @@ export default function StudentsPage() {
   const [editForm, setEditForm] = useState<Record<string, string>>({});
   const [feeTarget, setFeeTarget] = useState<Student | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<Student | null>(null);
-  const [tempPassword, setTempPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [feeForm, setFeeForm] = useState<Record<string, string>>({});
@@ -393,15 +392,12 @@ export default function StudentsPage() {
 
   async function submitTempPassword() {
     if (!passwordTarget) return;
-    if (tempPassword.length < 8) {
-      setPasswordError("Password must be at least 8 characters");
-      return;
-    }
     setPasswordSaving(true);
     setPasswordError(null);
     try {
-      await api(`students/${passwordTarget.id}/setTempPassword`, { method: "POST", body: { tempPassword } });
+      const result = await api<{ tempPassword: string }>(`students/${passwordTarget.id}/setTempPassword`, { method: "POST", body: {} });
       setPasswordTarget(null);
+      setNotice(`Student can sign in with admission number ${result.tempPassword}; they must change it at first login.`);
     } catch (e) {
       setPasswordError((e as Error).message);
     } finally {
@@ -617,7 +613,7 @@ export default function StudentsPage() {
                   <td>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       {canManage && <Button size="sm" variant="ghost" onClick={() => openEdit(s)}>Edit</Button>}
-                      {canManage && <Button size="sm" variant="ghost" onClick={() => { setPasswordTarget(s); setTempPassword(""); setPasswordError(null); }}>Set password</Button>}
+                      {canManage && <Button size="sm" variant="ghost" onClick={() => { setPasswordTarget(s); setPasswordError(null); }}>Reset password</Button>}
                       {canSetFee && <Button size="sm" variant="outline" onClick={() => { setFeeTarget(s); setFeeForm({}); }}>Set school fees</Button>}
                       {canManage && <Button size="sm" variant="outline" onClick={() => { setPromoteTarget(s); setPromoteForm({}); }}>Move class</Button>}
                       {canManage && (
@@ -710,9 +706,7 @@ export default function StudentsPage() {
           <Field label="Fee period — end date" hint="The portal locks when this date passes and the fee isn't fully paid.">
             <Input type="date" value={form.feeEndDate ?? activeTermDates.end} onChange={(e) => setForm({ ...form, feeEndDate: e.target.value })} />
           </Field>
-          <Field label="Temp password (optional)" hint="Leave blank to generate a random one — it'll be shown after saving.">
-            <Input value={form.tempPassword ?? ""} onChange={(e) => setForm({ ...form, tempPassword: e.target.value })} placeholder="Auto-generated if left blank" />
-          </Field>
+          <Alert tone="info">The admission number will be the student’s initial password.</Alert>
           <Field label="Boarding">
             <Select value={form.isBoarding ?? "false"} onChange={(e) => setForm({ ...form, isBoarding: e.target.value })}>
               <option value="false">No</option>
@@ -914,15 +908,12 @@ export default function StudentsPage() {
         </div>
       </Modal>
 
-      <Modal open={!!passwordTarget} onClose={() => setPasswordTarget(null)} title={passwordTarget ? `Set temporary password — ${passwordTarget.user.firstName} ${passwordTarget.user.lastName}` : ""}>
-        <Alert tone="info">The student signs in with this password and will be asked to change it on first login.</Alert>
+      <Modal open={!!passwordTarget} onClose={() => setPasswordTarget(null)} title={passwordTarget ? `Reset password — ${passwordTarget.user.firstName} ${passwordTarget.user.lastName}` : ""}>
+        <Alert tone="info">The student’s admission number becomes the temporary password. They must change it at first login.</Alert>
         {passwordError && <Alert tone="danger">{passwordError}</Alert>}
-        <Field label="Temporary password" required>
-          <Input type="text" value={tempPassword} onChange={(e) => setTempPassword(e.target.value)} placeholder="At least 8 characters" autoComplete="off" />
-        </Field>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
           <Button variant="ghost" onClick={() => setPasswordTarget(null)}>Cancel</Button>
-          <Button onClick={submitTempPassword} loading={passwordSaving}>Set password</Button>
+          <Button onClick={submitTempPassword} loading={passwordSaving}>Reset to admission number</Button>
         </div>
       </Modal>
 

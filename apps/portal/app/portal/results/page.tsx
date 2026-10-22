@@ -250,7 +250,40 @@ export default function ResultsPage() {
   // of the explicit submit step.
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const skipNextAutoSave = useRef(false);
+
+  function queueScoreSave(snapshot: EntrySheet): Promise<void> {
+    const save = () => api("results/saveScores", {
+      method: "POST",
+      loading: false,
+      body: { classSubjectId: snapshot.classSubject.id, termId: activeTermId, rows: snapshot.rows.map((row) => ({ studentId: row.studentId, scores: row.scores })) },
+    }).then(() => undefined);
+    const next = saveQueue.current.catch(() => undefined).then(save);
+    saveQueue.current = next;
+    return next;
+  }
+
+  async function saveDraft(snapshot = sheet) {
+    if (!snapshot || snapshot.submitted) return;
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    setAutoSaveStatus("saving");
+    try {
+      await queueScoreSave(snapshot);
+      setAutoSaveStatus("saved");
+    } catch (e) {
+      setAutoSaveStatus("error");
+      setError((e as Error).message || "Scores could not be saved. Try again.");
+      throw e;
+    }
+  }
+
+  async function closeEntrySheet() {
+    if (role === "TEACHER" && sheet && !sheet.submitted) {
+      try { await saveDraft(sheet); } catch { return; }
+    }
+    setSheet(null);
+  }
 
   // Everything the report sheet renderer needs for one card. The section
   // comes from the student's own class (never the admin's section filter),
@@ -565,21 +598,15 @@ export default function ResultsPage() {
       return;
     }
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    const snapshot = sheet;
     autoSaveTimer.current = setTimeout(async () => {
       setAutoSaveStatus("saving");
       try {
-        await api("results/saveScores", {
-          method: "POST",
-          loading: false,
-          body: {
-            classSubjectId: sheet.classSubject.id,
-            termId: activeTermId,
-            rows: sheet.rows.map((r) => ({ studentId: r.studentId, scores: r.scores })),
-          },
-        });
+        await queueScoreSave(snapshot);
         setAutoSaveStatus("saved");
-      } catch {
+      } catch (e) {
         setAutoSaveStatus("error");
+        setError((e as Error).message || "Scores could not be saved. Try again.");
       }
     }, 1500);
     return () => {
@@ -614,11 +641,8 @@ export default function ResultsPage() {
       // debounced auto-save and lock in stale (or no) scores.
       if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
       if (role !== "ADMIN") {
-        await api("results/saveScores", {
-          method: "POST",
-          loading: false,
-          body: { classSubjectId: sheet.classSubject.id, termId: activeTermId, rows: sheet.rows.map((r) => ({ studentId: r.studentId, scores: r.scores })) },
-        });
+        await saveQueue.current.catch(() => undefined);
+        await queueScoreSave(sheet);
       }
       const res = await api<{ locked: string[]; fullyLocked: boolean }>("results/submitScores", { method: "POST", body: { classSubjectId: sheet.classSubject.id, termId: activeTermId } });
       setSheet((s) => (s ? { ...s, submitted: res.fullyLocked, lockedComponents: [...new Set([...s.lockedComponents, ...res.locked])], rows: s.rows.map((r) => ({ ...r, submitted: res.fullyLocked })) } : s));
@@ -639,11 +663,8 @@ export default function ResultsPage() {
     try {
       if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
       if (role !== "ADMIN") {
-        await api("results/saveScores", {
-          method: "POST",
-          loading: false,
-          body: { classSubjectId: sheet.classSubject.id, termId: activeTermId, rows: sheet.rows.map((r) => ({ studentId: r.studentId, scores: r.scores })) },
-        });
+        await saveQueue.current.catch(() => undefined);
+        await queueScoreSave(sheet);
       }
       const res = await api<{ locked: string[]; fullyLocked: boolean }>("results/submitScores", { method: "POST", body: { classSubjectId: sheet.classSubject.id, termId: activeTermId, component: name } });
       setSheet((s) => (s ? { ...s, submitted: res.fullyLocked, lockedComponents: [...new Set([...s.lockedComponents, ...res.locked])] } : s));
@@ -808,6 +829,7 @@ export default function ResultsPage() {
                   {autoSaveStatus === "saving" && <span style={{ fontSize: 12, color: "var(--duga-muted)" }}>Saving…</span>}
                   {autoSaveStatus === "saved" && <span style={{ fontSize: 12, color: "var(--duga-muted)" }}>Saved</span>}
                   {autoSaveStatus === "error" && <span style={{ fontSize: 12, color: "var(--duga-danger, #b91c1c)" }}>Not saved — check your connection</span>}
+                  {!sheet.submitted && <Button variant="outline" size="sm" onClick={() => { void saveDraft().catch(() => undefined); }} disabled={autoSaveStatus === "saving"}>{autoSaveStatus === "error" ? "Retry save" : "Save draft"}</Button>}
                   <Badge tone={sheet.submitted ? "success" : "neutral"}>{sheet.submitted ? "Locked by admin" : "Open for entry"}</Badge>
                 </>
               )}
@@ -820,7 +842,7 @@ export default function ResultsPage() {
                   </Button>
                 )
               )}
-              <Button variant="outline" size="sm" onClick={() => setSheet(null)}>Close</Button>
+              <Button variant="outline" size="sm" onClick={() => { void closeEntrySheet(); }}>Close</Button>
             </div>
           }
           style={{ marginBottom: 24 }}

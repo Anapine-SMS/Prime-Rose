@@ -66,8 +66,8 @@ export async function POST(request: NextRequest) {
       ? [
           { email: identifier.toLowerCase() },
           ...phones.map((phone) => ({ phone })),
-          { teacher: { is: { staffNumber: identifier } } },
-          { admin: { is: { staffNumber: identifier } } },
+          { teacher: { is: { staffNumber: ciEquals(identifier) } } },
+          { admin: { is: { staffNumber: ciEquals(identifier) } } },
         ]
       : familyRole === "STUDENT"
         ? [{ student: { is: { admissionNumber: ciEquals(identifier) } } }]
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
           ? [
               { email: identifier.toLowerCase() },
               ...phones.map((phone) => ({ phone })),
-              { teacher: { is: { staffNumber: identifier } } },
+              { teacher: { is: { staffNumber: ciEquals(identifier) } } },
             ]
           : [
               { email: identifier.toLowerCase() },
@@ -108,18 +108,33 @@ export async function POST(request: NextRequest) {
     const schoolPromise = user ? prisma.school.findUnique({ where: { id: user.schoolId }, select: { platformStatus: true, name: true } }).catch(() => null) : null;
     let valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
     let mustChangePassword = user?.mustChangePassword ?? false;
-    // Migrate existing parent accounts to the phone-number temporary password
-    // on first use. Accept equivalent Nigerian phone formats, then store the
-    // account's canonical saved phone as its bcrypt password.
-    if (user?.role === "PARENT" && user.phone) {
+    const hashAlreadyMatched = valid;
+    const initialPassword = user?.role === "PARENT"
+      ? user.phone ?? undefined
+      : user?.role === "STUDENT"
+        ? user.student?.admissionNumber
+        : user && ["TEACHER", "ADMIN", "BURSAR", "SECURITY", "OWNER"].includes(user.role)
+          ? user.admin?.staffNumber ?? user.teacher?.staffNumber
+          : undefined;
+    const staffPasswordAliases = user && ["TEACHER", "ADMIN", "BURSAR", "SECURITY", "OWNER"].includes(user.role)
+      ? [user.admin?.staffNumber, user.teacher?.staffNumber].filter((value): value is string => Boolean(value))
+      : [];
+    // Parents from the old portal can still use their saved phone as the
+    // temporary password. Other roles can use their ID while a first-login
+    // password change is pending, without bypassing a password they changed.
+    if (initialPassword && user) {
       const submitted = new Set(phoneVariants(password));
-      if (phoneVariants(user.phone).some((variant) => submitted.has(variant))) {
+      const initialCredentialMatches = user.role === "PARENT"
+        ? phoneVariants(initialPassword).some((variant) => submitted.has(variant))
+        : [initialPassword, ...staffPasswordAliases]
+            .some((credential) => credential.trim().toLowerCase() === password.trim().toLowerCase());
+      if (initialCredentialMatches && (user.role === "PARENT" || user.mustChangePassword)) {
         valid = true;
         mustChangePassword = true;
-        if (!user.mustChangePassword || password !== user.phone) {
+        if (!hashAlreadyMatched || !user.mustChangePassword || password !== initialPassword) {
           await prisma.user.update({
             where: { id: user.id },
-            data: { passwordHash: await bcrypt.hash(user.phone, 12), mustChangePassword: true, passwordChangedAt: new Date() },
+            data: { passwordHash: await bcrypt.hash(initialPassword, 12), mustChangePassword: true, passwordChangedAt: new Date() },
           });
         }
       }

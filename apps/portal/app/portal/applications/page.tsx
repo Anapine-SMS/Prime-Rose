@@ -51,7 +51,7 @@ export default function ApplicationsPage() {
   const [filter, setFilter] = useState("");
   const [detail, setDetail] = useState<Application | null>(null);
   const [admitTarget, setAdmitTarget] = useState<Application | null>(null);
-  const [admitForm, setAdmitForm] = useState<{ classGroupId: string; tempPassword: string }>({ classGroupId: "", tempPassword: "" });
+  const [admitForm, setAdmitForm] = useState<{ classGroupId: string }>({ classGroupId: "" });
   const [saving, setSaving] = useState(false);
   const [statusTarget, setStatusTarget] = useState<Application | null>(null);
   const [testLink, setTestLink] = useState<{ applicantName: string; url: string } | null>(null);
@@ -97,12 +97,12 @@ export default function ApplicationsPage() {
     try {
       const d = await api<{ admissionNumber: string; tempPassword: string }>(`applications/${admitTarget.id}/admit`, {
         method: "POST",
-        body: { classGroupId: admitForm.classGroupId, tempPassword: admitForm.tempPassword },
+        body: { classGroupId: admitForm.classGroupId },
       });
       setAdmitTarget(null);
-      setAdmitForm({ classGroupId: "", tempPassword: "" });
+      setAdmitForm({ classGroupId: "" });
       await refresh();
-      alert(`Admitted successfully — admission number ${d.admissionNumber}. Temporary password: ${d.tempPassword} — share this directly; the family will be asked to change it once portal access is handed over.`);
+      alert(`Admitted successfully — admission number and initial password: ${d.admissionNumber}. The student must change the password at first login.`);
     } catch (e) {
       alert((e as Error).message);
     } finally {
@@ -211,7 +211,7 @@ export default function ApplicationsPage() {
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <Button size="sm" variant="outline" onClick={() => setStatus(a.id, "APPROVED")}>Approve</Button>
                         {a.status === "APPROVED" && (
-                          <Button size="sm" variant="accent" onClick={() => { setAdmitTarget(a); setAdmitForm({ classGroupId: "", tempPassword: "" }); }}><Icon name="plus" size={14} /> Admit</Button>
+                          <Button size="sm" variant="accent" onClick={() => { setAdmitTarget(a); setAdmitForm({ classGroupId: "" }); }}><Icon name="plus" size={14} /> Admit</Button>
                         )}
                         <Button size="sm" variant="ghost" onClick={() => { setStatusTarget(a); }}>Status</Button>
                         <Button size="sm" variant="danger" onClick={() => setStatus(a.id, "REJECTED")}>Reject</Button>
@@ -311,9 +311,7 @@ export default function ApplicationsPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Temp password (optional)" hint="Leave blank to generate one automatically.">
-              <Input value={admitForm.tempPassword} onChange={(e) => setAdmitForm({ ...admitForm, tempPassword: e.target.value })} placeholder="Auto-generated if left blank" />
-            </Field>
+            <Alert tone="info">The admission number will be the student’s initial password.</Alert>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
               <Button variant="ghost" onClick={() => setAdmitTarget(null)}>Cancel</Button>
               <Button onClick={admit} loading={saving}>Admit student</Button>

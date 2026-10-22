@@ -608,29 +608,35 @@ export const resultsModule: Module = {
       const existingByStudent = new Map(existing.map((row) => [row.studentId, row]));
 
       const skipped: string[] = [];
-      for (const r of rows) {
-        if (blockedIds.has(r.studentId)) {
-          skipped.push(r.studentId);
-          continue;
+      // Save a whole class as one transaction so a database hiccup cannot
+      // leave a partly saved sheet; autosave can safely retry the full batch.
+      await prisma.$transaction(async (tx) => {
+        for (const r of rows) {
+          if (blockedIds.has(r.studentId)) {
+            skipped.push(r.studentId);
+            continue;
+          }
+          const existingScores = (existingByStudent.get(r.studentId)?.scores as Record<string, number> | null | undefined) ?? {};
+          const scores: Record<string, number> = {};
+          for (const name of compNames) {
+            if (locked.has(name) && typeof existingScores[name] === "number") scores[name] = existingScores[name];
+          }
+          const raw = r.scores && typeof r.scores === "object" ? (r.scores as Record<string, unknown>) : {};
+          for (const [key, value] of Object.entries(raw)) {
+            if (!compNames.has(key) || locked.has(key)) continue;
+            const score = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+            if (!Number.isFinite(score)) continue;
+            const max = config.components.find((component) => component.name === key)?.max ?? score;
+            scores[key] = Math.max(0, Math.min(score, max));
+          }
+          const { ca, exam, total } = computeScoreTotals(config, scores);
+          await tx.subjectScore.upsert({
+            where: { classSubjectId_studentId_termId: { classSubjectId, studentId: r.studentId, termId } },
+            update: { scores: scores as never, caTotal: ca, examTotal: exam, total, enteredByTeacherId: teacher?.id },
+            create: { schoolId, classSubjectId, studentId: r.studentId, termId, scores: scores as never, caTotal: ca, examTotal: exam, total, enteredByTeacherId: teacher?.id },
+          });
         }
-        const existingScores = (existingByStudent.get(r.studentId)?.scores as Record<string, number> | null | undefined) ?? {};
-        const scores: Record<string, number> = {};
-        for (const name of compNames) {
-          if (locked.has(name) && typeof existingScores[name] === "number") scores[name] = existingScores[name];
-        }
-        const raw = r.scores && typeof r.scores === "object" ? (r.scores as Record<string, unknown>) : {};
-        for (const [k, v] of Object.entries(raw)) {
-          if (!compNames.has(k) || locked.has(k)) continue;
-          const n = typeof v === "number" ? v : typeof v === "string" && v !== "" ? Number(v) : NaN;
-          if (typeof n === "number" && !Number.isNaN(n)) scores[k] = n;
-        }
-        const { ca, exam, total } = computeScoreTotals(config, scores);
-        await prisma.subjectScore.upsert({
-          where: { classSubjectId_studentId_termId: { classSubjectId, studentId: r.studentId, termId } },
-          update: { scores: scores as never, caTotal: ca, examTotal: exam, total, enteredByTeacherId: teacher?.id },
-          create: { schoolId, classSubjectId, studentId: r.studentId, termId, scores: scores as never, caTotal: ca, examTotal: exam, total, enteredByTeacherId: teacher?.id },
-        });
-      }
+      }, { timeout: 60_000 });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "results.scoresEntered", entityType: "ClassSubject", entityId: classSubjectId, meta: { termId, rows: rows.length, skipped: skipped.length } });
       return { count: rows.length - skipped.length, skipped };
     },
