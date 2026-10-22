@@ -121,12 +121,12 @@ export const applicationsModule: Module = {
       const passwordHash = await bcrypt.hash(tempPassword, 12);
       if (!user) {
         user = await prisma.user.create({
-          data: { schoolId, role: "STUDENT", email: app.email || null, phone: app.phone || null, passwordHash, firstName, lastName, mustChangePassword: true, passwordChangedAt: new Date() },
+          data: { schoolId, role: "STUDENT", email: app.email || null, phone: app.phone || null, passwordHash, firstName, lastName, mustChangePassword: true, initialPasswordEnabled: true, passwordChangedAt: new Date() },
         });
       } else {
         user = await prisma.user.update({
           where: { id: user.id },
-          data: { phone: app.phone || user.phone, firstName, lastName, passwordHash, mustChangePassword: true, passwordChangedAt: new Date() },
+          data: { phone: app.phone || user.phone, firstName, lastName, passwordHash, mustChangePassword: true, initialPasswordEnabled: true, passwordChangedAt: new Date() },
         });
       }
       const student = await prisma.student.create({

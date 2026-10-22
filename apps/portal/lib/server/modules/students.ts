@@ -282,6 +282,7 @@ export const studentsModule: Module = {
           firstName,
           lastName,
           mustChangePassword: true,
+          initialPasswordEnabled: true,
         },
       });
 
@@ -563,7 +564,7 @@ export const studentsModule: Module = {
       if (!student) throw new Error("Student not found");
       await prisma.user.update({
         where: { id: student.userId },
-        data: { passwordHash: await bcrypt.hash(student.admissionNumber, 12), mustChangePassword: true, passwordChangedAt: new Date() },
+        data: { passwordHash: await bcrypt.hash(student.admissionNumber, 12), mustChangePassword: true, initialPasswordEnabled: true, passwordChangedAt: new Date() },
       });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "student.tempPasswordSet", entityType: "Student", entityId: ctx.id });
       return { ok: true, tempPassword: student.admissionNumber };

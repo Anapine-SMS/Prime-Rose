@@ -295,6 +295,9 @@ model User {
   avatarUrl          String?
   status             UserStatus @default(ACTIVE)
   mustChangePassword Boolean    @default(true)
+  // Allows one-time ID-based bootstrap login for staff and student accounts
+  // that existed before role-specific initial passwords were introduced.
+  initialPasswordEnabled Boolean @default(false)
   // Bumped whenever the password is changed/set — checked against the JWT's
   // issued-at time on every request (see getSession) so a token issued
   // before a password change is rejected immediately instead of staying

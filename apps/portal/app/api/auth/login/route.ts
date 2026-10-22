@@ -120,21 +120,21 @@ export async function POST(request: NextRequest) {
       ? [user.admin?.staffNumber, user.teacher?.staffNumber].filter((value): value is string => Boolean(value))
       : [];
     // Parents from the old portal can still use their saved phone as the
-    // temporary password. Other roles can use their ID while a first-login
-    // password change is pending, without bypassing a password they changed.
+    // temporary password. Existing staff and student accounts receive a
+    // one-time ID-based bootstrap; changing that password disables the path.
     if (initialPassword && user) {
       const submitted = new Set(phoneVariants(password));
       const initialCredentialMatches = user.role === "PARENT"
         ? phoneVariants(initialPassword).some((variant) => submitted.has(variant))
         : [initialPassword, ...staffPasswordAliases]
             .some((credential) => credential.trim().toLowerCase() === password.trim().toLowerCase());
-      if (initialCredentialMatches && (user.role === "PARENT" || user.mustChangePassword)) {
+      if (initialCredentialMatches && (user.role === "PARENT" || user.mustChangePassword || user.initialPasswordEnabled)) {
         valid = true;
         mustChangePassword = true;
         if (!hashAlreadyMatched || !user.mustChangePassword || password !== initialPassword) {
           await prisma.user.update({
             where: { id: user.id },
-            data: { passwordHash: await bcrypt.hash(initialPassword, 12), mustChangePassword: true, passwordChangedAt: new Date() },
+            data: { passwordHash: await bcrypt.hash(initialPassword, 12), mustChangePassword: true, initialPasswordEnabled: true, passwordChangedAt: new Date() },
           });
         }
       }

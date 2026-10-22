@@ -170,6 +170,7 @@ export const staffModule: Module = {
           phone,
           passwordHash: await bcrypt.hash(effectiveTempPassword, 12),
           mustChangePassword: true,
+          initialPasswordEnabled: true,
           // Invalidates any session token issued before this reset — matters
           // if this staff member's account was reactivated because it was
           // compromised, not just routine offboarding/rehiring.
@@ -252,6 +253,7 @@ export const staffModule: Module = {
         firstName,
         lastName,
         mustChangePassword: true,
+        initialPasswordEnabled: true,
       },
     });
 
@@ -462,7 +464,7 @@ export const staffModule: Module = {
       if (!tempPassword) throw new Error("This account needs a staff ID before its password can be reset");
       await prisma.user.update({
         where: { id: target.id },
-        data: { passwordHash: await bcrypt.hash(tempPassword, 12), mustChangePassword: true, passwordChangedAt: new Date() },
+        data: { passwordHash: await bcrypt.hash(tempPassword, 12), mustChangePassword: true, initialPasswordEnabled: true, passwordChangedAt: new Date() },
       });
       await logAudit({
         schoolId: ctx.session.user.schoolId,
