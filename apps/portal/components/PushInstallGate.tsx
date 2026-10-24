@@ -3,24 +3,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Card, Button, Alert, Icon } from "@duga/ui";
-import { isStandalone, isIos, pushConfigured, requestPermissionAndRegister, preloadMessaging, startForegroundPushListener, wasPushGranted } from "@/lib/client/push";
+import { isStandalone, isIos, isMobileDevice, pushConfigured, requestPermissionAndRegister, preloadMessaging, startForegroundPushListener, wasPushGranted } from "@/lib/client/push";
 
 interface InstallPromptEvent extends Event {
   prompt: () => void;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-// Roles forced through "install to Home Screen" + "turn on notifications" —
-// parents (gate clock-in/out alerts, the original reason push exists — see
-// notifyParents() in security.ts) and teachers. Students and staff who
-// manage the school (owner/admin/bursar) are exempt.
-const FORCED_ROLES = ["PARENT", "TEACHER"];
+// Mobile parents, teachers and students must install the app and enable push.
+// Staff who manage the school and all desktop users can use the browser normally.
+const FORCED_ROLES = ["PARENT", "TEACHER", "STUDENT"];
 
 // Re-checks on every mount/focus, so if the icon gets deleted, the next open
 // (necessarily back in a plain browser tab) fails the standalone check and
 // this reappears on its own — no separate "detect uninstall" logic needed.
 export function PushInstallGate({ role }: { role: string }) {
   const pathname = usePathname();
+  const [mobile, setMobile] = useState(false);
   const [standalone, setStandalone] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
@@ -34,7 +33,11 @@ export function PushInstallGate({ role }: { role: string }) {
   // Don't gate: anyone not in FORCED_ROLES, the set-password form itself (so
   // it isn't blocked before they can even set a password), or a school that
   // hasn't configured Firebase yet — nothing here would work anyway.
-  const skip = !FORCED_ROLES.includes(role) || pathname.startsWith("/portal/set-password") || !pushConfigured();
+  const skip = !mobile || !FORCED_ROLES.includes(role) || pathname.startsWith("/portal/set-password") || !pushConfigured();
+
+  useEffect(() => {
+    setMobile(isMobileDevice());
+  }, []);
 
   const check = useCallback(() => {
     setStandalone(isStandalone());
