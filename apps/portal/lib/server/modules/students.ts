@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma, signGateToken, schoolFeeLedgerFor } from "@duga/core/server";
 import { blockText, hasPermission, normalizeSiteBlocks } from "@duga/core";
 import type { Module } from ".";
-import { can, pick, str, num, bool, idArray, studentScope, feeInfoOf, feeDaysBetween, assertContactFree, resolveSection } from "../helpers";
+import { can, pick, str, num, bool, idArray, studentScope, feeInfoOf, feeDaysBetween, assertContactFree, resolveSection, schoolSections } from "../helpers";
 
 const ID_CARD_THEME_KEY = "idCardTheme";
 
@@ -580,16 +580,35 @@ export const studentsModule: Module = {
       can(ctx, "students:manage");
       const schoolId = ctx.session.user.schoolId;
       const classGroupId = str(ctx.body.classGroupId);
+      const requestedSection = str(ctx.body.section);
       const studentIds = idArray(ctx.body.studentIds);
-      if (!classGroupId && studentIds.length === 0) throw new Error("Choose a class or specific students");
+      if (requestedSection && ctx.session.user.role !== "OWNER") {
+        const err = new Error("Only the owner can download all ID cards for a school section") as Error & { status?: number };
+        err.status = 403;
+        throw err;
+      }
+      if (!classGroupId && !requestedSection && studentIds.length === 0) throw new Error("Choose a class, section, or specific students");
+      let sectionName: string | undefined;
+      if (requestedSection) {
+        const configuredSections = await schoolSections(schoolId);
+        sectionName = configuredSections.find((name) => name.trim().toLocaleLowerCase() === requestedSection.trim().toLocaleLowerCase());
+        if (!sectionName) throw new Error("Choose a valid school section");
+      }
       const students = await prisma.student.findMany({
         where: {
           schoolId,
           status: "ACTIVE",
-          ...(classGroupId ? { currentClassGroupId: classGroupId } : { id: { in: studentIds } }),
+          ...(classGroupId ? { currentClassGroupId: classGroupId } : sectionName ? {
+            OR: [
+              { section: { equals: sectionName, mode: "insensitive" } },
+              { classGroup: { level: { section: { equals: sectionName, mode: "insensitive" } } } },
+            ],
+          } : { id: { in: studentIds } }),
         },
         include: { user: { select: { firstName: true, lastName: true } }, classGroup: { include: { level: true } } },
-        orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
+        orderBy: sectionName
+          ? [{ classGroup: { level: { name: "asc" } } }, { classGroup: { name: "asc" } }, { user: { lastName: "asc" } }, { user: { firstName: "asc" } }]
+          : [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
       });
       if (students.length === 0) throw new Error("No active students found");
       const [school, theme, sectionLogosSetting, siteContentSetting] = await Promise.all([

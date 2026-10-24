@@ -135,7 +135,7 @@ const STAFF_NAV: NavSection[] = [
     ],
   },
   {
-    title: "Attendance",
+    title: "Staff Attendance",
     items: [
       { href: "/portal/attendance/clock", label: "Clock In / Out", icon: "clock", perm: "staff:clock", feature: "attendance" },
       { href: "/portal/attendance/records", label: "Staff Attendance", icon: "attendance", perm: "staff:attendance:view", feature: "attendance" },

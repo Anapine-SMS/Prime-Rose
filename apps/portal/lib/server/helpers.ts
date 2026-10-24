@@ -62,6 +62,16 @@ export function sectionArray(v: unknown): Section[] {
   return [...new Set(v.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim()))];
 }
 
+function uniqueSections(sections: Section[]): Section[] {
+  const seen = new Set<string>();
+  return sections.filter((section) => {
+    const key = section.trim().toLocaleLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function isStaff(role: string): boolean {
   return role === "OWNER" || role === "ADMIN" || role === "BURSAR" || role === "TEACHER";
 }
@@ -79,7 +89,7 @@ export async function sectionsOfTeacher(teacherId: string): Promise<Section[]> {
     }),
   ]);
   const fromClasses = rows.map((r) => r.classGroup.level.section);
-  if (!teacher) return [...new Set(fromClasses)];
+  if (!teacher) return uniqueSections(fromClasses);
   const saved = await prisma.schoolSection.findMany({ where: { schoolId: teacher.schoolId }, select: { name: true } });
   const canonical = new Map(saved.map((s) => [s.name.trim().toLowerCase(), s.name]));
   const seen = new Set<string>();
@@ -89,7 +99,7 @@ export async function sectionsOfTeacher(teacherId: string): Promise<Section[]> {
   const explicit = sectionArray(teacher.sections)
     .map((s) => canonical.get(s.trim().toLowerCase()))
     .filter((s): s is string => !!s && !seen.has(s) && (seen.add(s), true));
-  return [...new Set([...explicit, ...fromClasses])];
+  return uniqueSections([...explicit, ...fromClasses]);
 }
 
 // Admin and bursar section assignments. A missing profile or empty assignment
@@ -114,9 +124,9 @@ export async function sectionsOfAdmin(adminId: string, schoolId: string): Promis
 // Sections that actually have data in the school — used for the admin switcher.
 export async function schoolSections(schoolId: string): Promise<Section[]> {
   const saved = await prisma.schoolSection.findMany({ where: { schoolId }, select: { name: true }, orderBy: [{ order: "asc" }, { name: "asc" }] });
-  if (saved.length) return saved.map((section) => section.name);
+  if (saved.length) return uniqueSections(saved.map((section) => section.name));
   const rows = await prisma.classLevel.findMany({ where: { schoolId }, select: { section: true }, distinct: ["section"] });
-  return rows.length ? rows.map((row) => row.section) : ["PRIMARY", "SECONDARY"];
+  return rows.length ? uniqueSections(rows.map((row) => row.section)) : ["PRIMARY", "SECONDARY"];
 }
 
 // The effective section scope for a request:

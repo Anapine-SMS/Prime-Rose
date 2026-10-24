@@ -184,6 +184,19 @@ export default function StudentsPage() {
     }
   }
 
+  async function printSectionIdCards(sectionName: string) {
+    const key = `section:${sectionName}`;
+    setPrintingCards(key);
+    try {
+      const d = await api<{ school: IdCardSchool; cards: IdCardStudent[]; theme: IdCardConfig }>("students/idCards", { method: "POST", body: { section: sectionName } });
+      await downloadIdCardsPdf(d.school, d.cards, d.theme);
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setPrintingCards(null);
+    }
+  }
+
   async function openThemeEditor() {
     setThemeOpen(true);
     try {
@@ -530,10 +543,22 @@ export default function StudentsPage() {
           </div>
 
           <div>
-            <h2 style={{ fontSize: 17, margin: "0 0 12px", color: "var(--duga-primary-ink)" }}>
-              {view.section === "UNASSIGNED" ? "Unassigned" : view.section} classes
-              <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--duga-muted)", marginLeft: 6 }}>({sectionItems.length} students)</span>
-            </h2>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
+              <h2 style={{ fontSize: 17, margin: 0, color: "var(--duga-primary-ink)" }}>
+                {view.section === "UNASSIGNED" ? "Unassigned" : view.section} classes
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--duga-muted)", marginLeft: 6 }}>({sectionItems.length} students)</span>
+              </h2>
+              {role === "OWNER" && view.section !== "UNASSIGNED" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={printingCards === `section:${view.section}`}
+                  onClick={() => printSectionIdCards(view.section)}
+                >
+                  <Icon name="reports" size={14} /> Download all {view.section} ID cards (PDF)
+                </Button>
+              )}
+            </div>
             {classGroups.length === 0 ? (
               <EmptyState title={`No ${view.section === "UNASSIGNED" ? "unassigned" : view.section.toLowerCase()} classes yet`} hint="Enroll students into classes to see them grouped here." />
             ) : (
