@@ -148,7 +148,13 @@ export async function downloadIdCardsPdf(
 
   const doc = new jsPDF({ unit: "mm", format: [CARD_W, CARD_H], orientation: "portrait" });
   const logoDataBySection = config.showLogo
-    ? Object.fromEntries(await Promise.all((["PRIMARY", "SECONDARY"] as const).map(async (section) => [section, await toDataUrl(school.sectionLogos?.[section] ?? school.logoUrl)]))) as Record<string, string | null>
+    ? Object.fromEntries(await Promise.all((["PRIMARY", "SECONDARY"] as const).map(async (section) => {
+        const defaultLogo = section === "PRIMARY" ? "/images/logo-prime-rose.png" : "/images/logo-unicorn.png";
+        const logo = await toDataUrl(school.sectionLogos?.[section] ?? null)
+          ?? await toDataUrl(school.logoUrl)
+          ?? await toDataUrl(defaultLogo);
+        return [section, logo];
+      }))) as Record<string, string | null>
     : {};
   const { primary, accent, inkColor, mutedColor } = config;
 
@@ -239,7 +245,7 @@ export async function downloadIdCardsPdf(
       name: school.sectionIdentity?.[brand]?.name || school.name,
       shortName: school.sectionIdentity?.[brand]?.shortName || school.shortName,
     };
-    const logoDataUrl = logoDataBySection[brand] ?? await toDataUrl(school.logoUrl);
+    const logoDataUrl = logoDataBySection[brand] ?? null;
     const [rawPhotoDataUrl, qrDataUrl] = await Promise.all([
       toDataUrl(st.photoUrl),
       config.showQrCode ? QRCode.toDataURL(verifyUrl(st.code), { width: 240, margin: 1, color: { dark: primary } }) : Promise.resolve(null),

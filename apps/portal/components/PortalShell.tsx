@@ -684,6 +684,7 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
     <SectionProvider available={user.sections ?? []} canSwitch={user.canSwitchSection ?? false}>
       <PushInstallGate role={user.role} />
       <BrandedShell>
+      <div className="portal-nav-stack">
       <header className="portal-topnav">
         <div className="portal-topnav__row">
           <BrandMark sectionLogos={user.sectionLogos} />
@@ -772,6 +773,7 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
           })}
         </nav>
       )}
+      </div>
 
       {mobileNavOpen && <div className="portal-mobile-scrim" onClick={() => setMobileNavOpen(false)} />}
       <div className={`portal-mobile-menu${mobileNavOpen ? " open" : ""}`}>

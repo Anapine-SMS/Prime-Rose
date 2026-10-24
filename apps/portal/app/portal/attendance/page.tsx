@@ -36,7 +36,6 @@ interface RosterRow {
   name: string;
   status: string;
   remark: string | null;
-  enrolledOnDate: boolean;
 }
 
 type MarkStatus = "PRESENT" | "ABSENT" | "LATE" | "EXCUSED";
@@ -101,13 +100,10 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
       setRows(res.roster);
       setHasExistingRecords(res.roster.some((r) => r.status && r.status !== "UNMARKED"));
       setConfirmedNoData(false);
-      // A not-yet-enrolled student is left out of the map entirely (not
-      // defaulted to PRESENT) — save() only submits an entry for them if a
-      // marker explicitly clicks a status for that row.
       const st: Record<string, MarkStatus> = {};
       res.roster.forEach((r) => {
         if (r.status && r.status !== "UNMARKED") st[r.studentId] = r.status as MarkStatus;
-        else if (r.enrolledOnDate) st[r.studentId] = "PRESENT";
+        else st[r.studentId] = "PRESENT";
       });
       setStatuses(st);
     } catch (e) {
@@ -123,10 +119,6 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
     setMessage(null);
     setError(null);
     try {
-      // Only students who have either a real existing status or were
-      // explicitly clicked this session get submitted — a not-yet-enrolled
-      // student the marker never touched is left out entirely rather than
-      // silently defaulted to PRESENT.
       const entries = rows
         .filter((r) => statuses[r.studentId] !== undefined)
         .map((r) => ({ studentId: r.studentId, status: statuses[r.studentId] }));
@@ -215,11 +207,6 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
                     <tr key={r.studentId}>
                       <td style={{ fontWeight: 600 }}>
                         {r.name}
-                        {!r.enrolledOnDate && (
-                          <div style={{ marginTop: 2 }}>
-                            <Badge tone="warning">Not yet enrolled on this date</Badge>
-                          </div>
-                        )}
                       </td>
                       <td>{r.admissionNumber}</td>
                       <td colSpan={4}>

@@ -49,10 +49,16 @@ html, body {
   min-height: 100vh;
 }
 
+/* Keep the desktop header and contextual page links in one sticky stack so
+   both remain visible while the page details scroll underneath. */
+.portal-nav-stack {
+  position: relative;
+  z-index: 60;
+}
+
 /* ---------- Top navigation ----------
-   No sidebar: a sticky two-row top bar (utility row + category row) and a
-   third contextual sub-nav row for the active category's pages. Everything
-   scrolls with the page except the top bar itself. */
+   On desktop the header and contextual sub-nav stick together; on mobile the
+   header stays sticky and its page links live in the drawer. */
 .portal-topnav {
   position: sticky;
   top: 0;
@@ -1422,6 +1428,9 @@ html, body {
   .portal-mobile-menu { display: block; }
 }
 @media (min-width: 901px) {
+  .portal-nav-stack { position: sticky; top: 0; }
+  .portal-topnav { position: relative; top: auto; z-index: auto; }
+  .portal-subnav { position: relative; top: auto; z-index: auto; }
   .portal-topnav__burger { display: none !important; }
 }
 @media (max-width: 900px) {
@@ -1442,7 +1451,7 @@ html, body {
   .portal-topnav__actions { margin-left: 0; width: 100%; justify-content: space-between; order: 3; }
   .duga-section-switcher { flex: 0 1 220px; max-width: 220px; margin-right: 0; }
   .duga-section-switcher__select { min-width: 170px; max-width: 220px; width: 100%; }
-  .portal-subnav { position: sticky; top: 150px; }
+  .portal-subnav { position: relative; top: auto; }
 }
 @media (max-width: 480px) {
   .portal-topnav__name { font-size: 13px; max-width: 150px; }

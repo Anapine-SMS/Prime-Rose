@@ -254,10 +254,9 @@ export const attendanceModule: Module = {
       const existing = await prisma.studentAttendance.findMany({ where: { schoolId, classGroupId, date: dateObj } });
       const byStudent = new Map(existing.map((r) => [r.studentId, r]));
 
-      // "UNMARKED" for a student not yet enrolled on this date is deliberate
-      // — the client must not default them to PRESENT the way it does for a
-      // genuinely-unmarked-but-enrolled student, so a backdated roster never
-      // silently invents attendance for someone who wasn't at the school yet.
+      // The selected class's active roster is authoritative, including
+      // students added through bulk import; enrollment timestamps must not
+      // prevent an admin or teacher from recording attendance for them.
       const roster = students.map((s) => {
         const row = byStudent.get(s.id);
         return {
@@ -266,8 +265,6 @@ export const attendanceModule: Module = {
           name: `${s.user.lastName}, ${s.user.firstName}`,
           status: row?.status ?? "UNMARKED",
           remark: row?.remark ?? null,
-          // Compare calendar dates so enrollment later on the selected day counts.
-          enrolledOnDate: isoDay(s.enrollmentDate) <= date,
         };
       });
       return { classGroupId, date, roster, summary: existing.reduce<Record<string, number>>((acc, r) => { acc[r.status] = (acc[r.status] ?? 0) + 1; return acc; }, {}) };
