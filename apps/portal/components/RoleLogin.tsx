@@ -52,7 +52,14 @@ export default function RoleLogin({ config = DEFAULTS }: { config?: Partial<Role
     e.preventDefault();
     setLoading(true);
     setError(null);
-    const res = await postForm("/api/auth/login", { email: identifier, identifier, password, portal: "family", role: cfg.role });
+    let res;
+    try {
+      res = await postForm("/api/auth/login", { email: identifier, identifier, password, portal: "family", role: cfg.role });
+    } catch (e) {
+      setError((e as Error).message || "Could not connect. Please try again.");
+      setLoading(false);
+      return;
+    }
     setLoading(false);
     if (!res.ok) {
       setError(res.error || "Login failed");

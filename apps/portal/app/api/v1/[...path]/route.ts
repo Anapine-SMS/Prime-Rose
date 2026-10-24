@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireSession, type SessionUser } from "@duga/core/server";
+import { requireSession, signPortalToken, type SessionUser } from "@duga/core/server";
+import { COOKIE_NAMES, cookieOptions, getJwtLifetimeSeconds } from "@duga/core";
 import { modules, type Handler } from "@/lib/server/modules";
 import { rejectCrossSite, clientErrorMessage } from "@/lib/server/requestGuard";
 
@@ -108,7 +109,22 @@ async function handle(
       return NextResponse.json({ error: "Method not allowed" }, { status: 405 });
     }
 
-    return NextResponse.json({ ok: true, data: result ?? null });
+    const response = NextResponse.json({ ok: true, data: result ?? null });
+    // Setting an initial password updates passwordChangedAt, which revokes
+    // the login token used to reach this screen. Replace it in the same
+    // response so the user can continue straight into the portal.
+    if (method === "POST" && resource === "profile" && rest.length === 1 && rest[0] === "setPassword") {
+      const user = session.user;
+      const token = await signPortalToken({
+        sub: user.id,
+        schoolId: user.schoolId,
+        role: user.role,
+        name: `${user.firstName} ${user.lastName}`,
+        email: user.email ?? "",
+      });
+      response.cookies.set(COOKIE_NAMES.AUTH_COOKIE, token, cookieOptions(getJwtLifetimeSeconds(process.env.JWT_EXPIRES_IN)));
+    }
+    return response;
   } catch (e) {
     const err = e as Error & { status?: number };
     const status = err.status ?? (err.name === "ForbiddenError" ? 403 : 500);

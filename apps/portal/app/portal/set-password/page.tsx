@@ -13,7 +13,6 @@ export default function SetPasswordPage() {
   const [pw, setPw] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const roleLabel = role === "PARENT" ? "parent" : role === "STUDENT" ? "student" : role.toLowerCase() || "account";
@@ -53,7 +52,7 @@ export default function SetPasswordPage() {
     setSaving(true);
     try {
       await api("profile/setPassword", { method: "POST", body: { newPassword: pw } });
-      setDone(true);
+      router.replace(homeFor(role));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -70,23 +69,16 @@ export default function SetPasswordPage() {
         <div style={{ fontSize: 13.5, color: "var(--duga-muted)", marginBottom: 16 }}>
           This is your first {roleLabel} login. Please choose the password you want to use from now on.
         </div>
-        {done ? (
-          <div>
-            <Alert tone="success">Password set. You&apos;re all set.</Alert>
-            <Button onClick={() => router.push(homeFor(role))} style={{ marginTop: 14 }}>Continue to your portal</Button>
-          </div>
-        ) : (
-          <form onSubmit={submit}>
-            <Field label="New password">
-              <Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="At least 8 characters" required />
-            </Field>
-            <Field label="Confirm password">
-              <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat your password" required />
-            </Field>
-            {error && <Alert tone="danger">{error}</Alert>}
-            <Button type="submit" loading={saving} block style={{ marginTop: 14 }}>Set password</Button>
-          </form>
-        )}
+        <form onSubmit={submit}>
+          <Field label="New password">
+            <Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="At least 8 characters" required />
+          </Field>
+          <Field label="Confirm password">
+            <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Repeat your password" required />
+          </Field>
+          {error && <Alert tone="danger">{error}</Alert>}
+          <Button type="submit" loading={saving} block style={{ marginTop: 14 }}>Set password</Button>
+        </form>
       </Card>
     </div>
   );

@@ -74,7 +74,7 @@ export async function getSession(): Promise<SessionUser | null> {
   // server-side revocation list, this is what makes "change your password"
   // actually kick out anyone holding an older token.
   const tokenPredatesPasswordChange =
-    !!user?.passwordChangedAt && !!claims.iat && user.passwordChangedAt.getTime() > claims.iat * 1000;
+    !!user?.passwordChangedAt && !!claims.iat && Math.floor(user.passwordChangedAt.getTime() / 1000) > claims.iat;
 
   let result: SessionUser | null = null;
   if (user && !tokenPredatesPasswordChange && user.status === "ACTIVE" && isSchoolRole(user.role) && school && school.platformStatus === "ACTIVE") {
