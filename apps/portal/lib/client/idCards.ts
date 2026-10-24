@@ -46,9 +46,9 @@ async function toDataUrl(url: string | null): Promise<string | null> {
   }
 }
 
-// ID-card portraits are square. Crop portrait uploads slightly below the
-// top edge so the head and shoulders stay in frame instead of stretching a
-// full-body photo into the circular badge.
+// ID-card portraits use a slightly taller-than-square crop for portrait
+// uploads. This pulls the framing back from close-up headshots so the circle
+// usually includes the student's head and upper chest, like a school portrait.
 async function cropStudentPortrait(dataUrl: string): Promise<string> {
   try {
     const image = new Image();
@@ -60,15 +60,19 @@ async function cropStudentPortrait(dataUrl: string): Promise<string> {
     });
     const width = image.naturalWidth || image.width;
     const height = image.naturalHeight || image.height;
-    const side = Math.min(width, height);
-    const sx = (width - side) / 2;
-    const sy = height > width ? Math.min(height - side, height * 0.05) : 0;
+    const portrait = height > width;
+    const cropWidth = Math.min(width, height);
+    const cropHeight = portrait ? Math.min(height, width * 1.2) : cropWidth;
+    const sx = (width - cropWidth) / 2;
+    // Start at the top of portrait photos and include extra image below the
+    // square crop; this keeps the face high enough to leave room for shoulders.
+    const sy = portrait ? 0 : (height - cropHeight) / 2;
     const canvas = document.createElement("canvas");
     canvas.width = 512;
     canvas.height = 512;
     const context = canvas.getContext("2d");
     if (!context) return dataUrl;
-    context.drawImage(image, sx, sy, side, side, 0, 0, canvas.width, canvas.height);
+    context.drawImage(image, sx, sy, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL("image/jpeg", 0.92);
   } catch {
     return dataUrl;
