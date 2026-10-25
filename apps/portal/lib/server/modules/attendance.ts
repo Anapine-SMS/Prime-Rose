@@ -2,7 +2,7 @@ import { prisma } from "@duga/core/server";
 import { withinRadiusMeters, schoolConfig } from "@duga/core";
 import { logAudit, getSetting } from "@duga/core/server";
 import type { Module } from ".";
-import { can, todayUTC, isoDay, str, num, resolveSection, sectionsOfTeacher } from "../helpers";
+import { can, todayUTC, isoDay, str, num, resolveSection, sectionsOfTeacher, teacherProfileIdsForUser } from "../helpers";
 import type { Ctx } from "@/app/api/v1/[...path]/route";
 
 // Resolve the staff member to clock for. When `targetUserId` is supplied the
@@ -75,17 +75,18 @@ async function assertCanBackdate(schoolId: string, role: string, dateObj: Date):
 // where they are the form teacher, or an owner/admin for any class in the
 // school (school-wide "admin attendance management" — including retroactive
 // correction of a date already taken by the class teacher).
-async function resolveMarkableClass(schoolId: string, classGroupId: string, role: string, teacherId?: string) {
+async function resolveMarkableClass(schoolId: string, classGroupId: string, role: string, teacherId?: string, teacherUserId?: string) {
   const classGroup = await prisma.classGroup.findFirst({
     where: { id: classGroupId, schoolId },
     include: { level: true, formTeacher: { select: { id: true, userId: true } } },
   });
   if (!classGroup) throw new Error("Class not found");
   if (role === "OWNER" || role === "ADMIN") return classGroup;
-  if (role === "TEACHER" && teacherId) {
-    if (classGroup.formTeacher?.id === teacherId || classGroup.formTeacher?.userId === teacherId) return classGroup;
+  if (role === "TEACHER" && teacherUserId) {
+    const teacherIds = await teacherProfileIdsForUser(schoolId, teacherUserId, teacherId);
+    if (classGroup.formTeacher?.id && teacherIds.includes(classGroup.formTeacher.id) || classGroup.formTeacher?.userId === teacherUserId) return classGroup;
     const assignment = await prisma.classSubject.findFirst({
-      where: { schoolId, classGroupId, teacherId },
+      where: { schoolId, classGroupId, teacherId: { in: teacherIds } },
       select: { id: true },
     });
     if (assignment) return classGroup;
@@ -145,17 +146,18 @@ export const attendanceModule: Module = {
       }
     }
     if (role === "TEACHER") {
-      const teacher = ctx.session.user.teacher!;
+      const teacher = ctx.session.user.teacher;
+      const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher?.id);
       const [formClasses, subjectClasses] = await Promise.all([
-        prisma.classGroup.findMany({ where: { schoolId, formTeacherId: { in: [teacher.id, ctx.session.user.id] } }, select: { id: true } }),
-        prisma.classSubject.findMany({ where: { schoolId, teacherId: teacher.id }, select: { classGroupId: true } }),
+        prisma.classGroup.findMany({ where: { schoolId, formTeacherId: { in: [...teacherIds, ctx.session.user.id] } }, select: { id: true } }),
+        prisma.classSubject.findMany({ where: { schoolId, teacherId: { in: teacherIds } }, select: { classGroupId: true } }),
       ]);
       where.classGroupId = { in: [...new Set([...formClasses.map((c) => c.id), ...subjectClasses.map((c) => c.classGroupId)])] };
     }
 
     // Scope to the active school section (Primary/Secondary) when set.
     const section = await resolveSection(ctx);
-    if (section) where.classGroup = { is: { level: { section } } };
+    if (section && role !== "TEACHER") where.classGroup = { is: { level: { section } } };
 
     const records = await prisma.studentAttendance.findMany({
       where,
@@ -200,9 +202,9 @@ export const attendanceModule: Module = {
     // owner/admin — including retroactively correcting a date already taken.
     const role = ctx.session.user.role;
     if (!["TEACHER", "OWNER", "ADMIN"].includes(role)) throw new Error("Only class teachers or admins can take student attendance");
-    const classGroup = await resolveMarkableClass(schoolId, classGroupId, role, teacher?.id);
+    const classGroup = await resolveMarkableClass(schoolId, classGroupId, role, teacher?.id, ctx.session.user.id);
     const section = await resolveSection(ctx);
-    if (section && classGroup.level.section !== section) throw new Error("You can only take attendance in your active section");
+    if (section && role !== "TEACHER" && classGroup.level.section !== section) throw new Error("You can only take attendance in your active section");
 
     const dateObj = parseAttendanceDate(date);
     await assertCanBackdate(schoolId, role, dateObj);
@@ -254,9 +256,9 @@ export const attendanceModule: Module = {
       // attendance-taking roster — including for a past date, to correct it.
       const role = ctx.session.user.role;
       if (!["TEACHER", "OWNER", "ADMIN"].includes(role)) throw new Error("Only class teachers or admins can take student attendance");
-      const classGroup = await resolveMarkableClass(schoolId, classGroupId, role, ctx.session.user.teacher?.id);
+      const classGroup = await resolveMarkableClass(schoolId, classGroupId, role, ctx.session.user.teacher?.id, ctx.session.user.id);
       const section = await resolveSection(ctx);
-      if (section && classGroup.level.section !== section) throw new Error("You can only take attendance in your active section");
+      if (section && role !== "TEACHER" && classGroup.level.section !== section) throw new Error("You can only take attendance in your active section");
       await assertCanBackdate(schoolId, role, dateObj);
 
       const students = await prisma.student.findMany({
@@ -297,7 +299,7 @@ export const attendanceModule: Module = {
       if (!classGroupId || !date) throw new Error("classGroupId and date required");
       const role = ctx.session.user.role;
       if (!["TEACHER", "OWNER", "ADMIN"].includes(role)) throw new Error("Only class teachers or admins can clear student attendance");
-      await resolveMarkableClass(schoolId, classGroupId, role, ctx.session.user.teacher?.id);
+      await resolveMarkableClass(schoolId, classGroupId, role, ctx.session.user.teacher?.id, ctx.session.user.id);
       const dateObj = parseAttendanceDate(date);
       const result = await prisma.studentAttendance.deleteMany({ where: { schoolId, classGroupId, date: dateObj } });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "attendance.cleared", entityType: "StudentAttendance", meta: { classGroupId, date, count: result.count, actorRole: role } });

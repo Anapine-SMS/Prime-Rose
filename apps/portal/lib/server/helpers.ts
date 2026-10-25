@@ -76,6 +76,17 @@ export function isStaff(role: string): boolean {
   return role === "OWNER" || role === "ADMIN" || role === "BURSAR" || role === "TEACHER";
 }
 
+// Resolve every teacher profile linked to the signed-in user. Older staff
+// records can have duplicate Teacher profiles, so attendance must not rely on
+// only the profile cached in the login session.
+export async function teacherProfileIdsForUser(schoolId: string, userId: string, profileId?: string | null): Promise<string[]> {
+  const profiles = await prisma.teacher.findMany({
+    where: { schoolId, OR: [{ userId }, ...(profileId ? [{ id: profileId }] : [])] },
+    select: { id: true },
+  });
+  return [...new Set([profileId, ...profiles.map((profile) => profile.id)].filter((id): id is string => !!id))];
+}
+
 // Distinct school sections a teacher is assigned to, derived from their classes.
 // Explicit teacher sections are kept only when they match a school section the
 // owner created (legacy free-form values like "PRIMARY"/"SECONDARY" are dropped).

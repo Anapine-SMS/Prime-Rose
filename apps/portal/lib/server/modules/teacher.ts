@@ -1,6 +1,6 @@
 import { prisma, getDefaultGradingScale, getResultConfig } from "@duga/core/server";
 import type { Module } from ".";
-import { can, str, resolveSection } from "../helpers";
+import { can, str, resolveSection, teacherProfileIdsForUser } from "../helpers";
 import { attachSheetExtras, gpaCalculator, schoolAndReportCardConfig } from "./results";
 
 async function taughtClassIds(teacherId: string, withTeacher: boolean): Promise<string[] | undefined> {
@@ -64,21 +64,17 @@ export const teacherModule: Module = {
       const teacher = ctx.session.user.teacher;
       const role = ctx.session.user.role;
       const schoolId = ctx.session.user.schoolId;
-      const section = await resolveSection(ctx);
-      const teacherIds = [...new Set([teacher?.id, ctx.session.user.id].filter((id): id is string => !!id))];
+      const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher?.id);
+      const section = role === "OWNER" || role === "ADMIN" ? await resolveSection(ctx) : undefined;
       const groups = await prisma.classGroup.findMany({
         where: role === "OWNER" || role === "ADMIN"
           ? { schoolId, ...(section ? { level: { section } } : {}) }
           : {
               schoolId,
               OR: [
-                // Current records store the Teacher profile ID. Include the
-                // user ID as a legacy fallback for classes assigned before
-                // that mapping was normalized.
-                { formTeacherId: { in: teacherIds } },
-                ...(teacher?.id ? [{ classSubjects: { some: { teacherId: teacher.id } } }] : []),
+                { formTeacherId: { in: [...teacherIds, ctx.session.user.id] } },
+                ...(teacherIds.length ? [{ classSubjects: { some: { teacherId: { in: teacherIds } } } }] : []),
               ],
-              ...(section ? { level: { section } } : {}),
             },
         include: { level: true, _count: { select: { students: true } } },
         orderBy: [{ level: { order: "asc" } }, { name: "asc" }],
@@ -94,7 +90,8 @@ export const teacherModule: Module = {
       const schoolId = ctx.session.user.schoolId;
       const role = ctx.session.user.role;
       const teacher = ctx.session.user.teacher;
-      const section = await resolveSection(ctx);
+      const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher?.id);
+      const section = role === "TEACHER" ? undefined : await resolveSection(ctx);
       const classGroupId = str(ctx.body.classGroupId) ?? ctx.query.get("classGroupId") ?? "";
       if (!classGroupId) throw new Error("classGroupId required");
       const classGroup = await prisma.classGroup.findFirst({
@@ -105,8 +102,8 @@ export const teacherModule: Module = {
           ...(role === "TEACHER"
             ? {
                 OR: [
-                  { formTeacherId: { in: [...new Set([teacher?.id, ctx.session.user.id].filter((id): id is string => !!id))] } },
-                  ...(teacher?.id ? [{ classSubjects: { some: { teacherId: teacher.id } } }] : []),
+                  { formTeacherId: { in: [...teacherIds, ctx.session.user.id] } },
+                  ...(teacherIds.length ? [{ classSubjects: { some: { teacherId: { in: teacherIds } } } }] : []),
                 ],
               }
             : {}),
