@@ -428,6 +428,7 @@ html, body {
   bottom: 18px;
   z-index: 300;
 }
+.duga-ai--messages { bottom: calc(84px + env(safe-area-inset-bottom)); }
 .duga-ai-scrim {
   position: fixed;
   inset: 0;
@@ -688,13 +689,8 @@ html, body {
   .duga-messages-grid[data-mobile-view="thread"] .duga-messages-list { display: none; }
   .duga-messages-grid[data-mobile-view="list"] .duga-messages-thread { display: none; }
   .duga-messages-thread__back { display: inline-flex; }
-  /* The floating AI assistant button (.duga-ai__fab, PortalShell.tsx) is
-     fixed to the bottom-right corner of the viewport on every page. Most
-     pages have enough scroll room that it never overlaps anything, but the
-     composer here is deliberately pinned near the bottom of a full-height
-     chat pane, so its send button was ending up directly underneath the
-     button — reserve that corner instead of fighting over it. */
-  .duga-messages-composer { padding-right: 96px; }
+  /* Lift the AI shortcut above the chat composer so it never covers Send. */
+  .duga-ai--messages { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 
 /* "New chat" contact picker modal — categorized instead of one long list:

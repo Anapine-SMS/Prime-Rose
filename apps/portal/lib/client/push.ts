@@ -39,8 +39,14 @@ export function isIos(): boolean {
 
 export function isMobileDevice(): boolean {
   if (typeof navigator === "undefined") return false;
-  return /android|iphone|ipad|ipod|mobile|iemobile|windows phone/i.test(navigator.userAgent)
-    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const userAgent = navigator.userAgent;
+  // Android tablets and desktop-mode browsers can report a generic Android
+  // or "Mobile" user agent on laptops/large screens. Only require installation
+  // for phone-class browsers, plus iPads (including iPadOS desktop mode).
+  if (/iphone|ipod|windows phone|iemobile/i.test(userAgent)) return true;
+  if (/ipad/i.test(userAgent)) return true;
+  if (/android/i.test(userAgent)) return /\bmobile\b/i.test(userAgent);
+  return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 }
 
 export function pushConfigured(): boolean {
@@ -158,16 +164,24 @@ export async function startForegroundPushListener(): Promise<void> {
     // that support it (mainly Android Chrome); navigator.vibrate() is the
     // direct fallback, and only works because the tab is in the foreground
     // here (background tabs can't trigger it).
-    const n = new Notification(title, { body, icon: "/icons/icon-192.png", data: { link }, vibrate: [200, 100, 200] } as NotificationOptions);
+    // Mobile browsers generally require notifications to be displayed by a
+    // service worker; `new Notification()` can throw on Android/iOS PWAs.
+    // Use the same path as background delivery so Android applies its normal
+    // notification sound and vibration settings consistently.
+    void loaded.registration.showNotification(title, {
+      body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      silent: false,
+      vibrate: [200, 100, 200],
+      data: { link },
+    } as NotificationOptions).catch((error) => {
+      console.error("foreground notification display failed:", error);
+    });
     try {
       navigator.vibrate?.([200, 100, 200]);
     } catch {
       // Vibration API not available — nothing to do.
     }
-    n.onclick = () => {
-      window.focus();
-      window.location.href = link;
-      n.close();
-    };
   });
 }

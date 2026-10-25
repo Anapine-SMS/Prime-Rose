@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma, signApplicationTestToken } from "@duga/core/server";
 import { logAudit, dispatchNotification, sendRawEmail } from "@duga/core/server";
 import type { Module } from ".";
+import { nextAdmissionNumber } from "./admissionNumbers";
 import { can, str } from "../helpers";
 
 // Attaches each application's admissions-test attempt (if any) as a light
@@ -114,9 +115,7 @@ export const applicationsModule: Module = {
         const existingStudent = await prisma.student.findFirst({ where: { userId: user.id, schoolId }, select: { id: true } });
         if (existingStudent) throw new Error("A student account already exists for this applicant");
       }
-      const admissionNumber = `PRA/${classGroup.levelId.slice(0, 3).toUpperCase()}/${new Date().getFullYear()}/${String(
-        (await prisma.student.count({ where: { schoolId } })) + 1,
-      ).padStart(4, "0")}`;
+      const admissionNumber = await nextAdmissionNumber(schoolId, classGroup.level.section);
       const tempPassword = admissionNumber;
       const passwordHash = await bcrypt.hash(tempPassword, 12);
       if (!user) {
@@ -164,16 +163,12 @@ export const applicationsModule: Module = {
       // access is something admin hands the family separately
       // once they've come in for the full enrollment/onboarding process,
       // not a "here's your password" line inside the admission notice.
-      const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { phone: true, address: true } });
-      const contactLine = school?.phone
-        ? ` For any questions, please call us on ${school.phone}${school.address ? ` or visit us at ${school.address}` : ""}.`
-        : "";
       await dispatchNotification({
         schoolId,
         userId: user.id,
         type: "application",
         title: "Congratulations — you've been admitted!",
-        body: `Your admission number is ${admissionNumber}. Please visit the school to complete the full enrollment and onboarding process.${contactLine}`,
+        body: `Admission complete. Your admission number is ${admissionNumber}.`,
         channels: ["IN_APP", "EMAIL", "PUSH"],
       });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "application.admitted", entityType: "Application", entityId: app.id, meta: { admissionNumber } });

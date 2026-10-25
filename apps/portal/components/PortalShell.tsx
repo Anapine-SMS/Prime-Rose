@@ -595,8 +595,17 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
 
   useEffect(() => {
     loadNotifs();
-    const t = setInterval(loadNotifs, 45000);
-    return () => clearInterval(t);
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") loadNotifs();
+    }, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") loadNotifs();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [loadNotifs]);
 
   // After logout, pressing Back can restore this authenticated page straight
@@ -807,7 +816,7 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
       {aiOpen && (
         <div className="duga-ai-scrim" onClick={() => setAiOpen(false)} />
       )}
-      <div className={`duga-ai${aiOpen ? " open" : ""}`}>
+      <div className={`duga-ai${aiOpen ? " open" : ""}${pathname.startsWith("/portal/messages") ? " duga-ai--messages" : ""}`}>
         {aiOpen && (
           <>
             <div className="duga-ai__head">

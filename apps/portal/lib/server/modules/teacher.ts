@@ -66,9 +66,18 @@ export const teacherModule: Module = {
       const schoolId = ctx.session.user.schoolId;
       const section = await resolveSection(ctx);
       const groups = await prisma.classGroup.findMany({
-        where: role === "OWNER" || role === "ADMIN" ? { schoolId, ...(section ? { level: { section } } : {}) } : { formTeacherId: teacher!.id, ...(section ? { level: { section } } : {}) },
+        where: role === "OWNER" || role === "ADMIN"
+          ? { schoolId, ...(section ? { level: { section } } : {}) }
+          : {
+              schoolId,
+              OR: [
+                { formTeacherId: teacher!.id },
+                { classSubjects: { some: { teacherId: teacher!.id } } },
+              ],
+              ...(section ? { level: { section } } : {}),
+            },
         include: { level: true, _count: { select: { students: true } } },
-        orderBy: { createdAt: "asc" },
+        orderBy: [{ level: { order: "asc" } }, { name: "asc" }],
         take: 100,
       });
       return groups;

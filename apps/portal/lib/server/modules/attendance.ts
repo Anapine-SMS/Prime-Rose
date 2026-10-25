@@ -76,11 +76,21 @@ async function assertCanBackdate(schoolId: string, role: string, dateObj: Date):
 // school (school-wide "admin attendance management" — including retroactive
 // correction of a date already taken by the class teacher).
 async function resolveMarkableClass(schoolId: string, classGroupId: string, role: string, teacherId?: string) {
-  const classGroup = await prisma.classGroup.findFirst({ where: { id: classGroupId, schoolId }, include: { level: true } });
+  const classGroup = await prisma.classGroup.findFirst({
+    where: { id: classGroupId, schoolId },
+    include: { level: true },
+  });
   if (!classGroup) throw new Error("Class not found");
   if (role === "OWNER" || role === "ADMIN") return classGroup;
-  if (role === "TEACHER" && teacherId && classGroup.formTeacherId === teacherId) return classGroup;
-  const err = new Error("You can only take attendance for a class where you are the class teacher") as Error & { status?: number };
+  if (role === "TEACHER" && teacherId) {
+    if (classGroup.formTeacherId === teacherId) return classGroup;
+    const assignment = await prisma.classSubject.findFirst({
+      where: { schoolId, classGroupId, teacherId },
+      select: { id: true },
+    });
+    if (assignment) return classGroup;
+  }
+  const err = new Error("You can only take attendance for a class assigned to you") as Error & { status?: number };
   err.status = 403;
   throw err;
 }
@@ -136,8 +146,11 @@ export const attendanceModule: Module = {
     }
     if (role === "TEACHER") {
       const teacher = ctx.session.user.teacher!;
-      const formClasses = await prisma.classGroup.findMany({ where: { formTeacherId: teacher.id }, select: { id: true } });
-      where.classGroupId = { in: formClasses.map((c) => c.id) };
+      const [formClasses, subjectClasses] = await Promise.all([
+        prisma.classGroup.findMany({ where: { schoolId, formTeacherId: teacher.id }, select: { id: true } }),
+        prisma.classSubject.findMany({ where: { schoolId, teacherId: teacher.id }, select: { classGroupId: true } }),
+      ]);
+      where.classGroupId = { in: [...new Set([...formClasses.map((c) => c.id), ...subjectClasses.map((c) => c.classGroupId)])] };
     }
 
     // Scope to the active school section (Primary/Secondary) when set.

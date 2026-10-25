@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma, signGateToken, schoolFeeLedgerFor } from "@duga/core/server";
 import { blockText, hasPermission, normalizeSiteBlocks } from "@duga/core";
 import type { Module } from ".";
+import { nextAdmissionNumber } from "./admissionNumbers";
 import { can, pick, str, num, bool, idArray, studentScope, feeInfoOf, feeDaysBetween, assertContactFree, resolveSection, schoolSections } from "../helpers";
 
 const ID_CARD_THEME_KEY = "idCardTheme";
@@ -253,11 +254,7 @@ export const studentsModule: Module = {
     const classGroup = await prisma.classGroup.findFirst({ where: { id: classGroupId, schoolId }, include: { level: true } });
     if (!classGroup) throw new Error("Class not found");
 
-    const admissionNumber =
-      str(b.admissionNumber) ??
-      `PRA/${classGroup.levelId.slice(0, 3).toUpperCase()}/${new Date().getFullYear()}/${String(
-        (await prisma.student.count({ where: { schoolId } })) + 1,
-      ).padStart(4, "0")}`;
+    const admissionNumber = str(b.admissionNumber) ?? await nextAdmissionNumber(schoolId, classGroup.level.section);
 
     const studentTempPassword = admissionNumber;
     const passwordHash = await bcrypt.hash(studentTempPassword, 12);

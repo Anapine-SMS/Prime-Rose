@@ -1,5 +1,6 @@
 import { prisma } from "@duga/core/server";
 import { dispatchNotification, logAudit } from "@duga/core/server";
+import { after } from "next/server";
 import type { Module } from ".";
 import { can, str, sectionArray, sectionsOfTeacher, schoolSections } from "../helpers";
 import { getRestrictionsConfig } from "./settings";
@@ -419,13 +420,27 @@ export const messagingModule: Module = {
           body,
           attachments: ctx.body.attachments ? ctx.body.attachments : undefined,
         },
+        include: { sender: { select: { id: true, firstName: true, lastName: true } } },
       });
       await prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
-      // Notify other participants
-      const others = await prisma.conversationParticipant.findMany({ where: { conversationId, userId: { not: ctx.session.user.id } } });
-      for (const o of others) {
-        await dispatchNotification({ schoolId: ctx.session.user.schoolId, userId: o.userId, type: "message", title: "New message", body: body.slice(0, 120), link: `/portal/messages/${conversationId}` });
-      }
+      // Return the saved message immediately; FCM can be slow or retry. Next's
+      // after() keeps delivery attached to this request after its response.
+      const recipientIds = conversation.participants
+        .filter((entry) => entry.userId !== ctx.session.user.id && entry.user.status === "ACTIVE")
+        .map((entry) => entry.userId);
+      const preview = body.length > 72 ? `${body.slice(0, 69).trimEnd()}…` : body;
+      after(async () => {
+        await Promise.all(recipientIds.map((userId) =>
+          dispatchNotification({
+            schoolId: ctx.session.user.schoolId,
+            userId,
+            type: "message",
+            title: "New message",
+            body: preview,
+            link: `/portal/messages/${conversationId}`,
+          }).catch((error) => console.error("message notification failed:", error)),
+        ));
+      });
       return message;
     },
 

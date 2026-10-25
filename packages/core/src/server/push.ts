@@ -57,6 +57,10 @@ export async function sendPush(opts: NotifyOptions): Promise<void> {
         body: opts.body || "",
         ...(opts.link ? { link: opts.link } : {}),
       },
+      // Push providers and Android may defer normal-priority data-only
+      // messages while the app is backgrounded. High urgency requests prompt
+      // delivery without adding a notification payload that bypasses our SW.
+      webpush: { headers: { Urgency: "high" } },
     };
 
     // A momentary FCM/network blip shouldn't silently drop a time-sensitive

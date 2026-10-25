@@ -131,6 +131,48 @@ function MessagesPageInner() {
       });
   }, []);
 
+  // Keep chats fresh while the page is open, like a lightweight live inbox.
+  // Requests are skipped in hidden tabs and never overlap, so an idle tab
+  // doesn't keep polling in the background.
+  useEffect(() => {
+    let cancelled = false;
+    let inFlight = false;
+    const refresh = async () => {
+      if (cancelled || inFlight || document.visibilityState !== "visible") return;
+      inFlight = true;
+      try {
+        const listPromise = api<{ items: Conversation[] }>("messages", { loading: false });
+        const threadPromise = active
+          ? api<{ id: string; messages: Message[] }>(`messages/${active}`, { loading: false })
+          : Promise.resolve(null);
+        const [listData, threadData] = await Promise.all([listPromise, threadPromise]);
+        if (cancelled) return;
+        if (!threadData) {
+          setConversations(listData.items);
+          return;
+        }
+        setThread(threadData.messages);
+        const lastMessage = threadData.messages[threadData.messages.length - 1];
+        setConversations(listData.items.map((conversation) => conversation.id === active
+          ? { ...conversation, unread: false, lastMessage: lastMessage ?? conversation.lastMessage }
+          : conversation));
+      } catch {
+        // A temporary connection issue should not interrupt composing; the
+        // next poll retries automatically.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const interval = window.setInterval(refresh, 2500);
+    const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [active]);
+
   // A "new message" notification links to /portal/messages/<id>, which
   // redirects here with ?conversation=<id> (see app/portal/messages/[id])
   // — open straight into that chat instead of leaving the visitor stuck on
@@ -206,14 +248,15 @@ function MessagesPageInner() {
       // itself (the send button already shows its own spinner below); the
       // app-wide loading overlay blocking the whole screen for a one-line
       // message felt heavy and out of place.
-      await api(`messages/${active}/send`, { method: "POST", body: { body }, loading: false });
-      const c = await api<{ id: string; messages: Message[] }>(`messages/${active}`, { loading: false });
-      setThread(c.messages);
+      const sent = await api<Message>(`messages/${active}/send`, { method: "POST", body: { body }, loading: false });
+      setThread((prev) => prev.some((message) => message.id === sent.id) ? prev : [...prev, sent]);
       setConversations((prev) => {
-        const last = c.messages[c.messages.length - 1] ?? null;
-        const next = prev.map((cv) => (cv.id === active ? { ...cv, lastMessage: last, updatedAt: new Date().toISOString() } : cv));
+        const next = prev.map((cv) => (cv.id === active ? { ...cv, lastMessage: sent, unread: false, updatedAt: sent.sentAt } : cv));
         return next.sort((a, b) => (a.id === active ? -1 : b.id === active ? 1 : 0));
       });
+    } catch (e) {
+      setDraft(body);
+      setError((e as Error).message);
     } finally {
       setSending(false);
     }

@@ -1,6 +1,6 @@
 {
   "framework": "nextjs",
-  "buildCommand": "node scripts/migrate-deploy.mjs && npx prisma generate --schema ../../packages/db/prisma/schema.prisma && next build",
+  "buildCommand": "node scripts/migrate-deploy.mjs && npx prisma generate --schema ../../packages/db/prisma/schema.prisma && node scripts/sync-admission-numbers.mjs && next build",
   "regions": ["dub1"],
   "crons": [
     { "path": "/api/cron/fee-reminders", "schedule": "0 7 * * 1,3,5" },
