@@ -239,6 +239,14 @@ export default function CurriculumPage() {
 
   async function upload(file: File | undefined) {
     if (!file) return;
+    // Vercel rejects request bodies above 4.5 MB before the upload route runs.
+    // Leave room for multipart headers so users get a useful message instead
+    // of the platform's plain-text 413 response being parsed as JSON.
+    const maxFunctionUploadBytes = 4 * 1024 * 1024;
+    if (file.size > maxFunctionUploadBytes) {
+      setError("This PDF is too large for the current upload route (4 MB max). Compress it or split it into smaller PDFs, then upload each part.");
+      return;
+    }
     setUploading(true);
     setError(null);
     setUploadMessage(null);
@@ -246,8 +254,17 @@ export default function CurriculumPage() {
       const fd = new FormData();
       fd.append("file", file);
       const res = await fetch("/api/upload?purpose=scheme", { method: "POST", body: fd });
-      const json = await res.json();
-      if (!res.ok || !json.ok) throw new Error(json.error || "Upload failed");
+      const responseText = await res.text();
+      let json: { ok?: boolean; error?: string; data?: { url: string } };
+      try {
+        json = JSON.parse(responseText);
+      } catch {
+        if (res.status === 413 || /request entity too large|payload too large/i.test(responseText)) {
+          throw new Error("This PDF exceeds the hosting upload limit. Compress it below 4 MB or split it into smaller PDFs and upload each part.");
+        }
+        throw new Error(`Upload failed (${res.status}). The server returned an unreadable response; please try again.`);
+      }
+      if (!res.ok || !json.ok || !json.data?.url) throw new Error(json.error || "Upload failed");
       const result = await api<{ chunks: number }>("scheme/ingest", {
         method: "POST",
         body: { url: json.data.url, title: uploadTitle || file.name, section: uploadSection },
@@ -320,7 +337,7 @@ export default function CurriculumPage() {
                 <Input value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} placeholder="e.g. NERDC Primary Scheme of Work 2026" />
               </Field>
             </div>
-            <Field label="PDF file" hint="Up to 64MB.">
+            <Field label="PDF file" hint="Up to 4 MB. Compress larger PDFs or split them into parts.">
               <input ref={fileRef} type="file" accept="application/pdf" disabled={uploading} onChange={(e) => upload(e.target.files?.[0])} />
             </Field>
             {uploading && (

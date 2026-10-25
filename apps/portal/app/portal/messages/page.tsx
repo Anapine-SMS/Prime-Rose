@@ -20,6 +20,7 @@ interface Message {
   body: string;
   sentAt: string;
   senderId: string;
+  isEdited?: boolean;
   sender: { id: string; firstName: string; lastName: string };
 }
 
@@ -262,6 +263,32 @@ function MessagesPageInner() {
     }
   }
 
+  async function editMessage(message: Message) {
+    const body = window.prompt("Edit message", message.body)?.trim();
+    if (!body || body === message.body) return;
+    try {
+      const updated = await api<Message>(`messages/${message.id}`, { method: "PATCH", body: { body }, loading: false });
+      setThread((prev) => prev.map((item) => item.id === updated.id ? updated : item));
+      setConversations((prev) => prev.map((item) => item.id === active && item.lastMessage?.id === updated.id ? { ...item, lastMessage: updated } : item));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function deleteMessage(message: Message) {
+    if (!window.confirm("Delete this message?")) return;
+    try {
+      await api<{ id: string }>(`messages/${message.id}`, { method: "DELETE", loading: false });
+      const remaining = thread.filter((item) => item.id !== message.id);
+      setThread(remaining);
+      setConversations((prev) => prev.map((item) => item.id === active && item.lastMessage?.id === message.id
+        ? { ...item, lastMessage: remaining[remaining.length - 1] ?? null }
+        : item));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   async function startConversation(userId: string) {
     const conv = await api<{ id: string }>("messages", { method: "POST", body: { userId } });
     setPickerOpen(false);
@@ -358,7 +385,14 @@ function MessagesPageInner() {
                     <div className={`chat-bubble ${me ? "chat-bubble--me" : "chat-bubble--them"}`}>
                       {!me && <div style={{ fontWeight: 600, fontSize: 12, opacity: 0.85 }}>{m.sender.firstName} {m.sender.lastName}</div>}
                       {m.body}
-                      <div className="chat-meta">{new Date(m.sentAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>
+                      <div className="chat-meta">
+                        {m.isEdited && <span>Edited · </span>}
+                        {new Date(m.sentAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                        {me && <span style={{ marginLeft: 10, whiteSpace: "nowrap" }}>
+                          <button type="button" onClick={() => editMessage(m)} aria-label="Edit message" style={{ border: 0, padding: 0, background: "transparent", color: "inherit", textDecoration: "underline", cursor: "pointer" }}>Edit</button>
+                          <button type="button" onClick={() => deleteMessage(m)} aria-label="Delete message" style={{ border: 0, padding: 0, marginLeft: 8, background: "transparent", color: "inherit", textDecoration: "underline", cursor: "pointer" }}>Delete</button>
+                        </span>}
+                      </div>
                     </div>
                   </Fragment>
                 );

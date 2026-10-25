@@ -212,6 +212,52 @@ export const messagingModule: Module = {
     return conversation;
   },
 
+  // Edit only a message sent by the signed-in participant.
+  async update(ctx) {
+    can(ctx, "messaging:use");
+    const body = str(ctx.body.body)?.trim() ?? "";
+    if (!ctx.id || !body) throw new Error("Message text is required");
+    const message = await prisma.message.findFirst({
+      where: {
+        id: ctx.id,
+        senderId: ctx.session.user.id,
+        conversation: {
+          schoolId: ctx.session.user.schoolId,
+          participants: { some: { userId: ctx.session.user.id } },
+        },
+      },
+    });
+    if (!message) throw new Error("Message not found or you cannot edit it");
+    const updated = await prisma.message.update({
+      where: { id: message.id },
+      data: { body, isEdited: true },
+      include: { sender: { select: { id: true, firstName: true, lastName: true } } },
+    });
+    await prisma.conversation.update({ where: { id: message.conversationId }, data: { updatedAt: new Date() } });
+    return updated;
+  },
+
+  // Delete only a message sent by the signed-in participant.
+  async remove(ctx) {
+    can(ctx, "messaging:use");
+    if (!ctx.id) throw new Error("Message id is required");
+    const message = await prisma.message.findFirst({
+      where: {
+        id: ctx.id,
+        senderId: ctx.session.user.id,
+        conversation: {
+          schoolId: ctx.session.user.schoolId,
+          participants: { some: { userId: ctx.session.user.id } },
+        },
+      },
+      select: { id: true, conversationId: true },
+    });
+    if (!message) throw new Error("Message not found or you cannot delete it");
+    await prisma.message.delete({ where: { id: message.id } });
+    await prisma.conversation.update({ where: { id: message.conversationId }, data: { updatedAt: new Date() } });
+    return { id: message.id };
+  },
+
   // Start a direct conversation
   async create(ctx) {
     can(ctx, "messaging:use");

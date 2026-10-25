@@ -79,11 +79,6 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
   // before the school ever used this app — doesn't look like it returned
   // real historical attendance.
   const [hasExistingRecords, setHasExistingRecords] = useState(true);
-  // When a date has no real records, the roster/marking table is hidden
-  // behind this explicit confirmation instead of showing right away — a
-  // list of every student's name defaulted to PRESENT read as real
-  // attendance even with a banner above it. Reset on every fresh load.
-  const [confirmedNoData, setConfirmedNoData] = useState(false);
 
   useEffect(() => {
     const req = scope === "admin" ? api<{ items: ClassOption[] }>("classes") : api<ClassOption[]>("teacher/formClasses", { method: "POST" }).then((items) => ({ items }));
@@ -99,7 +94,6 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
       const res = await api<{ roster: RosterRow[] }>(`attendance/roster?classGroupId=${classGroupId}&date=${date}`, { method: "POST" });
       setRows(res.roster);
       setHasExistingRecords(res.roster.some((r) => r.status && r.status !== "UNMARKED"));
-      setConfirmedNoData(false);
       const st: Record<string, MarkStatus> = {};
       res.roster.forEach((r) => {
         if (r.status && r.status !== "UNMARKED") st[r.studentId] = r.status as MarkStatus;
@@ -181,21 +175,10 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
         {message && <Alert tone="success">{message}</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}
 
-        {rows.length > 0 && !hasExistingRecords && !confirmedNoData && (
-          <>
-            <Alert tone="info">No attendance was taken on {date}.</Alert>
-            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}>
-              <Button variant="outline" onClick={() => setConfirmedNoData(true)}>Mark attendance for this day</Button>
-            </div>
-          </>
-        )}
-
-        {rows.length > 0 && (hasExistingRecords || confirmedNoData) && (
+        {rows.length > 0 && (
           <>
             {!hasExistingRecords && (
-              <Alert tone="info">
-                Everyone below is shown as PRESENT only as a starting point for marking it now — none of this reflects real recorded attendance yet.
-              </Alert>
+              <Alert tone="info">No attendance was recorded on {date}. Review each student&apos;s status below before saving.</Alert>
             )}
             <div className="duga-table-wrap" style={{ marginTop: 12 }}>
               <table className="duga-table">
@@ -236,6 +219,9 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
               <Button onClick={save} loading={saving}>{isPast ? "Save override" : "Save attendance"}</Button>
             </div>
           </>
+        )}
+        {!loading && classGroupId && rows.length === 0 && !error && (
+          <Alert tone="warning">No active students are assigned to this class. Check student enrollment and class assignment on the Students page.</Alert>
         )}
       </div>
     </Card>
