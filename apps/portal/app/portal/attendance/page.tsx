@@ -82,7 +82,12 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
 
   useEffect(() => {
     const req = scope === "admin" ? api<{ items: ClassOption[] }>("classes") : api<ClassOption[]>("teacher/formClasses", { method: "POST" }).then((items) => ({ items }));
-    req.then((d) => setClasses(d.items)).catch(() => undefined);
+    req.then((d) => {
+      setClasses(d.items);
+      if (!d.items.length && scope === "teacher") {
+        setError("No classes are assigned to your account yet. Ask an admin to assign you as the class teacher or a subject teacher.");
+      }
+    }).catch((e) => setError((e as Error).message));
   }, [scope]);
 
   async function loadRoster() {

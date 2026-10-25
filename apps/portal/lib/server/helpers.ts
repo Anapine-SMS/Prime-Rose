@@ -80,15 +80,23 @@ export function isStaff(role: string): boolean {
 // Explicit teacher sections are kept only when they match a school section the
 // owner created (legacy free-form values like "PRIMARY"/"SECONDARY" are dropped).
 export async function sectionsOfTeacher(teacherId: string): Promise<Section[]> {
-  const [teacher, rows] = await Promise.all([
+  const [teacher, subjectRows, formTeacherRows] = await Promise.all([
     prisma.teacher.findUnique({ where: { id: teacherId }, select: { sections: true, schoolId: true } }),
     prisma.classSubject.findMany({
-    where: { teacherId },
-    select: { classGroup: { select: { level: { select: { section: true } } } } },
-    distinct: ["classGroupId"],
+      where: { teacherId },
+      select: { classGroup: { select: { level: { select: { section: true } } } } },
+      distinct: ["classGroupId"],
+    }),
+    prisma.classGroup.findMany({
+      where: { formTeacherId: teacherId },
+      select: { level: { select: { section: true } } },
+      distinct: ["levelId"],
     }),
   ]);
-  const fromClasses = rows.map((r) => r.classGroup.level.section);
+  // A class/form teacher's section must count even when they have no
+  // subject-teaching assignment in that class. Otherwise the portal's active
+  // section filter can hide the very class they need to take attendance for.
+  const fromClasses = [...subjectRows.map((r) => r.classGroup.level.section), ...formTeacherRows.map((r) => r.level.section)];
   if (!teacher) return uniqueSections(fromClasses);
   const saved = await prisma.schoolSection.findMany({ where: { schoolId: teacher.schoolId }, select: { name: true } });
   const canonical = new Map(saved.map((s) => [s.name.trim().toLowerCase(), s.name]));

@@ -147,7 +147,7 @@ export const studentsModule: Module = {
       include: {
         user: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true } },
         classGroup: { include: { level: true } },
-        parentLinks: { include: { parent: { include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } } } } },
+        parentLinks: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], include: { parent: { include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } } } } },
       },
       orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
       take: 300,
@@ -216,7 +216,7 @@ export const studentsModule: Module = {
       include: {
         user: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true, mustChangePassword: true } },
         classGroup: { include: { level: true, session: true } },
-        parentLinks: { include: { parent: { include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } } } } },
+        parentLinks: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], include: { parent: { include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } } } } },
         invoices: { include: { payments: true } },
         hostelAllocations: { include: { hostel: true, room: true, bed: true } },
         transportAssignments: { include: { route: true, stop: true } },

@@ -48,6 +48,9 @@ export default function TeacherAttendancePage() {
     try {
       const res = await api<ClassOption[]>("teacher/formClasses", { method: "POST" });
       setClasses(res);
+      if (res.length === 0) {
+        setError("No classes are assigned to your account yet. Ask an admin to assign you as the class teacher or a subject teacher.");
+      }
       setLoading(false);
     } catch (e) {
       setError((e as Error).message);

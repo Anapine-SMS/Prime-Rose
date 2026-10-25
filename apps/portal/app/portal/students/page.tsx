@@ -30,7 +30,7 @@ interface Student {
   photoUrl: string | null;
   user: { firstName: string; lastName: string; email: string | null; phone: string | null; status: string };
   classGroup: { level: { name: string; section: string }; name: string } | null;
-  parentLinks?: Array<{ parent: { user: { firstName: string; lastName: string; email: string; phone: string | null } } }>;
+  parentLinks?: Array<{ isPrimary: boolean; parent: { user: { firstName: string; lastName: string; email: string | null; phone: string | null } } }>;
   fee?: FeeInfo;
   // The core school-fee ledger set via "Set school fees" — paid/owing here
   // comes only from standalone payments against this plan, never from the
@@ -353,7 +353,15 @@ export default function StudentsPage() {
   }
 
   function openEdit(s: Student) {
-    const parent = s.parentLinks?.[0]?.parent.user;
+    // Prefer the primary parent when populated; if that account has no phone,
+    // fall back to another linked parent that does. Relation order from the
+    // database is otherwise unspecified and could hide the number entered at
+    // enrollment.
+    const parentLinks = s.parentLinks ?? [];
+    const parentLink = parentLinks.find((link) => link.isPrimary && (link.parent.user.phone || link.parent.user.email))
+      ?? parentLinks.find((link) => link.parent.user.phone)
+      ?? parentLinks[0];
+    const parent = parentLink?.parent.user;
     setEditTarget(s);
     setEditForm({
       firstName: s.user.firstName,
