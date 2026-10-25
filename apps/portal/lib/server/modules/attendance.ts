@@ -78,12 +78,12 @@ async function assertCanBackdate(schoolId: string, role: string, dateObj: Date):
 async function resolveMarkableClass(schoolId: string, classGroupId: string, role: string, teacherId?: string) {
   const classGroup = await prisma.classGroup.findFirst({
     where: { id: classGroupId, schoolId },
-    include: { level: true },
+    include: { level: true, formTeacher: { select: { id: true, userId: true } } },
   });
   if (!classGroup) throw new Error("Class not found");
   if (role === "OWNER" || role === "ADMIN") return classGroup;
   if (role === "TEACHER" && teacherId) {
-    if (classGroup.formTeacherId === teacherId) return classGroup;
+    if (classGroup.formTeacher?.id === teacherId || classGroup.formTeacher?.userId === teacherId) return classGroup;
     const assignment = await prisma.classSubject.findFirst({
       where: { schoolId, classGroupId, teacherId },
       select: { id: true },
@@ -147,7 +147,7 @@ export const attendanceModule: Module = {
     if (role === "TEACHER") {
       const teacher = ctx.session.user.teacher!;
       const [formClasses, subjectClasses] = await Promise.all([
-        prisma.classGroup.findMany({ where: { schoolId, formTeacherId: teacher.id }, select: { id: true } }),
+        prisma.classGroup.findMany({ where: { schoolId, formTeacherId: { in: [teacher.id, ctx.session.user.id] } }, select: { id: true } }),
         prisma.classSubject.findMany({ where: { schoolId, teacherId: teacher.id }, select: { classGroupId: true } }),
       ]);
       where.classGroupId = { in: [...new Set([...formClasses.map((c) => c.id), ...subjectClasses.map((c) => c.classGroupId)])] };

@@ -65,14 +65,18 @@ export const teacherModule: Module = {
       const role = ctx.session.user.role;
       const schoolId = ctx.session.user.schoolId;
       const section = await resolveSection(ctx);
+      const teacherIds = [...new Set([teacher?.id, ctx.session.user.id].filter((id): id is string => !!id))];
       const groups = await prisma.classGroup.findMany({
         where: role === "OWNER" || role === "ADMIN"
           ? { schoolId, ...(section ? { level: { section } } : {}) }
           : {
               schoolId,
               OR: [
-                { formTeacherId: teacher!.id },
-                { classSubjects: { some: { teacherId: teacher!.id } } },
+                // Current records store the Teacher profile ID. Include the
+                // user ID as a legacy fallback for classes assigned before
+                // that mapping was normalized.
+                { formTeacherId: { in: teacherIds } },
+                ...(teacher?.id ? [{ classSubjects: { some: { teacherId: teacher.id } } }] : []),
               ],
               ...(section ? { level: { section } } : {}),
             },
@@ -101,8 +105,8 @@ export const teacherModule: Module = {
           ...(role === "TEACHER"
             ? {
                 OR: [
-                  { formTeacherId: teacher!.id },
-                  { classSubjects: { some: { teacherId: teacher!.id } } },
+                  { formTeacherId: { in: [...new Set([teacher?.id, ctx.session.user.id].filter((id): id is string => !!id))] } },
+                  ...(teacher?.id ? [{ classSubjects: { some: { teacherId: teacher.id } } }] : []),
                 ],
               }
             : {}),

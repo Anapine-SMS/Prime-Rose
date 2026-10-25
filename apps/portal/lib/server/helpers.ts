@@ -80,15 +80,16 @@ export function isStaff(role: string): boolean {
 // Explicit teacher sections are kept only when they match a school section the
 // owner created (legacy free-form values like "PRIMARY"/"SECONDARY" are dropped).
 export async function sectionsOfTeacher(teacherId: string): Promise<Section[]> {
-  const [teacher, subjectRows, formTeacherRows] = await Promise.all([
-    prisma.teacher.findUnique({ where: { id: teacherId }, select: { sections: true, schoolId: true } }),
+  const teacher = await prisma.teacher.findUnique({ where: { id: teacherId }, select: { sections: true, schoolId: true, userId: true } });
+  const formTeacherIds = [...new Set([teacherId, teacher?.userId].filter((id): id is string => !!id))];
+  const [subjectRows, formTeacherRows] = await Promise.all([
     prisma.classSubject.findMany({
       where: { teacherId },
       select: { classGroup: { select: { level: { select: { section: true } } } } },
       distinct: ["classGroupId"],
     }),
     prisma.classGroup.findMany({
-      where: { formTeacherId: teacherId },
+      where: { formTeacherId: { in: formTeacherIds } },
       select: { level: { select: { section: true } } },
       distinct: ["levelId"],
     }),
