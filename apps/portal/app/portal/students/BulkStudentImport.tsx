@@ -6,8 +6,8 @@ import { Alert, Button, Field, Modal, Select } from "@duga/ui";
 import { api } from "@/lib/client/api";
 
 type ClassOption = { id: string; name: string; level: { name: string; section: string }; session: { name: string } };
-type ImportRow = { line: number; className: string; lastName: string; firstName: string; gender: string; photoFile: string; photoOnly: boolean; photoUrl?: string; classGroupId?: string; error?: string };
-type ImportResult = { row: number; status: "created" | "skipped" | "photo-updated" | "error"; name: string; admissionNumber?: string; tempPassword?: string; message?: string };
+type ImportRow = { line: number; className: string; lastName: string; firstName: string; gender: string; photoFile: string; photoOnly: boolean; parentName: string; parentPhone: string; parentEmail: string; photoUrl?: string; classGroupId?: string; error?: string };
+type ImportResult = { row: number; status: "created" | "skipped" | "photo-updated" | "parent-updated" | "error"; name: string; admissionNumber?: string; tempPassword?: string; message?: string };
 
 function normalize(value: string) {
   return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -54,7 +54,7 @@ function parseCsv(source: string): string[][] {
   return rows;
 }
 
-const TEMPLATE = "mode,class,lastName,firstName,gender,photoFile\nENROLL,GRADE ONE,Adegoke,Israel,MALE,photos/Adegoke Israel.jpg\nPHOTO_ONLY,NURSERY ONE,Adebiyi,Samuel,,photos/Adebiyi Samuel.jpg\n";
+const TEMPLATE = "mode,class,lastName,firstName,gender,photoFile,parentName,parentPhone,parentEmail\nENROLL,GRADE ONE,Adegoke,Israel,MALE,photos/Adegoke Israel.jpg,Jane Adegoke,08030000000,parent@example.com\nPHOTO_ONLY,NURSERY ONE,Adebiyi,Samuel,,photos/Adebiyi Samuel.jpg,,,\n";
 
 export function BulkStudentImport({ classes, onComplete }: { classes: ClassOption[]; onComplete: () => void }) {
   const [open, setOpen] = useState(false);
@@ -154,14 +154,20 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
       const classCol = col(["class", "grade", "level"]), lastCol = col(["lastname", "surname"]), firstCol = col(["firstname", "firstnames", "givenname"]);
       if ([classCol, lastCol, firstCol].some((i) => i < 0)) throw new Error("CSV needs class, lastName and firstName columns.");
       const genderCol = col(["gender", "sex"]), photoCol = col(["photofile", "photo", "image"]), modeCol = col(["mode", "action"]);
+      const parentNameCol = col(["parentname", "guardianname", "parentguardianname"]);
+      const parentPhoneCol = col(["parentphone", "guardianphone", "parenttelephone", "guardiantelephone"]);
+      const parentEmailCol = col(["parentemail", "guardianemail"]);
       const parsed = csvRows.slice(1).map((cells, i) => {
         const className = cells[classCol] ?? "", lastName = cells[lastCol] ?? "", firstName = cells[firstCol] ?? "";
         const photoFile = photoCol >= 0 ? (cells[photoCol] ?? "") : "";
+        const parentName = parentNameCol >= 0 ? (cells[parentNameCol] ?? "") : "";
+        const parentPhone = parentPhoneCol >= 0 ? (cells[parentPhoneCol] ?? "") : "";
+        const parentEmail = parentEmailCol >= 0 ? (cells[parentEmailCol] ?? "") : "";
         const photoOnly = modeCol >= 0 && normalize(cells[modeCol] ?? "") === "photoonly";
         const genderValue = genderCol >= 0 ? normalize(cells[genderCol] ?? "") : "";
         const gender = ["f", "female", "girl", "girls"].includes(genderValue) ? "FEMALE" : ["m", "male", "boy", "boys"].includes(genderValue) ? "MALE" : "";
         const options = exactGroupOptions(className);
-        return { line: i + 2, className, lastName, firstName, gender, photoFile, photoOnly, classGroupId: options.length === 1 ? options[0]!.id : "", error: !className || !lastName || !firstName ? "Missing class or name" : undefined };
+        return { line: i + 2, className, lastName, firstName, gender, photoFile, photoOnly, parentName, parentPhone, parentEmail, classGroupId: options.length === 1 ? options[0]!.id : "", error: !className || !lastName || !firstName ? "Missing class or name" : undefined };
       });
       if (parsed.length > 150) throw new Error("Import at most 150 students per ZIP.");
       setRows(parsed); setFiles(photos); setFilename(file.name);
@@ -196,7 +202,17 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
               } catch { photoFailures.set(row.line, "Photo upload failed"); }
             }
           }
-          if (!photoFailures.has(row.line)) payloadByIndex[i] = { firstName: row.firstName, lastName: row.lastName, gender: row.gender || undefined, classGroupId: row.classGroupId, photoOnly: row.photoOnly, photoUrl };
+          if (!photoFailures.has(row.line)) payloadByIndex[i] = {
+            firstName: row.firstName,
+            lastName: row.lastName,
+            gender: row.gender || undefined,
+            classGroupId: row.classGroupId,
+            photoOnly: row.photoOnly,
+            photoUrl,
+            parentName: row.parentName || undefined,
+            parentPhone: row.parentPhone || undefined,
+            parentEmail: row.parentEmail || undefined,
+          };
           done++;
           setProgress(`Uploading photos ${done}/${rows.length}…`);
         }
@@ -215,7 +231,7 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
     <Button variant="outline" onClick={() => setOpen(true)}>Bulk upload students</Button>
     <Modal open={open} onClose={() => { if (!busy) setOpen(false); }} title="Bulk upload students" wide>
       <div style={{ display: "grid", gap: 14 }}>
-        <Alert tone="info">Choose a ZIP with students.csv and optional student photos. This import is owner-only and skips students already enrolled in the same class.</Alert>
+        <Alert tone="info">Use students.csv with optional parentName, parentPhone and parentEmail columns; existing students will be linked to those parent contacts on re-upload.</Alert>
         <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE)}`} download="students-template.csv">Download CSV template</a>
         <Field label="Roster ZIP" required><input type="file" accept=".zip,application/zip" onChange={(e) => void loadZip(e.target.files?.[0])} /></Field>
         {filename && <div>{filename}: {rows.length} rows, {Object.keys(files).filter((name) => name.includes("/")).length} photo files</div>}
@@ -231,7 +247,7 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
         {error && <Alert tone="danger">{error}</Alert>}
         {progress && <Alert tone="info">{progress}</Alert>}
         {results.length > 0 && <>
-          <Alert tone={results.some((r) => r.status === "error") ? "warning" : "success"}>{results.filter((r) => r.status === "created").length} enrolled · {results.filter((r) => r.status === "photo-updated").length} photos updated · {results.filter((r) => r.status === "skipped").length} skipped · {results.filter((r) => r.status === "error").length} errors.</Alert>
+          <Alert tone={results.some((r) => r.status === "error") ? "warning" : "success"}>{results.filter((r) => r.status === "created").length} enrolled · {results.filter((r) => r.status === "photo-updated").length} photos updated · {results.filter((r) => r.status === "parent-updated").length} parent contacts linked · {results.filter((r) => r.status === "skipped").length} skipped · {results.filter((r) => r.status === "error").length} errors.</Alert>
           <Button variant="outline" onClick={downloadResults}>Download login details and results</Button>
         </>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>

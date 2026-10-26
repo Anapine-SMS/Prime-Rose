@@ -421,7 +421,7 @@ export const studentsModule: Module = {
       const rows = Array.isArray(ctx.body.students) ? ctx.body.students : [];
       if (rows.length === 0 || rows.length > 150) throw new Error("Upload between 1 and 150 students at a time");
 
-      const results: Array<{ row: number; status: "created" | "skipped" | "photo-updated" | "error"; name: string; admissionNumber?: string; tempPassword?: string; message?: string }> = [];
+      const results: Array<{ row: number; status: "created" | "skipped" | "photo-updated" | "parent-updated" | "error"; name: string; admissionNumber?: string; tempPassword?: string; message?: string }> = [];
       for (let index = 0; index < rows.length; index++) {
         const row = rows[index] as Record<string, unknown>;
         const firstName = str(row.firstName);
@@ -444,12 +444,36 @@ export const studentsModule: Module = {
           });
           if (duplicate) {
             const photoUrl = str(row.photoUrl);
+            if (row.photoOnly === true && !photoUrl) throw new Error("Photo file is required for a photo-only row");
+            const parentName = str(row.parentName);
+            const parentPhone = str(row.parentPhone);
+            const parentEmail = str(row.parentEmail);
+            const hasParentContact = !!(parentName || parentPhone || parentEmail);
+            const photoAdded = !!(photoUrl && !duplicate.photoUrl);
             if (photoUrl && !duplicate.photoUrl) {
               await prisma.student.update({ where: { id: duplicate.id }, data: { photoUrl } });
+            }
+            if (hasParentContact) {
+              await upsertParent(ctx.session.user.schoolId, duplicate.id, {
+                name: parentName,
+                phone: parentPhone,
+                email: parentEmail,
+              });
+            }
+            if (hasParentContact) {
+              results.push({
+                row: index + 1,
+                status: "parent-updated",
+                name,
+                admissionNumber: duplicate.admissionNumber,
+                message: photoAdded ? "Parent contact linked and student photo added" : "Parent contact linked to existing student",
+              });
+              continue;
+            }
+            if (photoAdded) {
               results.push({ row: index + 1, status: "photo-updated", name, admissionNumber: duplicate.admissionNumber, message: "Existing student photo added" });
               continue;
             }
-            if (row.photoOnly === true && !photoUrl) throw new Error("Photo file is required for a photo-only row");
             results.push({ row: index + 1, status: "skipped", name, admissionNumber: duplicate.admissionNumber, message: "Already enrolled in this class" });
             continue;
           }
