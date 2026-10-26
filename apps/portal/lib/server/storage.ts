@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { S3Client, PutObjectCommand, DeleteObjectCommand, HeadBucketCommand, CreateBucketCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, DeleteObjectCommand, HeadBucketCommand, HeadObjectCommand, GetBucketCorsCommand, PutBucketCorsCommand, CreateBucketCommand, type CORSRule } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const BUCKET = "duga-assets";
 
@@ -17,6 +18,7 @@ function r2Configured(): boolean {
 
 let _r2: S3Client | null = null;
 let _r2BucketEnsured = false;
+let _r2CorsEnsured = false;
 
 function r2Client(): S3Client {
   if (!_r2) {
@@ -42,6 +44,43 @@ async function ensureR2Bucket(): Promise<void> {
     await client.send(new CreateBucketCommand({ Bucket: bucket })).catch(() => undefined);
   }
   _r2BucketEnsured = true;
+}
+
+async function ensureR2BrowserUploadCors(): Promise<void> {
+  if (_r2CorsEnsured) return;
+  const client = r2Client();
+  const bucket = process.env.R2_BUCKET!;
+  let existingRules: CORSRule[] = [];
+  try {
+    const result = await client.send(new GetBucketCorsCommand({ Bucket: bucket }));
+    existingRules = result.CORSRules ?? [];
+  } catch (error) {
+    const name = (error as Error).name;
+    if (name !== "NoSuchCORSConfiguration" && name !== "NotFound") {
+      throw new Error("Could not check R2 browser-upload settings. Please allow bucket CORS configuration for the R2 API token.");
+    }
+  }
+
+  const allowedOrigins = [
+    "https://portal.primeroseandunicorn.com",
+    "https://www.portal.primeroseandunicorn.com",
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "",
+    "http://localhost:3001",
+  ].filter(Boolean);
+  const browserUploadRule: CORSRule = {
+    AllowedOrigins: allowedOrigins,
+    AllowedMethods: ["PUT", "HEAD"],
+    AllowedHeaders: ["*"],
+    ExposeHeaders: ["ETag"],
+    MaxAgeSeconds: 3600,
+  };
+  const alreadyAllowsUpload = existingRules.some((rule) =>
+    rule.AllowedMethods?.includes("PUT") && rule.AllowedHeaders?.includes("*") &&
+    allowedOrigins.every((origin) => rule.AllowedOrigins?.includes("*") || rule.AllowedOrigins?.includes(origin)),
+  );
+  const mergedRules = alreadyAllowsUpload ? existingRules : [...existingRules, browserUploadRule];
+  await client.send(new PutBucketCorsCommand({ Bucket: bucket, CORSConfiguration: { CORSRules: mergedRules } }));
+  _r2CorsEnsured = true;
 }
 
 async function uploadToR2(opts: { folder: string; name: string; mime: string; buffer: Buffer }): Promise<{ url: string; key: string; bucket: string }> {
@@ -178,6 +217,45 @@ export async function uploadPublicFile(opts: {
   const name = extForMime(mime, opts.name);
   const input = { folder: opts.folder, name, mime, buffer };
   return r2Configured() ? uploadToR2(input) : uploadToSupabase(input);
+}
+
+// Create a short-lived direct-to-storage upload so large documents do not
+// pass through a Vercel function (which rejects request bodies above 4.5 MB).
+export async function createDirectUpload(opts: { folder: string; name: string; mime: string }): Promise<{
+  uploadUrl: string;
+  publicUrl: string;
+  key: string;
+  bucket: string;
+  provider: "r2" | "supabase";
+}> {
+  const key = `${opts.folder}/${opts.name}`;
+  if (r2Configured()) {
+    await ensureR2Bucket();
+    await ensureR2BrowserUploadCors();
+    const bucket = process.env.R2_BUCKET!;
+    const command = new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: opts.mime });
+    const uploadUrl = await getSignedUrl(r2Client(), command, { expiresIn: 15 * 60 });
+    const base = process.env.R2_PUBLIC_URL!.replace(/\/$/, "");
+    return { uploadUrl, publicUrl: `${base}/${key}`, key, bucket, provider: "r2" };
+  }
+
+  const sb = supabaseAdmin();
+  await ensureSupabaseBucket();
+  const { data, error } = await sb.storage.from(BUCKET).createSignedUploadUrl(key, { upsert: false });
+  if (error) throw new Error(`Could not prepare storage upload: ${error.message}`);
+  const { data: publicData } = sb.storage.from(BUCKET).getPublicUrl(key);
+  return { uploadUrl: data.signedUrl, publicUrl: publicData.publicUrl, key, bucket: BUCKET, provider: "supabase" };
+}
+
+export async function getDirectUploadSize(bucket: string, key: string, provider: "r2" | "supabase"): Promise<number | null> {
+  if (provider === "r2") {
+    const result = await r2Client().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return typeof result.ContentLength === "number" ? result.ContentLength : null;
+  }
+  const { data, error } = await supabaseAdmin().storage.from(bucket).info(key);
+  if (error) return null;
+  const size = data?.metadata?.size;
+  return typeof size === "number" ? size : typeof size === "string" ? Number(size) : null;
 }
 
 export async function removeFile(key: string): Promise<void> {

@@ -239,35 +239,64 @@ export default function CurriculumPage() {
 
   async function upload(file: File | undefined) {
     if (!file) return;
-    // Vercel rejects request bodies above 4.5 MB before the upload route runs.
-    // Leave room for multipart headers so users get a useful message instead
-    // of the platform's plain-text 413 response being parsed as JSON.
-    const maxFunctionUploadBytes = 4 * 1024 * 1024;
-    if (file.size > maxFunctionUploadBytes) {
-      setError("This PDF is too large for the current upload route (4 MB max). Compress it or split it into smaller PDFs, then upload each part.");
+    const maxSchemeUploadBytes = 20 * 1024 * 1024;
+    if (file.size > maxSchemeUploadBytes) {
+      setError("Scheme PDFs must be 20 MB or smaller.");
       return;
     }
     setUploading(true);
     setError(null);
     setUploadMessage(null);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/upload?purpose=scheme", { method: "POST", body: fd });
-      const responseText = await res.text();
-      let json: { ok?: boolean; error?: string; data?: { url: string } };
-      try {
-        json = JSON.parse(responseText);
-      } catch {
-        if (res.status === 413 || /request entity too large|payload too large/i.test(responseText)) {
-          throw new Error("This PDF exceeds the hosting upload limit. Compress it below 4 MB or split it into smaller PDFs and upload each part.");
-        }
-        throw new Error(`Upload failed (${res.status}). The server returned an unreadable response; please try again.`);
+      const prepareResponse = await fetch("/api/upload/scheme", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "prepare", size: file.size, mime: file.type || "application/pdf" }),
+      });
+      const prepare = await prepareResponse.json().catch(() => null) as {
+        ok?: boolean;
+        error?: string;
+        data?: { id: string; uploadUrl: string; publicUrl: string; provider: "r2" | "supabase" };
+      } | null;
+      if (!prepareResponse.ok || !prepare?.ok || !prepare.data) {
+        throw new Error(prepare?.error || "Could not start the PDF upload.");
       }
-      if (!res.ok || !json.ok || !json.data?.url) throw new Error(json.error || "Upload failed");
+
+      let storageResponse: Response;
+      if (prepare.data.provider === "r2") {
+        storageResponse = await fetch(prepare.data.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": file.type || "application/pdf" },
+          body: file,
+        });
+      } else {
+        const directForm = new FormData();
+        directForm.append("cacheControl", "3600");
+        directForm.append("", file);
+        storageResponse = await fetch(prepare.data.uploadUrl, {
+          method: "PUT",
+          headers: { "x-upsert": "false" },
+          body: directForm,
+        });
+      }
+      if (!storageResponse.ok) {
+        throw new Error(storageResponse.status === 0
+          ? "Storage blocked the upload. Please try again."
+          : `Storage upload failed (${storageResponse.status}). Please try again.`);
+      }
+
+      const completeResponse = await fetch("/api/upload/scheme", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "complete", id: prepare.data.id }),
+      });
+      const complete = await completeResponse.json().catch(() => null) as { ok?: boolean; error?: string; data?: { url: string } } | null;
+      if (!completeResponse.ok || !complete?.ok || !complete.data?.url) {
+        throw new Error(complete?.error || "Could not confirm the PDF upload. Please retry.");
+      }
       const result = await api<{ chunks: number }>("scheme/ingest", {
         method: "POST",
-        body: { url: json.data.url, title: uploadTitle || file.name, section: uploadSection },
+        body: { url: complete.data.url, title: uploadTitle || file.name, section: uploadSection },
       });
       setUploadMessage(`Uploaded — found ${result.chunks} curriculum section(s).`);
       setUploadTitle("");
@@ -337,7 +366,7 @@ export default function CurriculumPage() {
                 <Input value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} placeholder="e.g. NERDC Primary Scheme of Work 2026" />
               </Field>
             </div>
-            <Field label="PDF file" hint="Up to 4 MB. Compress larger PDFs or split them into parts.">
+            <Field label="PDF file" hint="Up to 20 MB. Upload one complete PDF at a time.">
               <input ref={fileRef} type="file" accept="application/pdf" disabled={uploading} onChange={(e) => upload(e.target.files?.[0])} />
             </Field>
             {uploading && (
