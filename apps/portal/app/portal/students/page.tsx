@@ -30,7 +30,7 @@ interface Student {
   photoUrl: string | null;
   user: { firstName: string; lastName: string; email: string | null; phone: string | null; status: string };
   classGroup: { level: { name: string; section: string }; name: string } | null;
-  parentLinks?: Array<{ isPrimary: boolean; parent: { user: { firstName: string; lastName: string; email: string | null; phone: string | null } } }>;
+  parentLinks?: Array<{ isPrimary: boolean; relation: string; parent: { user: { firstName: string; lastName: string; email: string | null; phone: string | null } } }>;
   fee?: FeeInfo;
   // The core school-fee ledger set via "Set school fees" — paid/owing here
   // comes only from standalone payments against this plan, never from the
@@ -838,6 +838,27 @@ export default function StudentsPage() {
         </div>
         <div style={{ marginTop: 18, borderTop: "1px solid var(--duga-border)", paddingTop: 14 }}>
           <div style={{ fontWeight: 700, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--duga-muted)", marginBottom: 12 }}>Parent / guardian</div>
+          {(editTarget?.parentLinks?.length ?? 0) > 0 ? (
+            <div style={{ display: "grid", gap: 8, marginBottom: 14 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 650, color: "var(--duga-muted)" }}>Saved parent contacts</div>
+              {editTarget!.parentLinks!.map((link, index) => {
+                const user = link.parent.user;
+                return (
+                  <div key={`${user.phone ?? user.email ?? index}-${index}`} style={{ border: "1px solid var(--duga-border)", borderRadius: 8, padding: "9px 11px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <div>
+                      <div style={{ fontWeight: 650 }}>{`${user.firstName} ${user.lastName}`.trim() || "Parent / guardian"}{link.isPrimary ? " · Primary" : ""}</div>
+                      <div style={{ color: "var(--duga-muted)", fontSize: 12.5, marginTop: 2 }}>
+                        {user.phone || "No phone on file"}{user.email ? ` · ${user.email}` : ""}
+                      </div>
+                    </div>
+                    <Badge tone="neutral">{link.relation.toLowerCase()}</Badge>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <Alert tone="info">No parent contacts are linked to this student yet.</Alert>
+          )}
           <div className="duga-form-grid">
             <Field label="Parent email">
               <Input value={editForm.parentEmail ?? ""} onChange={(e) => setEditForm({ ...editForm, parentEmail: e.target.value })} placeholder="parent@email.com" />

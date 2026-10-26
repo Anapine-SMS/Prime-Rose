@@ -44,6 +44,28 @@ function normalizeLine(line: string): string {
   return line.replace(/[ \t]+/g, " ").trim();
 }
 
+function normalizeHeaderLine(line: string): string {
+  // NAPPS PDFs mix "JSS 1" with dotted forms such as "J.S.S 1".
+  return normalizeLine(line).replace(/(?<=[A-Za-z])\.(?=[A-Za-z])/g, "");
+}
+
+function isMetadataLine(line: string): boolean {
+  const normalized = normalizeHeaderLine(line).toUpperCase();
+  return !normalized || /^PAGE\s*\|?\s*\d+$/.test(normalized) ||
+    /^(NATIONAL ASSOCIATION|NATIONAL UNIFIED|NAPPS|TEACHING SCHEMES|SCHEME OF WORK|FOR)\b/.test(normalized);
+}
+
+function subjectHeadingBefore(lines: string[], index: number, knownSubjects: string[]): { subject: string; index: number } | null {
+  for (let i = index - 1; i >= Math.max(0, index - 7); i--) {
+    const candidate = normalizeHeaderLine(lines[i] ?? "");
+    if (isMetadataLine(candidate) || LEVEL_PATTERN.test(candidate) || TERM_PATTERN.test(candidate) || isTocLine(candidate)) continue;
+    const known = knownSubjects.find((subject) => candidate.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(subject.toUpperCase().replace(/[^A-Z0-9]/g, "")));
+    if (candidate.length > 100 || /^\d/.test(candidate) || (!known && /^(WEEK|REVISION|EXAMINATION|CONTINUOUS ASSESSMENT)\b/i.test(candidate))) continue;
+    return { subject: known ?? subjectFromHeader(candidate), index: i };
+  }
+  return null;
+}
+
 function levelFromHeader(header: string): string | null {
   const m = header.match(LEVEL_PATTERN);
   if (!m) return null;
@@ -59,14 +81,35 @@ function subjectFromHeader(header: string): string {
   // a real part of the subject name (e.g. "(CRS)").
   s = s.replace(/\(([^)]*)\)/g, (whole, inner) => (LEVEL_PATTERN.test(inner) ? " " : whole));
   s = s.replace(LEVEL_PATTERN, " ");
+  s = s.replace(TERM_PATTERN, " ");
   s = s.replace(/SCHEME\s*OF\s*WORK/i, " ");
-  s = s.replace(/[ \t]+/g, " ").trim();
+  // The JSS NAPPS document prefixes several subject groups with a short
+  // curriculum-area label, e.g. "(BST) – BASIC SCIENCE". The subject itself
+  // is the useful label for the school curriculum picker.
+  s = s.replace(/^\s*\((?:BST|NVE|RS|PVS|NL|FL)\)\s*[–—-]\s*/i, " ");
+  s = s.replace(/^\s*FOR\s+/i, " ");
+  s = s.replace(/[ \t]+/g, " ").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").trim();
   // Title-case for display; the raw header (inside `text`) keeps the original.
   return s
     .toLowerCase()
     .replace(/\b\w/g, (c) => c.toUpperCase())
     .replace(/\bCrs\b/, "CRS")
     .replace(/\bIrs\b/, "IRS");
+}
+
+function inferSubjectFromContent(text: string): string | null {
+  const clues: Array<[string, RegExp]> = [
+    ["English Studies", /\b(?:READING FROM PASSAGES|GRAMMATICAL ACCURACY|LISTENING AND SPEAKING|COMPREHENSION\s*[-/]\s*SUMMARY|CONTINUOUS WRITING)\b/i],
+    ["Mathematics", /\b(?:WHOLE NUMBER|STANDARD FORM OF NUMBERS|DIRECTED NUMBERS|BINARY NUMBERS|QUANTITATIVE REASONING|QUADRATIC EQUATIONS|FRACTIONS AND DECIMALS)\b/i],
+    ["Business Studies", /\b(?:INTRODUCTION TO BUSINESS STUDIES|FACTORS OF PRODUCTION|AIDS TO TRADE|OFFICE PROCEDURE|DOUBLE ENTRY BOOKKEEPING|JOURNALS)\b/i],
+    ["Computer Studies", /\b(?:COMPUTER PROGRAMMING LANGUAGE|BASIC LANGUAGE|COMPUTER STUDIES)\b/i],
+    ["Christian Religious Studies", /\b(?:CALL OF THE DISCIPLES|THE HOLY BIBLE|JESUS CHRIST|DISCIPLESHIP)\b/i],
+    ["Hausa Language", /\b(?:ZANGO NA (?:DAYA|BIYU|UKU)|HARSHE:|AL[’']ADA:)\b/i],
+    ["Cultural And Creative Arts", /\b(?:ELEMENTS OF DESIGN|NIGERIA TRADITIONAL ART|CULTURAL AND CREATIVE ARTS)\b/i],
+    ["History", /\b(?:GHANA EMPIRE|TRANS[- ]?SAHARAN TRADE|HISTORY OF NIGERIA)\b/i],
+    ["Physical And Health Education", /\b(?:RECREATION, LEISURE AND DANCE|PHYSICAL FITNESS|PHYSICAL AND HEALTH EDUCATION)\b/i],
+  ];
+  return clues.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
 }
 
 export interface SchemeChunk {
@@ -90,23 +133,88 @@ export function parseSchemeText(pagedText: string, knownSubjects: string[] = [])
     pages.push({ num: Number(pageBlocks[i]), text: pageBlocks[i + 1] ?? "" });
   }
 
-  type HeaderHit = { pageIndex: number; charIndex: number; header: string };
+  type HeaderHit = { pageIndex: number; charIndex: number; levelName: string | null; subjectName: string; term: string | null };
   const hits: HeaderHit[] = [];
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex++) {
     const lines = pages[pageIndex]!.text.split("\n");
-    let charIndex = 0;
+    const offsets: number[] = [];
+    let offset = 0;
     for (const rawLine of lines) {
-      const line = normalizeLine(rawLine);
-      const normalizedLine = line.toUpperCase().replace(/[^A-Z0-9]/g, "");
-      const knownSubject = knownSubjects.find((subject) => {
-        const normalizedSubject = subject.toUpperCase().replace(/[^A-Z0-9]/g, "");
-        return normalizedSubject.length > 2 && normalizedLine.includes(normalizedSubject);
-      });
-      const looksLikeHeader = /SCHEME\s*OF\s*WORK/i.test(line) || (!!knownSubject && (LEVEL_PATTERN.test(line) || TERM_PATTERN.test(line)));
-      if (looksLikeHeader && line.length < 160 && !isTocLine(line)) {
-        hits.push({ pageIndex, charIndex, header: knownSubject ? line.replace(/SCHEME\s*OF\s*WORK/i, "") : line });
+      offsets.push(offset);
+      offset += rawLine.length + 1;
+    }
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      const line = normalizeHeaderLine(lines[lineIndex] ?? "");
+      const nextLine = normalizeHeaderLine(lines[lineIndex + 1] ?? "");
+      const nextTwoLines = [nextLine, normalizeHeaderLine(lines[lineIndex + 2] ?? "")].filter(Boolean).join(" ");
+      const currentLevel = levelFromHeader(line);
+      const currentTerm = termFromText(line);
+      // Don't interpret a numbered revision/exam row as the subject header
+      // just because the next line contains the class and term.
+      if (!currentLevel && !currentTerm && /^\s*\d+\s+(?:REVISION|EXAMINATION|JARABAWA)\b/i.test(line)) continue;
+      let levelName = currentLevel;
+      let term = currentTerm;
+      let headingLine = lineIndex;
+      let subjectName = "";
+      let startLine = lineIndex;
+
+      // NAPPS documents commonly put the subject on one line and its class /
+      // term on the next (for example "ENGLISH STUDIES" then "SSS 1 - FIRST
+      // TERM"). Keep that subject line as the section heading.
+      const nextLevel = levelFromHeader(nextLine);
+      const nextTerm = termFromText(nextLine);
+      if (!currentLevel && !currentTerm && nextLevel && nextTerm && !isMetadataLine(line) && line.length < 100) {
+        levelName = nextLevel;
+        term = nextTerm;
+        subjectName = subjectHeadingBefore(lines, lineIndex + 1, knownSubjects)?.subject ?? subjectFromHeader(line);
+        startLine = lineIndex;
+        headingLine = lineIndex + 1;
+      } else {
+        // Other sections split the class and term across adjacent lines.
+        const combinedLevel = levelName ?? levelFromHeader(`${line} ${nextTwoLines}`);
+        const combinedTerm = term ?? termFromText(`${line} ${nextTwoLines}`);
+        levelName = combinedLevel;
+        term = combinedTerm;
+        const hasSchemeHeader = /SCHEME\s*OF\s*WORK/i.test(line) && !!levelName;
+        const hasHeader = !!levelName && (!!term || hasSchemeHeader);
+        if (!hasHeader || `${line} ${nextTwoLines}`.length >= 180 || isTocLine(line)) continue;
+
+        const inlineSubject = subjectFromHeader(line);
+        if (hasSchemeHeader) {
+          const nearText = lines.slice(lineIndex + 1, lineIndex + 14).join(" ");
+          subjectName = /[\u0600-\u06FF]/.test(nearText) ? "Arabic Language" : "General Studies";
+        } else if (inlineSubject && !/^(for|scheme of work)$/i.test(inlineSubject)) {
+          const normalizedInline = inlineSubject.toUpperCase().replace(/[^A-Z0-9]/g, "");
+          subjectName = knownSubjects.find((subject) => normalizedInline === subject.toUpperCase().replace(/[^A-Z0-9]/g, "")) ?? inlineSubject;
+        } else {
+          const subjectHeading = subjectHeadingBefore(lines, lineIndex, knownSubjects);
+          subjectName = subjectHeading?.subject ?? "";
+          startLine = subjectHeading?.index ?? lineIndex;
+        }
       }
-      charIndex += rawLine.length + 1;
+
+      if (!subjectName || /^(for|scheme of work)$/i.test(subjectName)) {
+        const nearText = [
+          lines.slice(headingLine + 1, headingLine + 18).join(" "),
+          pages[pageIndex + 1]?.text.slice(0, 1200) ?? "",
+        ].join(" ");
+        subjectName = /[\u0600-\u06FF]/.test(nearText)
+          ? "Arabic Language"
+          : inferSubjectFromContent(nearText) ?? "General Studies";
+      }
+      // A title page such as "SCHEME OF WORK FOR S.S.S 3" is only a cover;
+      // the actual subject sections start on the following page.
+      if (/SCHEME\s*OF\s*WORK\s+FOR\b/i.test(line) && !subjectFromHeader(line)) continue;
+      hits.push({
+        pageIndex,
+        charIndex: offsets[startLine] ?? offsets[headingLine] ?? 0,
+        levelName,
+        subjectName,
+        term,
+      });
+      // The same header can span two adjacent lines; skip lines already
+      // consumed by this match.
+      if (headingLine > lineIndex) lineIndex = headingLine;
     }
   }
   if (hits.length === 0) return [];
@@ -132,9 +240,9 @@ export function parseSchemeText(pagedText: string, knownSubjects: string[] = [])
     if (text.length < 200) continue;
 
     chunks.push({
-      levelName: levelFromHeader(hit.header),
-      subjectName: knownSubjects.find((subject) => hit.header.toUpperCase().replace(/[^A-Z0-9]/g, "").includes(subject.toUpperCase().replace(/[^A-Z0-9]/g, ""))) ?? (subjectFromHeader(hit.header) || hit.header),
-      term: termFromText(text),
+      levelName: hit.levelName,
+      subjectName: hit.subjectName,
+      term: hit.term ?? termFromText(text),
       text,
       pageStart: pages[hit.pageIndex]!.num,
       pageEnd: pages[endPageIndex]!.num,

@@ -184,8 +184,18 @@ export const schemeModule: Module = {
       if (!res.ok) throw new Error(`Could not download the uploaded file (${res.status})`);
       const buffer = Buffer.from(await res.arrayBuffer());
 
+      // pdfjs-dist expects browser geometry globals even when it is only
+      // extracting text. Some serverless Node runtimes do not provide them,
+      // which otherwise fails with "DOMMatrix is not defined" before parsing.
+      const canvas = await import("@napi-rs/canvas");
+      const pdfGlobals = globalThis as unknown as Record<string, unknown>;
+      pdfGlobals.DOMMatrix ??= canvas.DOMMatrix;
+      pdfGlobals.ImageData ??= canvas.ImageData;
+      pdfGlobals.Path2D ??= canvas.Path2D;
       const { PDFParse } = await import("pdf-parse");
-      const parsed = await new PDFParse({ data: new Uint8Array(buffer) }).getText();
+      const pdf = new PDFParse({ data: new Uint8Array(buffer) });
+      const parsed = await pdf.getText();
+      await pdf.destroy();
       const pagedText = parsed.pages.map((p) => `\n\n===== PAGE ${p.num} =====\n${stripNulBytes(p.text)}`).join("");
       const subjects = await prisma.subject.findMany({ where: { schoolId }, select: { name: true } });
       const rawChunks = parseSchemeText(pagedText, subjects.map((subject) => subject.name).sort((a, b) => b.length - a.length));
