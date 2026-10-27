@@ -241,7 +241,7 @@ export default function SecurityGatePage() {
                 </div>
                 <QrScanner active={!!mode} onDecode={(text) => runScan(text, mode)} />
                 <div style={{ fontSize: 12.5, color: "var(--duga-muted)", margin: "10px 0", textAlign: "center" }}>
-                  Point the camera at each student&apos;s ID card QR code — scanning happens automatically, one after another.
+                  Center the QR and ID: the scanner tries the QR first, then reads the printed PRA/UCC number if needed.
                 </div>
               </>
             ) : (

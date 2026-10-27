@@ -9,6 +9,22 @@
 import { useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
 
+function admissionNumberFromText(text: string): string | null {
+  // Printed codes use PRA/YYYY/NNNN or UCC/YYYY/NNNN. OCR may insert spaces,
+  // confuse O with 0, or read a slash as a bar/backslash; normalize only those
+  // harmless variations, then require a complete code before submitting it.
+  const compact = text
+    .toUpperCase()
+    .replace(/\s+/g, "")
+    .replace(/[|\\]/g, "/")
+    .replace(/[.-]/g, "/");
+  const candidate = compact.match(/(?:PRA|UCC)\/?20[0-9O]{2}\/?[0-9O]{4}(?![0-9O])/)?.[0];
+  if (!candidate) return null;
+  const normalized = candidate.replace(/O/g, "0");
+  const parts = normalized.match(/^(PRA|UCC)\/?(20\d{2})\/?(\d{4})$/);
+  return parts ? `${parts[1]}/${parts[2]}/${parts[3]}` : null;
+}
+
 export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boolean; onDecode: (text: string) => void; cooldownMs?: number }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -17,6 +33,7 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
   const cooldownRef = useRef(cooldownMs);
   cooldownRef.current = cooldownMs;
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [numberReaderStatus, setNumberReaderStatus] = useState("Preparing ID number reader…");
 
   useEffect(() => {
     if (!active) return;
@@ -25,6 +42,9 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
     let raf: number;
     let lastFrameAt = 0;
     let lastEnhancedAt = 0;
+    let lastOcrAt = 0;
+    let ocrBusy = false;
+    let ocrWorker: import("tesseract.js").Worker | null = null;
     const lastSeen = { text: "", at: 0 };
     const enhancedCanvas = document.createElement("canvas");
     const enhancedContext = enhancedCanvas.getContext("2d", { willReadFrequently: true });
@@ -69,6 +89,30 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
             }
             enhancedContext.putImageData(enhanced, 0, 0);
             code = jsQR(enhanced.data, enhanced.width, enhanced.height, { inversionAttempts: "attemptBoth" });
+
+            // QR remains the first and fastest path. If neither QR attempt
+            // succeeds, read the nearby printed ID from the same centered
+            // crop. The OCR worker stays on-device and only submits a strict,
+            // full PRA/UCC admission number to the existing gate endpoint.
+            if (!code && ocrWorker && !ocrBusy && now - lastOcrAt >= 500) {
+              lastOcrAt = now;
+              ocrBusy = true;
+              const image = enhancedCanvas.toDataURL("image/jpeg", 0.92);
+              void ocrWorker.recognize(image)
+                .then(({ data }) => {
+                  if (cancelled) return;
+                  const admissionNumber = admissionNumberFromText(data.text);
+                  if (!admissionNumber) return;
+                  const detectedAt = Date.now();
+                  if (admissionNumber !== lastSeen.text || detectedAt - lastSeen.at > cooldownRef.current) {
+                    lastSeen.text = admissionNumber;
+                    lastSeen.at = detectedAt;
+                    onDecodeRef.current(admissionNumber);
+                  }
+                })
+                .catch(() => undefined)
+                .finally(() => { ocrBusy = false; });
+            }
           }
           if (code?.data) {
             const now = Date.now();
@@ -84,6 +128,27 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
     }
 
     setCameraError(null);
+    setNumberReaderStatus("Preparing ID number reader…");
+    void (async () => {
+      try {
+        const { createWorker, PSM } = await import("tesseract.js");
+        const worker = await createWorker("eng", 1, { cacheMethod: "write" });
+        await worker.setParameters({
+          tessedit_char_whitelist: "PRAUCC/0123456789O|\\.-",
+          tessedit_pageseg_mode: PSM.SINGLE_LINE,
+          preserve_interword_spaces: "0",
+        });
+        if (cancelled) {
+          await worker.terminate();
+          return;
+        }
+        ocrWorker = worker;
+        setNumberReaderStatus("QR and ID number reader ready");
+      } catch {
+        if (!cancelled) setNumberReaderStatus("Number reading unavailable — use QR or type the ID");
+      }
+    })();
+
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 24, max: 30 } } })
       .then((s) => {
@@ -105,6 +170,7 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
       cancelled = true;
       if (raf) cancelAnimationFrame(raf);
       stream?.getTracks().forEach((t) => t.stop());
+      if (ocrWorker) void ocrWorker.terminate();
     };
   }, [active]);
 
@@ -115,6 +181,9 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
       <video ref={videoRef} playsInline muted style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
       <canvas ref={canvasRef} style={{ display: "none" }} />
       <div style={{ position: "absolute", inset: 24, border: "3px solid rgba(255,255,255,0.55)", borderRadius: 12, pointerEvents: "none" }} />
+      <div role="status" aria-live="polite" style={{ position: "absolute", left: 8, right: 8, bottom: 8, margin: "auto", width: "fit-content", maxWidth: "calc(100% - 16px)", borderRadius: 999, padding: "5px 10px", background: "rgba(17,24,39,0.78)", color: "#fff", fontSize: 11, textAlign: "center" }}>
+        {numberReaderStatus}
+      </div>
       {cameraError && (
         <div style={{ position: "absolute", inset: 0, background: "rgba(17,24,39,0.92)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, fontSize: 13, textAlign: "center" }}>
           Camera error: {cameraError}. You can still use the admission number field below.
