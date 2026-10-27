@@ -6,11 +6,11 @@ import { useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
 
 function admissionNumberFromText(text: string): string | null {
-  const compact = text.toUpperCase().replace(/\s+/g, "").replace(/[|\\]/g, "/").replace(/[.-]/g, "/");
+  const compact = text.toUpperCase().replace(/\s+/g, "").replace(/[|\\]/g, "/").replace(/[.-]/g, "/").replace(/PR4/g, "PRA").replace(/VCC/g, "UCC");
   // OCR commonly confuses O/Q/D with zero and I/L with one on small prints.
-  const candidate = compact.match(/(?:PRA|UCC)\/?20[0-9OQDIL]{2}\/?[0-9OQDIL]{4}(?![0-9OQDIL])/)?.[0];
+  const candidate = compact.match(/(?:PRA|UCC)\/?20[0-9OQDILGSBZ]{2}\/?[0-9OQDILGSBZ]{4}(?![0-9OQDILGSBZ])/)?.[0];
   if (!candidate) return null;
-  const normalized = candidate.replace(/[OQD]/g, "0").replace(/[IL]/g, "1");
+  const normalized = candidate.replace(/[OQD]/g, "0").replace(/[IL|]/g, "1").replace(/G/g, "6").replace(/S/g, "5").replace(/B/g, "8").replace(/Z/g, "2");
   const parts = normalized.match(/^(PRA|UCC)\/?(20\d{2})\/?(\d{4})$/);
   return parts ? `${parts[1]}/${parts[2]}/${parts[3]}` : null;
 }
@@ -80,7 +80,8 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
           const outHeight = 200;
           const bandHeight = Math.floor(side * 0.28);
           const bandCenters = [0.4, 0.82, 0.18];
-          const bandCenter = bandCenters[ocrMisses % bandCenters.length]!;
+          const bandIndex = ocrMisses % bandCenters.length;
+          const bandCenter = bandCenters[bandIndex]!;
           const bandY = Math.max(0, Math.min(side - bandHeight, Math.floor(side * bandCenter - bandHeight / 2)));
           ocrCanvas.width = outWidth;
           ocrCanvas.height = outHeight;
@@ -94,19 +95,22 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
             pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = contrast;
           }
           ocrContext.putImageData(pixels, 0, 0);
-          setReaderStatus("Reading printed ID…");
+          setReaderStatus(`Reading printed ID — area ${bandIndex + 1} of ${bandCenters.length}…`);
           void ocrWorker.recognize(ocrCanvas).then(({ data }) => {
             if (!cancelled) {
               const admissionNumber = admissionNumberFromText(data.text);
               if (admissionNumber) {
                 ocrMisses = 0;
                 deliver(admissionNumber);
-              } else ocrMisses += 1;
-              setReaderStatus("Ready — center the printed PRA/UCC ID");
+                setReaderStatus("ID found — recording attendance…");
+              } else {
+                ocrMisses += 1;
+                setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — checking another area…");
+              }
             }
           }).catch(() => {
             ocrMisses += 1;
-            if (!cancelled) setReaderStatus("Ready — center the printed PRA/UCC ID");
+            if (!cancelled) setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — checking another area…");
           }).finally(() => {
             ocrBusy = false;
           });
@@ -135,7 +139,7 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
         const { createWorker, PSM } = await import("tesseract.js");
         const worker = await createWorker("eng", 1, { cacheMethod: "write" });
         await worker.setParameters({
-          tessedit_char_whitelist: "PRAUCC/0123456789OQDIL|\\.-",
+          tessedit_char_whitelist: "PRAUCCV/0123456789OQDILGSBZ|\\.-",
           tessedit_pageseg_mode: PSM.SINGLE_LINE,
           preserve_interword_spaces: "0",
         });
