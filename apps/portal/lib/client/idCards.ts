@@ -252,7 +252,12 @@ export async function downloadIdCardsPdf(
     const logoDataUrl = logoDataBySection[brand] ?? null;
     const [rawPhotoDataUrl, qrDataUrl] = await Promise.all([
       toDataUrl(st.photoUrl),
-      config.showQrCode ? QRCode.toDataURL(verifyUrl(st.code), { width: 240, margin: 1, color: { dark: primary } }) : Promise.resolve(null),
+      config.showQrCode ? QRCode.toDataURL(verifyUrl(st.code), {
+        width: 512,
+        margin: 4,
+        errorCorrectionLevel: "Q",
+        color: { dark: "#000000", light: "#FFFFFF" },
+      }) : Promise.resolve(null),
     ]);
     const photoDataUrl = rawPhotoDataUrl ? await cropStudentPortrait(rawPhotoDataUrl) : null;
 
@@ -338,7 +343,9 @@ export async function downloadIdCardsPdf(
     }
 
     if (config.showQrCode && qrDataUrl) {
-      const qrSize = s(12);
+      // The previous 12 mm code was too small for reliable camera scanning
+      // after printing. Keep one high-contrast, quiet-zone QR on the front.
+      const qrSize = s(20);
       doc.addImage(qrDataUrl, "PNG", CARD_W / 2 - qrSize / 2, y, qrSize, qrSize);
     }
 
@@ -374,12 +381,6 @@ export async function downloadIdCardsPdf(
       doc.text(`ID ${st.admissionNumber}`, CARD_W / 2, by, { align: "center" });
       by += s(2.5);
     }
-    if (config.showQrCode && qrDataUrl) {
-      const qrSize2 = s(12);
-      doc.addImage(qrDataUrl, "PNG", CARD_W / 2 - qrSize2 / 2, by, qrSize2, qrSize2);
-      by += qrSize2 + s(4);
-    }
-
     doc.setFont("helvetica", "normal");
     doc.setFontSize(s(5.5));
     doc.setTextColor(mutedColor);

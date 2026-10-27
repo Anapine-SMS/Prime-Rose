@@ -23,19 +23,53 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
     let cancelled = false;
     let stream: MediaStream | null = null;
     let raf: number;
+    let lastFrameAt = 0;
+    let lastEnhancedAt = 0;
     const lastSeen = { text: "", at: 0 };
+    const enhancedCanvas = document.createElement("canvas");
+    const enhancedContext = enhancedCanvas.getContext("2d", { willReadFrequently: true });
 
-    function tick() {
+    function tick(now: number) {
       const video = videoRef.current;
       const canvas = canvasRef.current;
-      if (video && canvas && video.readyState === video.HAVE_ENOUGH_DATA) {
+      // Decoding every animation frame is wasteful on phones. A clear,
+      // high-resolution frame every 250ms is easier for the decoder and
+      // still feels immediate at the gate.
+      if (now - lastFrameAt >= 250 && video && canvas && video.readyState === video.HAVE_ENOUGH_DATA) {
+        lastFrameAt = now;
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
-        const ctx = canvas.getContext("2d");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
         if (ctx) {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
           const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const code = jsQR(frame.data, frame.width, frame.height);
+          // First try the untouched camera frame. If the printed code is
+          // small or slightly soft, retry a contrast-enhanced version.
+          let code = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: "attemptBoth" });
+          if (!code && enhancedContext && now - lastEnhancedAt >= 650) {
+            lastEnhancedAt = now;
+            // The scanner guide is centered. Cropping that area and scaling
+            // it up gives jsQR more room to locate small modules in soft
+            // camera frames; contrast adjustment helps with light print.
+            const cropSize = Math.floor(Math.min(frame.width, frame.height) * 0.86);
+            const cropX = Math.floor((frame.width - cropSize) / 2);
+            const cropY = Math.floor((frame.height - cropSize) / 2);
+            const enlargedSize = Math.min(960, Math.round(cropSize * 1.5));
+            enhancedCanvas.width = enlargedSize;
+            enhancedCanvas.height = enlargedSize;
+            enhancedContext.imageSmoothingEnabled = false;
+            enhancedContext.drawImage(canvas, cropX, cropY, cropSize, cropSize, 0, 0, enlargedSize, enlargedSize);
+            const enhanced = enhancedContext.getImageData(0, 0, enlargedSize, enlargedSize);
+            for (let i = 0; i < enhanced.data.length; i += 4) {
+              const gray = Math.round(0.299 * enhanced.data[i]! + 0.587 * enhanced.data[i + 1]! + 0.114 * enhanced.data[i + 2]!);
+              const contrast = Math.max(0, Math.min(255, Math.round((gray - 128) * 1.45 + 128)));
+              enhanced.data[i] = contrast;
+              enhanced.data[i + 1] = contrast;
+              enhanced.data[i + 2] = contrast;
+            }
+            enhancedContext.putImageData(enhanced, 0, 0);
+            code = jsQR(enhanced.data, enhanced.width, enhanced.height, { inversionAttempts: "attemptBoth" });
+          }
           if (code?.data) {
             const now = Date.now();
             if (code.data !== lastSeen.text || now - lastSeen.at > cooldownRef.current) {
@@ -51,7 +85,7 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
 
     setCameraError(null);
     navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: "environment" } })
+      .getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 24, max: 30 } } })
       .then((s) => {
         if (cancelled) {
           s.getTracks().forEach((t) => t.stop());
