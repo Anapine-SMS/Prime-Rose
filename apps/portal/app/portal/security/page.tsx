@@ -50,7 +50,8 @@ export default function SecurityGatePage() {
   const [code, setCode] = useState("");
   const [scanning, setScanning] = useState(false);
   const scanInputRef = useRef<HTMLInputElement>(null);
-  const busyRef = useRef(false); // guards overlapping camera-triggered scans
+  const busyRef = useRef(false);
+  const scanQueueRef = useRef<Array<{ code: string; mode: Exclude<ScanMode, null> }>>([]);
 
   const [exitOpen, setExitOpen] = useState(false);
   const [exitCode, setExitCode] = useState("");
@@ -90,31 +91,56 @@ export default function SecurityGatePage() {
 
   async function runScan(rawCode: string, activeMode: ScanMode) {
     const trimmed = rawCode.trim();
-    if (!trimmed || !activeMode || busyRef.current) return;
+    if (!trimmed || !activeMode) return;
+    const scan = { code: trimmed, mode: activeMode };
+    if (busyRef.current) {
+      // The camera can recognize the next card while the previous gate request
+      // is still in flight. Queue distinct IDs instead of silently dropping
+      // those arrivals.
+      if (!scanQueueRef.current.some((pending) => pending.code === scan.code && pending.mode === scan.mode)) {
+        scanQueueRef.current.push(scan);
+      }
+      return;
+    }
     busyRef.current = true;
     setScanning(true);
     setError(null);
     setNotice(null);
     setMessage(null);
+    let next: typeof scan | undefined = scan;
+    const completedAdmissions = new Set<string>();
     try {
-      const res = await api<{ status: "OK" | "ALREADY"; direction: "IN" | "OUT"; student: string; at: string }>("security/scan", {
-        method: "POST",
-        body: { code: trimmed, mode: activeMode },
-        loading: false,
-      });
-      if (res.status === "ALREADY") {
-        setNotice(`${res.student} was already clocked ${res.direction === "IN" ? "in" : "out"} (at ${time(res.at)}).`);
-      } else {
-        setMessage(`${res.student} clocked ${res.direction === "IN" ? "in" : "out"} at ${time(res.at)}.`);
+      while (next) {
+        const possibleAdmission = next.code.toUpperCase().replace(/\s+/g, "");
+        if (/^(PRA|UCC)\/?20\d{2}\/?\d{4}$/.test(possibleAdmission) && completedAdmissions.has(possibleAdmission.replace(/\/?(20\d{2})\/?/, "/$1/"))) {
+          next = scanQueueRef.current.shift();
+          continue;
+        }
+        try {
+          const res = await api<{ status: "OK" | "ALREADY"; direction: "IN" | "OUT"; student: string; admissionNumber: string; at: string }>("security/scan", {
+            method: "POST",
+            body: { code: next.code, mode: next.mode },
+            loading: false,
+          });
+          completedAdmissions.add(res.admissionNumber.toUpperCase());
+          setError(null);
+          setNotice(null);
+          if (res.status === "ALREADY") {
+            setNotice(`${res.student} was already clocked ${res.direction === "IN" ? "in" : "out"} (at ${time(res.at)}).`);
+          } else {
+            setMessage(`${res.student} clocked ${res.direction === "IN" ? "in" : "out"} at ${time(res.at)}.`);
+          }
+        } catch (e) {
+          setError((e as Error).message);
+        }
+        next = scanQueueRef.current.shift();
       }
-      setCode("");
-      load();
-    } catch (e) {
-      setError((e as Error).message);
     } finally {
+      setCode("");
       setScanning(false);
       busyRef.current = false;
       scanInputRef.current?.focus();
+      load();
     }
   }
 
@@ -241,7 +267,7 @@ export default function SecurityGatePage() {
                 </div>
                 <QrScanner active={!!mode} onDecode={(text) => runScan(text, mode)} />
                 <div style={{ fontSize: 12.5, color: "var(--duga-muted)", margin: "10px 0", textAlign: "center" }}>
-                  Center the QR and ID: the scanner tries the QR first, then reads the printed PRA/UCC number if needed.
+                  Center the printed PRA/UCC number and QR; the number is read first, with QR as backup.
                 </div>
               </>
             ) : (
