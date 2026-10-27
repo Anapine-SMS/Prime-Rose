@@ -68,26 +68,30 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
           frameCanvas.height = height;
         }
         frameContext.drawImage(video, 0, 0, width, height);
-        // OCR reads the printed ID first. Sweep narrow horizontal strips at
-        // different heights in the guide so staff do not have to reposition
-        // a card whose number sits higher or lower in the camera frame.
+        // OCR reads the printed ID first. Put several likely ID-line heights
+        // into one image and recognize them in one pass, rather than making
+        // staff wait through separate OCR attempts while moving the card.
         if (ocrWorker && !ocrBusy && ocrContext) {
           ocrBusy = true;
           const side = Math.floor(Math.min(width, height) * 0.76);
           const sx = Math.floor((width - side) / 2);
           const sy = Math.floor((height - side) / 2);
           const outWidth = 720;
-          const outHeight = 200;
+          const stripHeight = 190;
+          const stripGap = 12;
           const bandHeight = Math.floor(side * 0.28);
-          const bandCenters = [0.4, 0.82, 0.18];
-          const bandIndex = ocrMisses % bandCenters.length;
-          const bandCenter = bandCenters[bandIndex]!;
-          const bandY = Math.max(0, Math.min(side - bandHeight, Math.floor(side * bandCenter - bandHeight / 2)));
+          const bandCenters = [0.18, 0.52, 0.84];
+          const outHeight = stripHeight * bandCenters.length + stripGap * (bandCenters.length - 1);
           ocrCanvas.width = outWidth;
           ocrCanvas.height = outHeight;
+          ocrContext.fillStyle = "#fff";
+          ocrContext.fillRect(0, 0, outWidth, outHeight);
           ocrContext.imageSmoothingEnabled = true;
           ocrContext.imageSmoothingQuality = "high";
-          ocrContext.drawImage(frameCanvas, sx, sy + bandY, side, bandHeight, 0, 0, outWidth, outHeight);
+          bandCenters.forEach((center, index) => {
+            const bandY = Math.max(0, Math.min(side - bandHeight, Math.floor(side * center - bandHeight / 2)));
+            ocrContext.drawImage(frameCanvas, sx, sy + bandY, side, bandHeight, 0, index * (stripHeight + stripGap), outWidth, stripHeight);
+          });
           const pixels = ocrContext.getImageData(0, 0, outWidth, outHeight);
           for (let i = 0; i < pixels.data.length; i += 4) {
             const gray = Math.round(0.299 * pixels.data[i]! + 0.587 * pixels.data[i + 1]! + 0.114 * pixels.data[i + 2]!);
@@ -95,7 +99,7 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
             pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = contrast;
           }
           ocrContext.putImageData(pixels, 0, 0);
-          setReaderStatus(`Reading printed ID — area ${bandIndex + 1} of ${bandCenters.length}…`);
+          setReaderStatus("Reading printed ID…");
           void ocrWorker.recognize(ocrCanvas).then(({ data }) => {
             if (!cancelled) {
               const admissionNumber = admissionNumberFromText(data.text);
@@ -105,12 +109,12 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
                 setReaderStatus("ID found — recording attendance…");
               } else {
                 ocrMisses += 1;
-                setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — checking another area…");
+                setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — scanning again…");
               }
             }
           }).catch(() => {
             ocrMisses += 1;
-            if (!cancelled) setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — checking another area…");
+            if (!cancelled) setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — scanning again…");
           }).finally(() => {
             ocrBusy = false;
           });
@@ -140,7 +144,13 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
         const worker = await createWorker("eng", 1, { cacheMethod: "write" });
         await worker.setParameters({
           tessedit_char_whitelist: "PRAUCCV/0123456789OQDILGSBZ|\\.-",
-          tessedit_pageseg_mode: PSM.SINGLE_LINE,
+          tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+          load_system_dawg: "0",
+          load_freq_dawg: "0",
+          load_unambig_dawg: "0",
+          load_punc_dawg: "0",
+          load_number_dawg: "0",
+          load_bigram_dawg: "0",
           preserve_interword_spaces: "0",
         });
         if (cancelled) await worker.terminate();
