@@ -7,9 +7,10 @@ import jsQR from "jsqr";
 
 function admissionNumberFromText(text: string): string | null {
   const compact = text.toUpperCase().replace(/\s+/g, "").replace(/[|\\]/g, "/").replace(/[.-]/g, "/");
-  const candidate = compact.match(/(?:PRA|UCC)\/?20[0-9O]{2}\/?[0-9O]{4}(?![0-9O])/)?.[0];
+  // OCR commonly confuses O/Q/D with zero and I/L with one on small prints.
+  const candidate = compact.match(/(?:PRA|UCC)\/?20[0-9OQDIL]{2}\/?[0-9OQDIL]{4}(?![0-9OQDIL])/)?.[0];
   if (!candidate) return null;
-  const normalized = candidate.replace(/O/g, "0");
+  const normalized = candidate.replace(/[OQD]/g, "0").replace(/[IL]/g, "1");
   const parts = normalized.match(/^(PRA|UCC)\/?(20\d{2})\/?(\d{4})$/);
   return parts ? `${parts[1]}/${parts[2]}/${parts[3]}` : null;
 }
@@ -67,18 +68,20 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
           frameCanvas.height = height;
         }
         frameContext.drawImage(video, 0, 0, width, height);
-        // OCR reads the printed ID first on every available pass. The card
-        // prints its admission number immediately above the QR, so this short
-        // horizontal band avoids processing the large photo and QR artwork.
+        // OCR reads the printed ID first. Sweep narrow horizontal strips at
+        // different heights in the guide so staff do not have to reposition
+        // a card whose number sits higher or lower in the camera frame.
         if (ocrWorker && !ocrBusy && ocrContext) {
           ocrBusy = true;
           const side = Math.floor(Math.min(width, height) * 0.76);
           const sx = Math.floor((width - side) / 2);
           const sy = Math.floor((height - side) / 2);
           const outWidth = 720;
-          const outHeight = 300;
-          const bandY = Math.floor(side * 0.08);
-          const bandHeight = Math.floor(side * 0.5);
+          const outHeight = 200;
+          const bandHeight = Math.floor(side * 0.28);
+          const bandCenters = [0.4, 0.82, 0.18];
+          const bandCenter = bandCenters[ocrMisses % bandCenters.length]!;
+          const bandY = Math.max(0, Math.min(side - bandHeight, Math.floor(side * bandCenter - bandHeight / 2)));
           ocrCanvas.width = outWidth;
           ocrCanvas.height = outHeight;
           ocrContext.imageSmoothingEnabled = true;
@@ -108,8 +111,8 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
             ocrBusy = false;
           });
         }
-        // Give the printed number first chance. Only fall back to the QR if
-        // OCR is unavailable or has failed to read two ID-number frames.
+        // Give the printed number first chance. Fall back to the QR after the
+        // number reader has checked more than one likely text position.
         const qrFallbackReady = !ocrWorker || ocrMisses >= 2;
         if (qrFallbackReady && now - lastQrAt >= 500) {
           lastQrAt = now;
@@ -132,7 +135,7 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
         const { createWorker, PSM } = await import("tesseract.js");
         const worker = await createWorker("eng", 1, { cacheMethod: "write" });
         await worker.setParameters({
-          tessedit_char_whitelist: "PRAUCC/0123456789O|\\.-",
+          tessedit_char_whitelist: "PRAUCC/0123456789OQDIL|\\.-",
           tessedit_pageseg_mode: PSM.SINGLE_LINE,
           preserve_interword_spaces: "0",
         });
