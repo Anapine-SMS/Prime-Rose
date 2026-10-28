@@ -60,7 +60,7 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
         lastFrameAt = now;
         // Keep pixel work bounded on high-resolution phones while retaining
         // enough detail for small printed QR modules.
-        const scale = Math.min(1, 960 / video.videoWidth);
+        const scale = Math.min(1, 1280 / video.videoWidth);
         const width = Math.round(video.videoWidth * scale);
         const height = Math.round(video.videoHeight * scale);
         if (frameCanvas.width !== width || frameCanvas.height !== height) {
@@ -68,9 +68,10 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
           frameCanvas.height = height;
         }
         frameContext.drawImage(video, 0, 0, width, height);
-        // OCR reads the printed ID first. Crop the same centered 4:3 area the
-        // staff member sees in the camera preview, so the ID can be anywhere
-        // in the guide without position-specific attempts.
+        // The printed admission number is a single horizontal line between
+        // the student's name and QR code. Reading the whole card with sparse
+        // text detection is slow and lets the name/photo compete with the ID.
+        // Focus on the central ID band where cards place that line.
         if (ocrWorker && !ocrBusy && ocrContext) {
           ocrBusy = true;
           const previewAspect = 4 / 3;
@@ -85,13 +86,21 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
           }
           const sx = Math.floor((width - cropWidth) / 2);
           const sy = Math.floor((height - cropHeight) / 2);
-          const outWidth = 720;
-          const outHeight = 540;
+          const idX = Math.floor(cropWidth * 0.12);
+          // On printed cards the ID line may sit in the upper half of the
+          // camera guide (especially when the card fills the frame); keep the
+          // region broad enough to allow hand positioning without scanning
+          // the student's name or the QR below it.
+          const idY = Math.floor(cropHeight * 0.43);
+          const idWidth = Math.floor(cropWidth * 0.76);
+          const idHeight = Math.floor(cropHeight * 0.28);
+          const outWidth = 1120;
+          const outHeight = 310;
           ocrCanvas.width = outWidth;
           ocrCanvas.height = outHeight;
           ocrContext.imageSmoothingEnabled = true;
           ocrContext.imageSmoothingQuality = "high";
-          ocrContext.drawImage(frameCanvas, sx, sy, cropWidth, cropHeight, 0, 0, outWidth, outHeight);
+          ocrContext.drawImage(frameCanvas, sx + idX, sy + idY, idWidth, idHeight, 0, 0, outWidth, outHeight);
           const pixels = ocrContext.getImageData(0, 0, outWidth, outHeight);
           for (let i = 0; i < pixels.data.length; i += 4) {
             const gray = Math.round(0.299 * pixels.data[i]! + 0.587 * pixels.data[i + 1]! + 0.114 * pixels.data[i + 2]!);
@@ -99,7 +108,7 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
             pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = contrast;
           }
           ocrContext.putImageData(pixels, 0, 0);
-          setReaderStatus("Reading printed ID…");
+          setReaderStatus("Reading admission number…");
           void ocrWorker.recognize(ocrCanvas).then(({ data }) => {
             if (!cancelled) {
               const admissionNumber = admissionNumberFromText(data.text);
@@ -136,15 +145,16 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
     setReaderStatus("Starting camera and ID reader…");
     setZoom(1);
 
-    // Start OCR in parallel with camera startup so it is ready before the ID
-    // card enters the frame. Restricting characters/pagesegmentation helps.
+    // Warm the local OCR worker while the camera starts. A focused, single-line
+    // pass avoids a network/AI round trip and should return much faster than
+    // asking a cloud model to inspect every camera frame.
     void (async () => {
       try {
         const { createWorker, PSM } = await import("tesseract.js");
         const worker = await createWorker("eng", 1, { cacheMethod: "write" });
         await worker.setParameters({
           tessedit_char_whitelist: "PRAUCCV/0123456789OQDILGSBZ|\\.-",
-          tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+          tessedit_pageseg_mode: PSM.SINGLE_LINE,
           load_system_dawg: "0",
           load_freq_dawg: "0",
           load_unambig_dawg: "0",
@@ -157,7 +167,7 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
         else {
           ocrWorker = worker;
           numberReaderReady = true;
-          setReaderStatus("Ready — center the QR or printed PRA/UCC ID");
+          setReaderStatus("Ready — place the printed ID in the white guide");
         }
       } catch {
         numberReaderFailed = true;
@@ -226,7 +236,9 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
       <div style={{ position: "relative", width: "100%", borderRadius: 12, overflow: "hidden", background: "#111827", aspectRatio: "4 / 3" }}>
         <video ref={videoRef} playsInline muted style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
         <div aria-hidden="true" style={{ position: "absolute", inset: 24, border: "3px solid rgba(255,255,255,0.68)", borderRadius: 12, pointerEvents: "none", boxShadow: "0 0 0 999px rgba(0,0,0,0.12)" }} />
-        <div role="status" aria-live="polite" style={{ position: "absolute", left: 8, right: 8, bottom: 8, margin: "auto", width: "fit-content", maxWidth: "calc(100% - 16px)", borderRadius: 999, padding: "6px 10px", background: "rgba(17,24,39,0.82)", color: "#fff", fontSize: 11, textAlign: "center" }}>
+        <div aria-hidden="true" style={{ position: "absolute", left: "23%", top: "51%", width: "54%", height: "12%", border: "2px solid rgba(255,255,255,0.96)", borderRadius: 6, boxSizing: "border-box", pointerEvents: "none", boxShadow: "0 0 0 1px rgba(17,24,39,0.35)" }} />
+        <div aria-hidden="true" style={{ position: "absolute", left: "23%", top: "47%", borderRadius: 999, padding: "3px 7px", background: "rgba(17,24,39,0.78)", color: "#fff", fontSize: 9, fontWeight: 700, letterSpacing: 0.4, pointerEvents: "none" }}>ID NUMBER</div>
+        <div role="status" aria-live="polite" style={{ position: "absolute", left: 8, bottom: 8, margin: 0, width: "fit-content", maxWidth: "calc(100% - 16px)", borderRadius: 999, padding: "6px 10px", background: "rgba(17,24,39,0.82)", color: "#fff", fontSize: 11, textAlign: "center" }}>
           {readerStatus}
         </div>
         {cameraError && <div style={{ position: "absolute", inset: 0, background: "rgba(17,24,39,0.92)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, fontSize: 13, textAlign: "center" }}>Camera error: {cameraError}. You can still use the admission number field below.</div>}

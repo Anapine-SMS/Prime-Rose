@@ -267,7 +267,7 @@ export default function SecurityGatePage() {
                 </div>
                 <QrScanner active={!!mode} onDecode={(text) => runScan(text, mode)} />
                 <div style={{ fontSize: 12.5, color: "var(--duga-muted)", margin: "10px 0", textAlign: "center" }}>
-                  Center the printed PRA/UCC number and QR; the number is read first, with QR as backup.
+                  Place the printed PRA/UCC number inside the white guide; QR scanning remains as an unframed backup.
                 </div>
               </>
             ) : (
