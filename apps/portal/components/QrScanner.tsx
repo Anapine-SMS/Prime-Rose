@@ -68,30 +68,30 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
           frameCanvas.height = height;
         }
         frameContext.drawImage(video, 0, 0, width, height);
-        // OCR reads the printed ID first. Put several likely ID-line heights
-        // into one image and recognize them in one pass, rather than making
-        // staff wait through separate OCR attempts while moving the card.
+        // OCR reads the printed ID first. Crop the same centered 4:3 area the
+        // staff member sees in the camera preview, so the ID can be anywhere
+        // in the guide without position-specific attempts.
         if (ocrWorker && !ocrBusy && ocrContext) {
           ocrBusy = true;
-          const side = Math.floor(Math.min(width, height) * 0.76);
-          const sx = Math.floor((width - side) / 2);
-          const sy = Math.floor((height - side) / 2);
+          const previewAspect = 4 / 3;
+          let cropWidth: number;
+          let cropHeight: number;
+          if (width / height > previewAspect) {
+            cropHeight = Math.floor(height * 0.9);
+            cropWidth = Math.floor(cropHeight * previewAspect);
+          } else {
+            cropWidth = Math.floor(width * 0.9);
+            cropHeight = Math.floor(cropWidth / previewAspect);
+          }
+          const sx = Math.floor((width - cropWidth) / 2);
+          const sy = Math.floor((height - cropHeight) / 2);
           const outWidth = 720;
-          const stripHeight = 190;
-          const stripGap = 12;
-          const bandHeight = Math.floor(side * 0.28);
-          const bandCenters = [0.18, 0.52, 0.84];
-          const outHeight = stripHeight * bandCenters.length + stripGap * (bandCenters.length - 1);
+          const outHeight = 540;
           ocrCanvas.width = outWidth;
           ocrCanvas.height = outHeight;
-          ocrContext.fillStyle = "#fff";
-          ocrContext.fillRect(0, 0, outWidth, outHeight);
           ocrContext.imageSmoothingEnabled = true;
           ocrContext.imageSmoothingQuality = "high";
-          bandCenters.forEach((center, index) => {
-            const bandY = Math.max(0, Math.min(side - bandHeight, Math.floor(side * center - bandHeight / 2)));
-            ocrContext.drawImage(frameCanvas, sx, sy + bandY, side, bandHeight, 0, index * (stripHeight + stripGap), outWidth, stripHeight);
-          });
+          ocrContext.drawImage(frameCanvas, sx, sy, cropWidth, cropHeight, 0, 0, outWidth, outHeight);
           const pixels = ocrContext.getImageData(0, 0, outWidth, outHeight);
           for (let i = 0; i < pixels.data.length; i += 4) {
             const gray = Math.round(0.299 * pixels.data[i]! + 0.587 * pixels.data[i + 1]! + 0.114 * pixels.data[i + 2]!);
@@ -109,12 +109,12 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
                 setReaderStatus("ID found — recording attendance…");
               } else {
                 ocrMisses += 1;
-                setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — scanning again…");
+                setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — hold the card in the guide…");
               }
             }
           }).catch(() => {
             ocrMisses += 1;
-            if (!cancelled) setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — scanning again…");
+            if (!cancelled) setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — hold the card in the guide…");
           }).finally(() => {
             ocrBusy = false;
           });
@@ -144,7 +144,7 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
         const worker = await createWorker("eng", 1, { cacheMethod: "write" });
         await worker.setParameters({
           tessedit_char_whitelist: "PRAUCCV/0123456789OQDILGSBZ|\\.-",
-          tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+          tessedit_pageseg_mode: PSM.SPARSE_TEXT,
           load_system_dawg: "0",
           load_freq_dawg: "0",
           load_unambig_dawg: "0",
