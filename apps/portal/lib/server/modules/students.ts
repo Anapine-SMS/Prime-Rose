@@ -449,6 +449,8 @@ export const studentsModule: Module = {
             const parentPhone = str(row.parentPhone);
             const parentEmail = str(row.parentEmail);
             const hasParentContact = !!(parentName || parentPhone || parentEmail);
+            const parentOnly = row.parentOnly === true;
+            if (parentOnly && !hasParentContact) throw new Error("Parent contact is required for a parent-only row");
             const photoAdded = !!(photoUrl && !duplicate.photoUrl);
             if (photoUrl && !duplicate.photoUrl) {
               await prisma.student.update({ where: { id: duplicate.id }, data: { photoUrl } });
@@ -477,6 +479,7 @@ export const studentsModule: Module = {
             results.push({ row: index + 1, status: "skipped", name, admissionNumber: duplicate.admissionNumber, message: "Already enrolled in this class" });
             continue;
           }
+          if (row.parentOnly === true) throw new Error("No existing student matched this name and class; no student was created");
           if (row.photoOnly === true) throw new Error("No existing student matched this name and class");
           const created = await studentsModule.create!({ ...ctx, body: row });
           const account = created as { admissionNumber: string; tempPassword: string };

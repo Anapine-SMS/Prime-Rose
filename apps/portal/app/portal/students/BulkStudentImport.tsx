@@ -6,7 +6,7 @@ import { Alert, Button, Field, Modal, Select } from "@duga/ui";
 import { api } from "@/lib/client/api";
 
 type ClassOption = { id: string; name: string; level: { name: string; section: string }; session: { name: string } };
-type ImportRow = { line: number; className: string; lastName: string; firstName: string; gender: string; photoFile: string; photoOnly: boolean; parentName: string; parentPhone: string; parentEmail: string; photoUrl?: string; classGroupId?: string; error?: string };
+type ImportRow = { line: number; className: string; lastName: string; firstName: string; gender: string; photoFile: string; photoOnly: boolean; parentOnly: boolean; parentName: string; parentPhone: string; parentEmail: string; photoUrl?: string; classGroupId?: string; error?: string };
 type ImportResult = { row: number; status: "created" | "skipped" | "photo-updated" | "parent-updated" | "error"; name: string; admissionNumber?: string; tempPassword?: string; message?: string };
 
 function normalize(value: string) {
@@ -163,11 +163,13 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
         const parentName = parentNameCol >= 0 ? (cells[parentNameCol] ?? "") : "";
         const parentPhone = parentPhoneCol >= 0 ? (cells[parentPhoneCol] ?? "") : "";
         const parentEmail = parentEmailCol >= 0 ? (cells[parentEmailCol] ?? "") : "";
-        const photoOnly = modeCol >= 0 && normalize(cells[modeCol] ?? "") === "photoonly";
+        const mode = modeCol >= 0 ? normalize(cells[modeCol] ?? "") : "";
+        const photoOnly = mode === "photoonly";
+        const parentOnly = mode === "parentonly";
         const genderValue = genderCol >= 0 ? normalize(cells[genderCol] ?? "") : "";
         const gender = ["f", "female", "girl", "girls"].includes(genderValue) ? "FEMALE" : ["m", "male", "boy", "boys"].includes(genderValue) ? "MALE" : "";
         const options = exactGroupOptions(className);
-        return { line: i + 2, className, lastName, firstName, gender, photoFile, photoOnly, parentName, parentPhone, parentEmail, classGroupId: options.length === 1 ? options[0]!.id : "", error: !className || !lastName || !firstName ? "Missing class or name" : undefined };
+        return { line: i + 2, className, lastName, firstName, gender, photoFile, photoOnly, parentOnly, parentName, parentPhone, parentEmail, classGroupId: options.length === 1 ? options[0]!.id : "", error: !className || !lastName || !firstName ? "Missing class or name" : undefined };
       });
       if (parsed.length > 150) throw new Error("Import at most 150 students per ZIP.");
       setRows(parsed); setFiles(photos); setFilename(file.name);
@@ -208,6 +210,7 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
             gender: row.gender || undefined,
             classGroupId: row.classGroupId,
             photoOnly: row.photoOnly,
+            parentOnly: row.parentOnly,
             photoUrl,
             parentName: row.parentName || undefined,
             parentPhone: row.parentPhone || undefined,
@@ -231,7 +234,7 @@ export function BulkStudentImport({ classes, onComplete }: { classes: ClassOptio
     <Button variant="outline" onClick={() => setOpen(true)}>Bulk upload students</Button>
     <Modal open={open} onClose={() => { if (!busy) setOpen(false); }} title="Bulk upload students" wide>
       <div style={{ display: "grid", gap: 14 }}>
-        <Alert tone="info">Use students.csv with optional parentName, parentPhone and parentEmail columns; existing students will be linked to those parent contacts on re-upload.</Alert>
+        <Alert tone="info">Use students.csv with optional parentName, parentPhone and parentEmail columns. Set mode to PARENT_ONLY to link contacts to existing students without creating new student records.</Alert>
         <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE)}`} download="students-template.csv">Download CSV template</a>
         <Field label="Roster ZIP" required><input type="file" accept=".zip,application/zip" onChange={(e) => void loadZip(e.target.files?.[0])} /></Field>
         {filename && <div>{filename}: {rows.length} rows, {Object.keys(files).filter((name) => name.includes("/")).length} photo files</div>}
