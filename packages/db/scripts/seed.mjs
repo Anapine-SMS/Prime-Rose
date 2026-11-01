@@ -53,28 +53,7 @@ async function main() {
     },
   });
 
-  // --- Class levels (edit or extend in the portal) ---
-  const levelDefs = [
-    { section: "PRIMARY", name: "Primary 1", order: 1 },
-    { section: "PRIMARY", name: "Primary 2", order: 2 },
-    { section: "PRIMARY", name: "Primary 3", order: 3 },
-    { section: "PRIMARY", name: "Primary 4", order: 4 },
-    { section: "PRIMARY", name: "Primary 5", order: 5 },
-    { section: "PRIMARY", name: "Primary 6", order: 6 },
-    { section: "SECONDARY", name: "JSS 1", order: 7 },
-    { section: "SECONDARY", name: "JSS 2", order: 8 },
-    { section: "SECONDARY", name: "JSS 3", order: 9 },
-    { section: "SECONDARY", name: "SSS 1", order: 10 },
-    { section: "SECONDARY", name: "SSS 2", order: 11 },
-    { section: "SECONDARY", name: "SSS 3", order: 12 },
-  ];
-  for (const d of levelDefs) {
-    await prisma.classLevel.upsert({
-      where: { schoolId_section_name: { schoolId, section: d.section, name: d.name } },
-      update: {},
-      create: { schoolId, section: d.section, name: d.name, order: d.order },
-    });
-  }
+  // Class levels are owner-managed; seed creates no generic levels.
 
   // --- Default grading scale (editable in the portal) ---
   await prisma.gradingScheme.upsert({

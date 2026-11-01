@@ -96,8 +96,17 @@ try {
     // dynamic_school_sections migration. Re-running it only adds missing
     // section rows and never changes existing rows.
     const sectionBackfill = `INSERT INTO "SchoolSection" ("id", "schoolId", "name", "order")
-SELECT CONCAT('section-', md5(CONCAT("schoolId", '-', "section"))), "schoolId", "section", CASE "section" WHEN 'PRIMARY' THEN 1 WHEN 'SECONDARY' THEN 2 ELSE 99 END
-FROM (SELECT DISTINCT "schoolId", "section" FROM "ClassLevel") AS existing_sections
+SELECT CONCAT('section-', md5(CONCAT(existing_sections."schoolId", '-', existing_sections."section"))), existing_sections."schoolId", TRIM(existing_sections."section"), CASE UPPER(TRIM(existing_sections."section")) WHEN 'PRIMARY' THEN 1 WHEN 'SECONDARY' THEN 2 ELSE 99 END
+FROM (
+  SELECT "schoolId", MIN(TRIM("section")) AS "section"
+  FROM "ClassLevel"
+  GROUP BY "schoolId", LOWER(TRIM("section"))
+) AS existing_sections
+WHERE NOT EXISTS (
+  SELECT 1 FROM "SchoolSection" saved_sections
+  WHERE saved_sections."schoolId" = existing_sections."schoolId"
+    AND LOWER(TRIM(saved_sections."name")) = LOWER(TRIM(existing_sections."section"))
+)
 ON CONFLICT ("schoolId", "name") DO NOTHING;`;
     console.log("[db-migrate] Ensuring existing class sections have section records.");
     const backfill = runPrisma(["db", "execute", "--stdin", "--schema", schemaPath], { input: sectionBackfill });

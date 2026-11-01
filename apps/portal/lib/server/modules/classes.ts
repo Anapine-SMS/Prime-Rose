@@ -119,7 +119,7 @@ export const classesModule: Module = {
     const b = ctx.body;
     const levelId = str(b.levelId);
     const sessionId = str(b.sessionId);
-    const name = str(b.name);
+    const name = str(b.name)?.trim();
     if (!levelId || !sessionId || !name) throw new Error("levelId, sessionId and name required");
     const [level, session] = await Promise.all([
       prisma.classLevel.findFirst({ where: { id: levelId, schoolId } }),
@@ -133,9 +133,8 @@ export const classesModule: Module = {
       if (!(await sectionsOfTeacher(ft.id)).includes(level.section)) throw new Error("Form teacher is not assigned to this school section");
       b.formTeacherId = ft.id;
     }
-    const dup = await prisma.classGroup.findUnique({
-      where: { schoolId_sessionId_levelId_name: { schoolId, sessionId, levelId, name } },
-    });
+    const existingGroups = await prisma.classGroup.findMany({ where: { schoolId, sessionId, levelId }, select: { name: true } });
+    const dup = existingGroups.some((group) => group.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase());
     if (dup) throw new Error(`A class "${name}" already exists for this level and session`);
     const cls = await prisma.classGroup.create({
       data: { schoolId, levelId, sessionId, name, room: str(b.room), formTeacherId: str(b.formTeacherId) },
@@ -151,7 +150,16 @@ export const classesModule: Module = {
     if (!existing) throw new Error("Class not found");
     const data: Record<string, unknown> = {};
     const b = ctx.body;
-    if (b.name) data.name = String(b.name);
+    if (b.name) {
+      data.name = String(b.name).trim();
+      const siblingClasses = await prisma.classGroup.findMany({
+        where: { schoolId, levelId: existing.levelId, sessionId: existing.sessionId, NOT: { id: existing.id } },
+        select: { name: true },
+      });
+      if (siblingClasses.some((group) => group.name.trim().toLocaleLowerCase() === String(data.name).toLocaleLowerCase())) {
+        throw new Error(`A class "${data.name}" already exists for this level and session`);
+      }
+    }
     if (b.room) data.room = String(b.room);
     if (b.formTeacherId === "none" || b.formTeacherId === "") data.formTeacherId = null;
     else if (b.formTeacherId) data.formTeacherId = String(b.formTeacherId);
@@ -301,7 +309,7 @@ export const classesModule: Module = {
     addSubject: async (ctx) => {
       can(ctx, "subjects:manage");
       const schoolId = ctx.session.user.schoolId;
-      const name = str(ctx.body.name);
+      const name = str(ctx.body.name)?.trim();
       if (!name) throw new Error("name and section required");
       const section = await configuredSection(schoolId, ctx.body.section);
       const dup = await prisma.subject.findUnique({
@@ -317,12 +325,11 @@ export const classesModule: Module = {
     addLevel: async (ctx) => {
       can(ctx, "classes:manage");
       const schoolId = ctx.session.user.schoolId;
-      const name = str(ctx.body.name);
+      const name = str(ctx.body.name)?.trim();
       if (!name) throw new Error("name and section required");
       const section = await configuredSection(schoolId, ctx.body.section);
-      const dup = await prisma.classLevel.findUnique({
-        where: { schoolId_section_name: { schoolId, section, name } },
-      });
+      const existingLevels = await prisma.classLevel.findMany({ where: { schoolId }, select: { section: true, name: true } });
+      const dup = existingLevels.some((level) => level.section.trim().toLocaleLowerCase() === section.toLocaleLowerCase() && level.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase());
       if (dup) throw new Error(`Level "${name}" already exists for ${section.toLowerCase()}`);
       // max(order)+1, not count()+1 — see addSection's identical fix above:
       // count() drifts from the true max once any level has ever been
@@ -331,6 +338,7 @@ export const classesModule: Module = {
       const maxLevelOrder = await prisma.classLevel.aggregate({ where: { schoolId }, _max: { order: true } });
       const order = (maxLevelOrder._max.order ?? 0) + 1;
       const level = await prisma.classLevel.create({ data: { schoolId, name, section, order } });
+      await logAudit({ schoolId, userId: ctx.session.user.id, action: "level.created", entityType: "ClassLevel", entityId: level.id, meta: { name, section } });
       return level;
     },
 
@@ -388,9 +396,10 @@ export const classesModule: Module = {
       if (str(ctx.body.name)) data.name = str(ctx.body.name);
       if (ctx.body.section !== undefined) data.section = await configuredSection(schoolId, ctx.body.section);
       if (ctx.body.order !== undefined && ctx.body.order !== "") data.order = num(ctx.body.order);
-      const dup = await prisma.classLevel.findFirst({
-        where: { schoolId, name: String(data.name ?? existing.name), section: String(data.section ?? existing.section), NOT: { id: ctx.id } },
-      });
+      const siblingLevels = await prisma.classLevel.findMany({ where: { schoolId, NOT: { id: ctx.id } }, select: { id: true, name: true, section: true } });
+      const targetName = String(data.name ?? existing.name).trim().toLocaleLowerCase();
+      const targetSection = String(data.section ?? existing.section).trim().toLocaleLowerCase();
+      const dup = siblingLevels.some((level) => level.name.trim().toLocaleLowerCase() === targetName && level.section.trim().toLocaleLowerCase() === targetSection);
       if (dup) throw new Error(`Level "${data.name}" already exists for that section`);
       const level = await prisma.classLevel.update({ where: { id: ctx.id }, data });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "level.updated", entityType: "ClassLevel", entityId: ctx.id });
