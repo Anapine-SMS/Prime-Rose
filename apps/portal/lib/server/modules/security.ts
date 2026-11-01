@@ -43,8 +43,28 @@ async function findStudentByCodeOrAdmission(schoolId: string, code: string) {
     return prisma.student.findFirst({ where: { id: token.sub, schoolId }, include: { user: { select: { firstName: true, lastName: true, status: true } } } });
   }
   // Manual fallback: staff can type the admission number when the camera
-  // isn't available or the card can't be scanned.
-  return prisma.student.findFirst({ where: { schoolId, admissionNumber: ciEquals(code) }, include: { user: { select: { firstName: true, lastName: true, status: true } } } });
+  // isn't available or the card can't be scanned. Full IDs remain the normal
+  // path. Short gate codes are accepted too: PRA uses a leading zero (02),
+  // while UCC uses the number without that zero (2). Resolve only within the
+  // matching school prefix and reject duplicates rather than clocking the
+  // wrong student when admission numbers repeat across school years.
+  const include = { user: { select: { firstName: true, lastName: true, status: true } } } as const;
+  const exact = await prisma.student.findFirst({ where: { schoolId, admissionNumber: ciEquals(code) }, include });
+  if (exact) return exact;
+
+  const shorthand = code.trim();
+  const isPraShort = /^0[1-9]\d{0,3}$/.test(shorthand);
+  const isUccShort = /^[1-9]\d{0,3}$/.test(shorthand);
+  if (!isPraShort && !isUccShort) return null;
+  const prefix = isPraShort ? "PRA/" : "UCC/";
+  const numericId = Number(shorthand);
+  const candidates = await prisma.student.findMany({ where: { schoolId, admissionNumber: { startsWith: prefix }, status: "ACTIVE" }, include });
+  const matching = candidates.filter((student) => {
+    const suffix = student.admissionNumber.match(/\/(\d+)$/)?.[1];
+    return suffix !== undefined && Number(suffix) === numericId;
+  });
+  if (matching.length > 1) throw new Error(`More than one ${prefix.slice(0, -1)} student has number ${shorthand}. Enter the full admission number.`);
+  return matching[0] ?? null;
 }
 
 export const securityModule: Module = {

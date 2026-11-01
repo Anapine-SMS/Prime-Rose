@@ -279,7 +279,7 @@ export default function SecurityGatePage() {
                 ref={scanInputRef}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder={mode ? "Or type the admission number, then press Enter" : "Pick a mode above first"}
+                placeholder={mode ? "Full ID, PRA short number (02), or UCC number (2)" : "Pick a mode above first"}
                 disabled={!mode}
                 style={{ flex: 1, fontSize: 16 }}
               />

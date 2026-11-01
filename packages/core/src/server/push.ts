@@ -73,11 +73,32 @@ export async function sendPush(opts: NotifyOptions): Promise<void> {
       res = await messaging.sendEachForMulticast(payload);
     }
 
+    // FCM can return HTTP success for the batch while an individual device
+    // fails transiently. Retry only those devices once; successful devices
+    // must not receive duplicate arrival/departure alerts.
+    const failedIndexes = res.responses.flatMap((response: { success: boolean }, index: number) => response.success ? [] : [index]);
+    if (failedIndexes.length) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const retry = await messaging.sendEachForMulticast({ ...payload, tokens: failedIndexes.map((index: number) => tokens[index]!.token) }).catch(() => null);
+      if (retry) {
+        for (let i = 0; i < failedIndexes.length; i += 1) {
+          const originalIndex = failedIndexes[i]!;
+          const retried = retry.responses[i];
+          if (retried?.success) res.responses[originalIndex] = retried;
+        }
+      }
+    }
+
     const stale: string[] = [];
     res.responses.forEach((r: { success: boolean; error?: { code?: string } }, i: number) => {
       const id = tokens[i]?.id;
       if (id && !r.success && r.error?.code && STALE_TOKEN_CODES.has(r.error.code)) {
         stale.push(id);
+      } else if (!r.success) {
+        // A successful API request can still contain per-device failures.
+        // Keep those visible so missing notification setup or provider
+        // configuration can be diagnosed from deployment logs.
+        console.error(`[push] delivery failed for user ${opts.userId}: ${r.error?.code ?? "unknown"}`);
       }
     });
     if (stale.length) await prisma.pushToken.deleteMany({ where: { id: { in: stale } } });
