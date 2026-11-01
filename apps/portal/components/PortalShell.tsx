@@ -278,6 +278,13 @@ const SECURITY_NAV: NavSection[] = [
       { href: "/portal/security", label: "Gate & Visitors", icon: "attendance", perm: "gate:view", feature: "security" },
     ],
   },
+  {
+    title: "Communication",
+    items: [
+      { href: "/portal/messages", label: "Messages", icon: "messages", perm: "messaging:use", feature: "messaging" },
+      { href: "/portal/notifications", label: "Notifications", icon: "notifications", feature: "messaging" },
+    ],
+  },
 ];
 
 // Context-aware AI suggestions: they follow where the user is in the portal
@@ -537,8 +544,11 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
   const catsRef = useRef<HTMLDivElement>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const notifBellRef = useRef<HTMLDivElement>(null);
-  const [notifs, setNotifs] = useState<Array<{ id: string; title: string; body: string; read: boolean; link?: string | null; createdAt: string }>>([]);
+  type PortalNotification = { id: string; title: string; body: string; read: boolean; link?: string | null; createdAt: string };
+  const [notifs, setNotifs] = useState<PortalNotification[]>([]);
   const [notifCount, setNotifCount] = useState(0);
+  const [livePopup, setLivePopup] = useState<PortalNotification | null>(null);
+  const seenNotificationIdsRef = useRef<Set<string> | null>(null);
 
   // Dismiss the notification card with a tap anywhere outside it. Pointer
   // events work consistently for touch on iPhone as well as mouse/pen.
@@ -598,13 +608,26 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
 
   const loadNotifs = useCallback(async () => {
     try {
-      const data = await api<{ items: Array<{ id: string; title: string; body: string; read: boolean; link?: string | null; createdAt: string }> }>("messages/notifications", { loading: false });
-      setNotifs(data.items);
-      setNotifCount(data.items.filter((n) => !n.read).length);
+      const data = await api<{ items: PortalNotification[] }>("messages/notifications", { loading: false });
+      const items = Array.isArray(data.items) ? data.items : [];
+      const previousIds = seenNotificationIdsRef.current;
+      if (previousIds) {
+        const newest = items.find((item) => !previousIds.has(item.id));
+        if (newest) setLivePopup(newest);
+      }
+      seenNotificationIdsRef.current = new Set(items.map((item) => item.id));
+      setNotifs(items);
+      setNotifCount(items.filter((n) => !n.read).length);
     } catch {
       /* ignore */
     }
   }, []);
+
+  useEffect(() => {
+    if (!livePopup) return;
+    const timeout = window.setTimeout(() => setLivePopup(null), 7000);
+    return () => window.clearTimeout(timeout);
+  }, [livePopup]);
 
   useEffect(() => {
     loadNotifs();
@@ -823,6 +846,18 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
       <div className="portal-main">
         <SectionKeyedContent>{children}</SectionKeyedContent>
       </div>
+
+      {livePopup && (
+        <div role="status" aria-live="polite" style={{ position: "fixed", right: 16, bottom: "calc(94px + env(safe-area-inset-bottom))", zIndex: 480, width: "min(360px, calc(100vw - 32px))", padding: 14, border: "1px solid var(--duga-border)", borderRadius: 14, background: "#fff", boxShadow: "var(--duga-shadow-xl)", color: "var(--duga-ink)" }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+            <button type="button" onClick={() => { if (livePopup.link) router.push(livePopup.link); setLivePopup(null); }} style={{ flex: 1, minWidth: 0, border: 0, padding: 0, background: "transparent", color: "inherit", textAlign: "left", cursor: livePopup.link ? "pointer" : "default" }}>
+              <strong style={{ display: "block", fontSize: 14, marginBottom: 3 }}>{livePopup.title}</strong>
+              {livePopup.body && <span style={{ display: "block", fontSize: 12.5, color: "var(--duga-muted)" }}>{livePopup.body}</span>}
+            </button>
+            <button type="button" aria-label="Dismiss notification" onClick={() => setLivePopup(null)} style={{ border: 0, background: "transparent", color: "var(--duga-muted)", fontSize: 20, lineHeight: 1, cursor: "pointer" }}>×</button>
+          </div>
+        </div>
+      )}
 
       {/* AI assistant floating panel */}
       {aiOpen && (

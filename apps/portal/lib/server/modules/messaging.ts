@@ -38,23 +38,33 @@ interface ContactUser {
   avatarUrl: string | null;
 }
 
-// Student-to-parent messaging is never allowed, in either direction,
-// regardless of any setting — only student<->student is admin-toggleable
-// (off by default: a student may only message a teacher or admin).
-async function mayDirectMessage(schoolId: string, senderRole: string, recipientRole: string): Promise<boolean> {
+const STAFF_ROLES = ["TEACHER", "BURSAR", "SECURITY"];
+
+// Direct-message permissions are enforced at conversation creation and again
+// on every send. Parent/student conversations are limited to linked families;
+// the owner can separately open their inbox to the rest of the school.
+async function mayDirectMessage(schoolId: string, senderId: string, senderRole: string, recipientId: string, recipientRole: string): Promise<boolean> {
   if (senderRole === "OWNER" || senderRole === "ADMIN") return true;
-  if (senderRole === "STUDENT" && recipientRole === "STUDENT") {
-    const { allowStudentToStudentChat } = await getRestrictionsConfig(schoolId);
-    return allowStudentToStudentChat;
+  const restrictions = await getRestrictionsConfig(schoolId);
+  if (recipientRole === "OWNER") return restrictions.allowUsersToMessageOwner;
+
+  if (senderRole === "STUDENT" && recipientRole === "STUDENT") return restrictions.allowStudentToStudentChat;
+  if ((senderRole === "STUDENT" && recipientRole === "PARENT") || (senderRole === "PARENT" && recipientRole === "STUDENT")) {
+    const studentUserId = senderRole === "STUDENT" ? senderId : recipientId;
+    const parentUserId = senderRole === "PARENT" ? senderId : recipientId;
+    return Boolean(await prisma.studentParent.findFirst({
+      where: { schoolId, student: { userId: studentUserId }, parent: { userId: parentUserId } },
+      select: { id: true },
+    }));
   }
   if (senderRole === "STUDENT") return recipientRole === "TEACHER" || recipientRole === "ADMIN";
-  if (senderRole === "TEACHER") return recipientRole === "ADMIN" || recipientRole === "STUDENT" || recipientRole === "PARENT";
-  if (senderRole === "PARENT") return recipientRole === "TEACHER" || recipientRole === "ADMIN";
+  if (STAFF_ROLES.includes(senderRole)) return STAFF_ROLES.includes(recipientRole) || recipientRole === "STUDENT" || recipientRole === "ADMIN";
+  if (senderRole === "PARENT") return STAFF_ROLES.includes(recipientRole) || recipientRole === "ADMIN";
   return false;
 }
 
-async function assertDirectMessageAllowed(schoolId: string, senderRole: string, recipientRole: string) {
-  if (!(await mayDirectMessage(schoolId, senderRole, recipientRole))) {
+async function assertDirectMessageAllowed(schoolId: string, senderId: string, senderRole: string, recipientId: string, recipientRole: string) {
+  if (!(await mayDirectMessage(schoolId, senderId, senderRole, recipientId, recipientRole))) {
     const err = new Error("This role is not available for direct messages") as Error & { status?: number };
     err.status = 403;
     throw err;
@@ -266,7 +276,7 @@ export const messagingModule: Module = {
     if (otherUserId === ctx.session.user.id) throw new Error("You cannot start a conversation with yourself");
     const other = await prisma.user.findFirst({ where: { id: otherUserId, schoolId: ctx.session.user.schoolId, status: "ACTIVE" } });
     if (!other) throw new Error("User not found");
-    await assertDirectMessageAllowed(ctx.session.user.schoolId, ctx.session.user.role, other.role);
+    await assertDirectMessageAllowed(ctx.session.user.schoolId, ctx.session.user.id, ctx.session.user.role, other.id, other.role);
     if (ctx.session.user.role === "TEACHER" && ctx.session.user.teacher) {
       await assertTeacherSectionAllowed(ctx.session.user.schoolId, ctx.session.user.teacher.id, other);
     }
@@ -305,17 +315,21 @@ export const messagingModule: Module = {
       can(ctx, "messaging:use");
       const schoolId = ctx.session.user.schoolId;
       const role = ctx.session.user.role;
+      const userId = ctx.session.user.id;
       const q = str(ctx.query.get("q"))?.trim();
+      const restrictions = await getRestrictionsConfig(schoolId);
       let roles: string[];
       if (role === "OWNER" || role === "ADMIN") {
         roles = ["OWNER", "ADMIN", "BURSAR", "TEACHER", "STUDENT", "PARENT", "SECURITY"];
       } else if (role === "STUDENT") {
-        const { allowStudentToStudentChat } = await getRestrictionsConfig(schoolId);
-        roles = allowStudentToStudentChat ? ["TEACHER", "ADMIN", "STUDENT"] : ["TEACHER", "ADMIN"];
-      } else if (role === "TEACHER") {
-        roles = ["ADMIN", "STUDENT", "PARENT"];
+        roles = ["TEACHER", "ADMIN", "PARENT", ...(restrictions.allowStudentToStudentChat ? ["STUDENT"] : [])];
+        if (restrictions.allowUsersToMessageOwner) roles.push("OWNER");
+      } else if (STAFF_ROLES.includes(role)) {
+        roles = ["ADMIN", "STUDENT", ...STAFF_ROLES];
+        if (restrictions.allowUsersToMessageOwner) roles.push("OWNER");
       } else if (role === "PARENT") {
-        roles = ["TEACHER", "ADMIN"];
+        roles = ["ADMIN", "STUDENT", ...STAFF_ROLES];
+        if (restrictions.allowUsersToMessageOwner) roles.push("OWNER");
       } else {
         roles = [];
       }
@@ -351,12 +365,18 @@ export const messagingModule: Module = {
 
       for (const r of roles) {
         if (r === "STUDENT") {
+          let linkedStudentIds: string[] | null = null;
+          if (role === "PARENT") {
+            const links = await prisma.studentParent.findMany({ where: { schoolId, parent: { userId } }, select: { student: { select: { userId: true } } } });
+            linkedStudentIds = links.map((link) => link.student.userId);
+            if (!linkedStudentIds.length) continue;
+          }
           const students = await prisma.user.findMany({
             where: {
               schoolId,
               status: "ACTIVE",
               role: "STUDENT",
-              id: { not: ctx.session.user.id },
+              id: linkedStudentIds ? { in: linkedStudentIds } : { not: ctx.session.user.id },
               ...(allowedSectionNames ? { student: { section: { in: allowedSectionNames } } } : {}),
               ...search,
             },
@@ -385,13 +405,16 @@ export const messagingModule: Module = {
         }
 
         if (r === "PARENT") {
+          if (role !== "STUDENT") continue;
+          const links = await prisma.studentParent.findMany({ where: { schoolId, student: { userId } }, select: { parent: { select: { userId: true } } } });
+          const linkedParentIds = links.map((link) => link.parent.userId);
+          if (!linkedParentIds.length) continue;
           const parents = await prisma.user.findMany({
             where: {
               schoolId,
               status: "ACTIVE",
               role: "PARENT",
-              id: { not: ctx.session.user.id },
-              ...(allowedSectionNames ? { parent: { students: { some: { student: { section: { in: allowedSectionNames } } } } } } : {}),
+              id: { in: linkedParentIds },
               ...search,
             },
             select: { id: true, firstName: true, lastName: true, role: true, avatarUrl: true },
@@ -451,13 +474,13 @@ export const messagingModule: Module = {
       if (!participant) throw new Error("Not part of this conversation");
       const conversation = await prisma.conversation.findFirst({
         where: { id: conversationId, schoolId: ctx.session.user.schoolId },
-        include: { participants: { include: { user: { select: { role: true, status: true } } } } },
+        include: { participants: { include: { user: { select: { id: true, role: true, status: true } } } } },
       });
       if (!conversation) throw new Error("Conversation not found");
       if (conversation.type === "DIRECT") {
         const other = conversation.participants.find((entry) => entry.userId !== ctx.session.user.id)?.user;
         if (!other || other.status !== "ACTIVE") throw new Error("Recipient is unavailable");
-        await assertDirectMessageAllowed(ctx.session.user.schoolId, ctx.session.user.role, other.role);
+        await assertDirectMessageAllowed(ctx.session.user.schoolId, ctx.session.user.id, ctx.session.user.role, other.id, other.role);
       }
       const message = await prisma.message.create({
         data: {

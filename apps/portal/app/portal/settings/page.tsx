@@ -32,6 +32,7 @@ interface RestrictionsConfig {
   applicationsOpen: boolean;
   feeGatedFeatures: string[];
   allowStudentToStudentChat: boolean;
+  allowUsersToMessageOwner: boolean;
   allowTeacherBackdatedAttendance: boolean;
 }
 
@@ -72,7 +73,7 @@ export default function SettingsPage() {
   const [holidays, setHolidays] = useState<Array<{ date: string; name: string }>>([]);
   const [sessionsPerDay, setSessionsPerDay] = useState<1 | 2>(1);
   const [holidayForm, setHolidayForm] = useState<{ date: string; name: string }>({ date: "", name: "" });
-  const [restrictions, setRestrictions] = useState<RestrictionsConfig>({ resultsRequirePayment: true, applicationsOpen: true, feeGatedFeatures: ["tests", "assignments", "elearn", "games", "live", "results"], allowStudentToStudentChat: false, allowTeacherBackdatedAttendance: false });
+  const [restrictions, setRestrictions] = useState<RestrictionsConfig>({ resultsRequirePayment: true, applicationsOpen: true, feeGatedFeatures: ["tests", "assignments", "elearn", "games", "live", "results"], allowStudentToStudentChat: false, allowUsersToMessageOwner: false, allowTeacherBackdatedAttendance: false });
   const [termOpen, setTermOpen] = useState(false);
   const [termForm, setTermForm] = useState<Record<string, string>>({});
   const [termBusy, setTermBusy] = useState(false);
@@ -404,8 +405,21 @@ export default function SettingsPage() {
                 <Badge tone={restrictions.allowStudentToStudentChat ? "success" : "neutral"}>{restrictions.allowStudentToStudentChat ? "On" : "Off"}</Badge>
               </button>
               <div style={{ fontSize: 12, color: "var(--duga-muted)", marginTop: -4 }}>
-                By default a student can only message a teacher or admin. Turning this on also lets students message each other — students can never message a parent, in either direction, regardless of this setting.
+                Students may message their linked parents, teachers and admins. Turning this on also allows student-to-student chats.
               </div>
+              {data.role === "OWNER" && <>
+                <button
+                  type="button"
+                  onClick={() => setRestrictions({ ...restrictions, allowUsersToMessageOwner: !restrictions.allowUsersToMessageOwner })}
+                  style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", border: "1px solid var(--duga-border)", borderRadius: 10, cursor: "pointer", textAlign: "left", background: "transparent" }}
+                >
+                  <span style={{ fontSize: 13.5, fontWeight: 600 }}>Allow parents, students and staff to message the owner</span>
+                  <Badge tone={restrictions.allowUsersToMessageOwner ? "success" : "neutral"}>{restrictions.allowUsersToMessageOwner ? "On" : "Off"}</Badge>
+                </button>
+                <div style={{ fontSize: 12, color: "var(--duga-muted)", marginTop: -4 }}>
+                  The owner and admins can always message everyone. This controls whether other roles can start a chat with the owner.
+                </div>
+              </>}
               <button
                 type="button"
                 onClick={() => setRestrictions({ ...restrictions, allowTeacherBackdatedAttendance: !restrictions.allowTeacherBackdatedAttendance })}

@@ -1,4 +1,4 @@
-import { prisma, logAudit } from "@duga/core/server";
+import { prisma, logAudit, dispatchToMany } from "@duga/core/server";
 import type { Module } from ".";
 import { can, str, bool } from "../helpers";
 import { sanitizeLessonHtml } from "../sanitizeHtml";
@@ -27,6 +27,24 @@ async function saveCategories(schoolId: string, categories: Array<{ key: string;
     update: { value: categories as never },
     create: { schoolId, key: CATEGORY_KEY, value: categories as never },
   });
+}
+
+async function notifyParentsOfPublishedPost(schoolId: string, title: string) {
+  try {
+    const parents = await prisma.parent.findMany({
+      where: { schoolId, user: { status: "ACTIVE" } },
+      select: { userId: true },
+    });
+    await dispatchToMany([...new Set(parents.map((parent) => parent.userId))], {
+      schoolId,
+      type: "familyCorner",
+      title: "New Family Corner post",
+      body: title,
+      link: "/portal/family-corner",
+    });
+  } catch (error) {
+    console.error("Family Corner notification failed:", error);
+  }
 }
 
 export const familyCornerModule: Module = {
@@ -58,6 +76,7 @@ export const familyCornerModule: Module = {
       data: { schoolId, category, title, body, imageUrl: str(ctx.body.imageUrl), attachmentUrl: str(ctx.body.attachmentUrl), attachmentName: str(ctx.body.attachmentName), isPublished: bool(ctx.body.isPublished) ?? true, publishedByUserId: ctx.session.user.id },
     });
     await logAudit({ schoolId, userId: ctx.session.user.id, action: "familyCorner.created", entityType: "FamilyContent", entityId: item.id, meta: { title, category } });
+    if (item.isPublished) await notifyParentsOfPublishedPost(schoolId, item.title);
     return item;
   },
 
@@ -80,6 +99,7 @@ export const familyCornerModule: Module = {
     if (typeof ctx.body.isPublished === "boolean") data.isPublished = ctx.body.isPublished;
     const item = await prisma.familyContent.update({ where: { id: ctx.id }, data });
     await logAudit({ schoolId, userId: ctx.session.user.id, action: "familyCorner.updated", entityType: "FamilyContent", entityId: ctx.id });
+    if (!existing.isPublished && item.isPublished) await notifyParentsOfPublishedPost(schoolId, item.title);
     return item;
   },
 

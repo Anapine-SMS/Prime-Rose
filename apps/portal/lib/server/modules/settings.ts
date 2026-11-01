@@ -34,11 +34,11 @@ export interface RestrictionsConfig {
   /** Which features are blocked for students whose fee-access window has
    * lapsed. Subset of "tests" | "assignments" | "elearn" | "games" | "live" | "results". */
   feeGatedFeatures: string[];
-  /** Off by default: students may only message a teacher or admin, never
-   * each other. An admin can open student-to-student direct messaging here
-   * — student-to-parent messaging is never allowed regardless of this
-   * setting, in either direction. */
+  /** Off by default: students may not message one another. Parent/student
+   * direct chats are allowed only when the student-parent link exists. */
   allowStudentToStudentChat: boolean;
+  /** Owner-controlled access for non-admin users to start a direct chat with the owner. */
+  allowUsersToMessageOwner: boolean;
   /** Off by default: a teacher may only take/correct student attendance for
    * today. An admin can open this to let teachers also record a past date —
    * e.g. to catch up a new intake's historical attendance mid-term. An
@@ -51,6 +51,7 @@ const DEFAULT_RESTRICTIONS: RestrictionsConfig = {
   applicationsOpen: true,
   feeGatedFeatures: ["tests", "assignments", "elearn", "games", "live", "results"],
   allowStudentToStudentChat: false,
+  allowUsersToMessageOwner: false,
   allowTeacherBackdatedAttendance: false,
 };
 
@@ -315,6 +316,10 @@ export const settingsModule: Module = {
         applicationsOpen: typeof ctx.body.applicationsOpen === "boolean" ? ctx.body.applicationsOpen : current.applicationsOpen,
         feeGatedFeatures,
         allowStudentToStudentChat: typeof ctx.body.allowStudentToStudentChat === "boolean" ? ctx.body.allowStudentToStudentChat : current.allowStudentToStudentChat,
+        // Only the owner can grant other roles access to the owner's inbox.
+        allowUsersToMessageOwner: ctx.session.user.role === "OWNER" && typeof ctx.body.allowUsersToMessageOwner === "boolean"
+          ? ctx.body.allowUsersToMessageOwner
+          : current.allowUsersToMessageOwner,
         allowTeacherBackdatedAttendance: typeof ctx.body.allowTeacherBackdatedAttendance === "boolean" ? ctx.body.allowTeacherBackdatedAttendance : current.allowTeacherBackdatedAttendance,
       };
       await writeSetting(schoolId, RESTRICTIONS_KEY, cfg);

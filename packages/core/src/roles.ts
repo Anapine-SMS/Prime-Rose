@@ -261,6 +261,7 @@ const rolePermissions: Record<Role, Permission[]> = {
     "payroll:view",
     "payroll:manage",
     "ai:use",
+    "messaging:use",
     "calendar:view",
   ],
   TEACHER: [
@@ -338,12 +339,12 @@ const rolePermissions: Record<Role, Permission[]> = {
     "calendar:view",
   ],
   // Gate staff: scan students in/out, log permitted exits and visitors.
-  // Deliberately narrow — no access to grades, fees or messaging. Identity
+  // Deliberately narrow — no access to grades or fees. Identity
   // verification uses the gate module's own admission-number lookup (see
   // security.ts), not the generic students:view permission — that would also
   // expose class drill-downs and fee data the spec keeps off-limits to
   // Security.
-  SECURITY: ["gate:scan", "gate:view"],
+  SECURITY: ["gate:scan", "gate:view", "messaging:use"],
 };
 
 // Owner gets every permission.

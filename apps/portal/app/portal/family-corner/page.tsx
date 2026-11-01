@@ -15,9 +15,10 @@ interface ContentItem {
 }
 
 const CATEGORY_ICON = ["🍲", "💛", "🩺", "📚", "🎨", "📝"];
-function plainText(html: string) {
-  if (typeof document === "undefined") return html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-  const node = document.createElement("div"); node.innerHTML = html; return node.textContent?.replace(/\s+/g, " ").trim() ?? "";
+function plainText(html: unknown) {
+  const content = typeof html === "string" ? html : "";
+  if (typeof document === "undefined") return content.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const node = document.createElement("div"); node.innerHTML = content; return node.textContent?.replace(/\s+/g, " ").trim() ?? "";
 }
 
 export default function FamilyCornerPage() {
@@ -43,7 +44,18 @@ export default function FamilyCornerPage() {
     setLoading(true);
     try {
       const d = await api<{ role: string; items: ContentItem[]; categories: Category[] }>("familyCorner");
-      setRole(d.role); setItems(d.items); setCategories(d.categories);
+      setRole(typeof d.role === "string" ? d.role : "PARENT");
+      setItems(Array.isArray(d.items) ? d.items.filter((item) => item && typeof item.id === "string").map((item) => ({
+        ...item,
+        category: typeof item.category === "string" ? item.category : "OTHER",
+        title: typeof item.title === "string" ? item.title : "Family Corner post",
+        body: typeof item.body === "string" ? item.body : "",
+        imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : null,
+        attachmentUrl: typeof item.attachmentUrl === "string" ? item.attachmentUrl : null,
+        attachmentName: typeof item.attachmentName === "string" ? item.attachmentName : null,
+        isPublished: item.isPublished === true,
+      })) : []);
+      setCategories(Array.isArray(d.categories) ? d.categories.filter((category) => category && typeof category.key === "string" && typeof category.label === "string") : []);
       setError(null);
     } catch (e) { setError((e as Error).message); }
     finally { setLoading(false); }
@@ -117,7 +129,7 @@ export default function FamilyCornerPage() {
 
   if (error) return <Alert tone="danger">{error}</Alert>;
   const filtered = activeCategory === "ALL" ? items : items.filter((item) => item.category === activeCategory);
-  const categoryLabel = (key: string) => categories.find((category) => category.key === key)?.label ?? key.replaceAll("_", " ");
+  const categoryLabel = (key: string) => categories.find((category) => category.key === key)?.label ?? (typeof key === "string" ? key.replace(/_/g, " ") : "Other");
   const categoryIcon = (key: string) => CATEGORY_ICON[Math.max(0, categories.findIndex((category) => category.key === key)) % CATEGORY_ICON.length];
 
   return <div>
@@ -155,10 +167,10 @@ export default function FamilyCornerPage() {
       </div>}
 
     <Modal open={!!openItem} onClose={() => setOpenItem(null)} title={openItem?.title ?? ""} wide>
-      {openItem && <>{openItem.imageUrl && <img src={openItem.imageUrl} alt={openItem.title} style={{ width: "100%", maxHeight: 300, objectFit: "cover", borderRadius: 8, marginBottom: 14 }} />}<Badge tone="accent">{categoryIcon(openItem.category)} {categoryLabel(openItem.category)}</Badge><div className="lesson-content-html" style={{ marginTop: 14 }} dangerouslySetInnerHTML={{ __html: openItem.body }} />
+        {openItem && <>{openItem.imageUrl && <img src={openItem.imageUrl} alt={openItem.title} style={{ width: "100%", maxHeight: 300, objectFit: "cover", borderRadius: 8, marginBottom: 14 }} />}<Badge tone="accent">{categoryIcon(openItem.category)} {categoryLabel(openItem.category)}</Badge><div className="lesson-content-html" style={{ marginTop: 14 }} dangerouslySetInnerHTML={{ __html: typeof openItem.body === "string" ? openItem.body : "" }} />
         {openItem.attachmentUrl && <Button style={{ marginTop: 12 }} variant="outline" size="sm" onClick={() => setViewerDoc({ url: openItem.attachmentUrl!, name: openItem.attachmentName || openItem.title })}><Icon name="assignment" size={14} /> Open {openItem.attachmentName || "attachment"}</Button>}</>}
     </Modal>
-    <DocumentViewerModal url={viewerDoc?.url ?? null} name={viewerDoc?.name} onClose={() => setViewerDoc(null)} />
+    {viewerDoc && <DocumentViewerModal url={viewerDoc.url} name={viewerDoc.name} onClose={() => setViewerDoc(null)} />}
 
     <Modal open={open} onClose={() => setOpen(false)} title={editing ? "Edit post" : "New post"} wide>
       <Field label="Category" required><Select value={form.category ?? ""} onChange={(e) => setForm({ ...form, category: e.target.value })}>{categories.map((category) => <option key={category.key} value={category.key}>{category.label}</option>)}</Select></Field>
