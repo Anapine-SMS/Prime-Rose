@@ -1,7 +1,7 @@
 import { prisma } from "@duga/core/server";
 import { logAudit } from "@duga/core/server";
 import type { Module } from ".";
-import { can, str, isoDay } from "../helpers";
+import { can, str, isoDay, parentLinksWhere } from "../helpers";
 
 export const hostelModule: Module = {
   async list(ctx) {
@@ -22,7 +22,7 @@ export const hostelModule: Module = {
       return { role, allocations, nightAttendance };
     }
     if (role === "PARENT") {
-      const links = await prisma.studentParent.findMany({ where: { parentId: ctx.session.user.parent!.id }, select: { studentId: true } });
+      const links = await prisma.studentParent.findMany({ where: await parentLinksWhere(ctx), select: { studentId: true } });
       const allocations = await prisma.hostelAllocation.findMany({
         where: { schoolId, studentId: { in: links.map((l) => l.studentId) }, status: "ACTIVE" },
         include: { student: { include: { user: { select: { firstName: true, lastName: true } } } }, hostel: true, room: true, bed: true },

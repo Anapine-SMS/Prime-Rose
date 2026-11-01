@@ -2,7 +2,7 @@ import { prisma } from "@duga/core/server";
 import { jitsiRoomLink, logAudit, dispatchNotification, dispatchToMany, checkRateLimit } from "@duga/core/server";
 import type { Module } from ".";
 import type { Ctx } from "@/app/api/v1/[...path]/route";
-import { can, str, num, pick, idArray, isAssignedTo, ensureTeacher, assertFeeAccess } from "../helpers";
+import { can, str, num, pick, idArray, isAssignedTo, parentLinksWhere, ensureTeacher, assertFeeAccess } from "../helpers";
 import { assertSubfeature } from "../features";
 import { assessmentWindowOpen } from "./calendar";
 import { generate } from "./ai";
@@ -57,7 +57,7 @@ async function visibleClassSubjectIds(ctx: Ctx): Promise<string[]> {
   }
   // PARENT: find children's class subjects
   if (role === "PARENT") {
-    const links = await prisma.studentParent.findMany({ where: { parentId: ctx.session.user.parent!.id }, include: { student: { select: { currentClassGroupId: true } } } });
+    const links = await prisma.studentParent.findMany({ where: await parentLinksWhere(ctx), include: { student: { select: { currentClassGroupId: true } } } });
     const groupIds = links.map((l) => l.student.currentClassGroupId).filter(Boolean) as string[];
     const rows = await prisma.classSubject.findMany({ where: { classGroupId: { in: groupIds } }, select: { id: true } });
     return rows.map((r) => r.id);
@@ -70,7 +70,7 @@ async function viewerStudents(ctx: Ctx) {
   if (student) return [{ id: student.id, classGroupId: student.currentClassGroupId }];
   if (ctx.session.user.role !== "PARENT") return [];
   return prisma.studentParent.findMany({
-    where: { parentId: ctx.session.user.parent!.id },
+    where: await parentLinksWhere(ctx),
     select: { student: { select: { id: true, currentClassGroupId: true } } },
   }).then((links) => links.map((link) => ({ id: link.student.id, classGroupId: link.student.currentClassGroupId })));
 }

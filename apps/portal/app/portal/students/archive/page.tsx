@@ -27,6 +27,7 @@ export default function StudentsArchivePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reinstating, setReinstating] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,6 +57,20 @@ export default function StudentsArchivePage() {
       alert((e as Error).message);
     } finally {
       setReinstating(null);
+    }
+  }
+
+  async function permanentlyDelete(s: WithdrawnStudent) {
+    const name = `${s.user.firstName} ${s.user.lastName}`;
+    if (!confirm(`Permanently delete ${name}? This also deletes their student account and school records. This cannot be undone.`)) return;
+    setDeleting(s.id);
+    try {
+      await api(`students/${s.id}/permanentDelete`, { method: "POST", body: {} });
+      await load();
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setDeleting(null);
     }
   }
 
@@ -90,7 +105,7 @@ export default function StudentsArchivePage() {
       ) : (
         groups.map(([className, rows]) => (
           <Card key={className} title={`${className} (${rows.length})`} style={{ marginBottom: 16 }}>
-            <Table headers={["Adm No.", "Name", "Contact", "Withdrawn around", ""]}>
+            <Table headers={["Adm No.", "Name", "Contact", "Withdrawn around", "Actions"]}>
               {rows.map((s) => (
                 <tr key={s.id}>
                   <td>{s.admissionNumber}</td>
@@ -99,9 +114,10 @@ export default function StudentsArchivePage() {
                   <td>{new Date(s.updatedAt).toLocaleDateString()}</td>
                   <td>
                     {canManage && (
-                      <Button size="sm" variant="outline" loading={reinstating === s.id} onClick={() => reinstate(s)}>
-                        Reinstate
-                      </Button>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <Button size="sm" variant="outline" loading={reinstating === s.id} disabled={!!deleting} onClick={() => reinstate(s)}>Reinstate</Button>
+                        <Button size="sm" variant="danger" loading={deleting === s.id} disabled={!!reinstating} onClick={() => permanentlyDelete(s)}>Delete permanently</Button>
+                      </div>
                     )}
                   </td>
                 </tr>

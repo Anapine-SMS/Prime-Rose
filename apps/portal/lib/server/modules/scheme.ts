@@ -1,7 +1,7 @@
 import { prisma, logAudit } from "@duga/core/server";
 import { hasPermission, type Role } from "@duga/core";
 import type { Module } from ".";
-import { can, str, resolveSection } from "../helpers";
+import { can, str, parentLinksWhere, resolveSection } from "../helpers";
 import { parseSchemeText } from "../schemeParser";
 import { generate } from "./ai";
 
@@ -299,7 +299,7 @@ export const schemeModule: Module = {
         allowedSubjects = [...new Set(cs.map((c) => normalize(c.subject.name)))];
       } else if (role === "PARENT") {
         const links = await prisma.studentParent.findMany({
-          where: { parent: { userId: ctx.session.user.id } },
+          where: await parentLinksWhere(ctx),
           select: { student: { select: { classGroup: { select: { level: { select: { name: true } } } } } } },
         });
         allowedLevels = [

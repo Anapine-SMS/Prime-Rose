@@ -1,7 +1,7 @@
 import { prisma, schoolFeeLedgerFor } from "@duga/core/server";
 import type { Module } from ".";
 import { subfeatureEnabled } from "../features";
-import { feeInfoOf, isAssignedTo, resolveSection, staffBreakdown } from "../helpers";
+import { feeInfoOf, isAssignedTo, parentIdsFor, resolveSection, staffBreakdown } from "../helpers";
 import type { Section } from "@/lib/sections";
 
 // Role-aware dashboard summaries.
@@ -122,10 +122,11 @@ export const dashboardModule: Module = {
     }
 
     if (role === "PARENT") {
-      const parent = ctx.session.user.parent!;
+      const parentIds = await parentIdsFor(ctx);
       const children = await prisma.studentParent.findMany({
-        where: { parentId: parent.id },
-        include: { student: { include: { classGroup: { include: { level: true } } } } },
+        where: { schoolId, parentId: { in: parentIds }, student: { status: "ACTIVE", user: { status: "ACTIVE" } } },
+        distinct: ["studentId"],
+        include: { student: { include: { user: { select: { firstName: true, lastName: true } }, classGroup: { include: { level: true } } } } },
       });
       const childIds = children.map((c) => c.studentId);
       // The real core school-fee ledger per child — never the Invoice
@@ -184,6 +185,7 @@ export const dashboardModule: Module = {
           ...c,
           student: {
             ...c.student,
+            attendanceRecordCount: att?.total ?? 0,
             reportAverage: cardById.get(c.studentId) ?? null,
             schoolFee: schoolFeeLedger.get(c.studentId) ?? null,
             otherFeesBalance: invoiceById.get(c.studentId)?.balance ?? null,

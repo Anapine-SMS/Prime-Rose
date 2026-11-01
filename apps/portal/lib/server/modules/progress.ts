@@ -1,6 +1,7 @@
 import { prisma } from "@duga/core/server";
 import type { Module } from ".";
 import { subfeatureEnabled } from "../features";
+import { parentLinksWhere } from "../helpers";
 
 // ---------------------------------------------------------------------------
 // School progress analytics — role-scoped.
@@ -227,7 +228,7 @@ export const progressModule: Module = {
     } else if (role === "STUDENT" && student) {
       ids = [student.id];
     } else if (role === "PARENT" && parent) {
-      const links = await prisma.studentParent.findMany({ where: { parentId: parent.id }, select: { studentId: true } });
+      const links = await prisma.studentParent.findMany({ where: await parentLinksWhere(ctx), select: { studentId: true } });
       ids = links.map((l) => l.studentId);
     }
 

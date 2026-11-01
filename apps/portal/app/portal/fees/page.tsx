@@ -151,6 +151,9 @@ export default function FeesPage() {
   const [paying, setPaying] = useState<string | null>(null);
   const [paymentRecordsVisible, setPaymentRecordsVisible] = useState(true);
   const [schoolFeeStudents, setSchoolFeeStudents] = useState<SchoolFeeStudent[]>([]);
+  const [onlinePaymentEnabled, setOnlinePaymentEnabled] = useState(false);
+  const [schoolFeePaying, setSchoolFeePaying] = useState<string | null>(null);
+  const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
   const [byChild, setByChild] = useState<ChildFeeSummary[] | undefined>(undefined);
   const [payTarget, setPayTarget] = useState<string | null>(null);
   const [payForm, setPayForm] = useState({ amount: "", method: "CASH", coversTo: "" });
@@ -202,6 +205,7 @@ export default function FeesPage() {
       classGroups: ClassGroup[];
       paymentRecordsVisible?: boolean;
       schoolFeeStudents?: SchoolFeeStudent[];
+      onlinePaymentEnabled?: boolean;
       byChild?: ChildFeeSummary[];
       overrides?: Override[];
     }>("fees");
@@ -215,6 +219,7 @@ export default function FeesPage() {
     setClassGroups(d.classGroups ?? []);
     setPaymentRecordsVisible(d.paymentRecordsVisible !== false);
     setSchoolFeeStudents(d.schoolFeeStudents ?? []);
+    setOnlinePaymentEnabled(d.onlinePaymentEnabled === true);
     setByChild(d.byChild);
     setOverrides(d.overrides ?? []);
   }, [section]);
@@ -223,6 +228,23 @@ export default function FeesPage() {
     load()
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+  }, [load]);
+
+  useEffect(() => {
+    const reference = new URLSearchParams(window.location.search).get("reference");
+    if (!reference) return;
+    let cancelled = false;
+    void api("fees/verifyPayment", { method: "POST", body: { reference } })
+      .then(async () => {
+        if (cancelled) return;
+        setPaymentMessage("Payment confirmed. The child's school-fee balance has been updated.");
+        await load();
+      })
+      .catch((e) => { if (!cancelled) setError((e as Error).message); })
+      .finally(() => {
+        if (!cancelled) window.history.replaceState({}, "", `${window.location.pathname}${window.location.hash}`);
+      });
+    return () => { cancelled = true; };
   }, [load]);
 
   // Keep the open installment-plan modal in sync with fresh invoice data
@@ -286,6 +308,25 @@ export default function FeesPage() {
     setStudentResults([]);
     setStandaloneStudent({ id: student.id, name: `${student.user.lastName}, ${student.user.firstName}` });
     setStandaloneForm({ amount: "", method: "CASH", coversTo: "" });
+  }
+
+  async function paySchoolFeeOnline(student: SchoolFeeStudent) {
+    if (!onlinePaymentEnabled || student.schoolFee.owing <= 0) return;
+    setSchoolFeePaying(student.id);
+    setError(null);
+    try {
+      const payment = await api<{ authorization_url: string; mock?: boolean }>("fees/initSchoolFeePayment", { method: "POST", body: { studentId: student.id } });
+      if (payment.mock) {
+        setPaymentMessage("Payment recorded successfully.");
+        await load();
+      } else {
+        window.location.assign(payment.authorization_url);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSchoolFeePaying(null);
+    }
   }
 
   async function searchStudentsForPayment() {
@@ -547,6 +588,7 @@ export default function FeesPage() {
           ) : undefined
         }
       />
+      {paymentMessage && <Alert tone="success">{paymentMessage}</Alert>}
 
       {isStaff && (
         <div className="portal-metrics" style={{ marginBottom: 20 }}>
@@ -557,18 +599,27 @@ export default function FeesPage() {
       )}
 
       {role === "PARENT" && schoolFeeStudents.length > 0 && (
+        <div className="portal-metrics" style={{ marginBottom: 20 }}>
+          <Stat label="School fees billed" value={naira(schoolFeeTotals.billed)} />
+          <Stat label="School fees paid" value={naira(schoolFeeTotals.collected)} tone="success" />
+          <Stat label="School fees left" value={naira(schoolFeeTotals.owing)} tone="danger" />
+        </div>
+      )}
+
+      {role === "PARENT" && schoolFeeStudents.length > 0 && (
         <Card title="Core school fees" style={{ marginBottom: 20 }}>
           <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 12 }}>
-            School fee balances from the ledger; pay at the school office.
+            Each active child is listed with billed, paid and remaining school fees.
           </div>
-          <Table headers={["Student", "Class", "School fee", "Paid", "Owing"]}>
+          <Table headers={["Student", "Class", "School fee", "Paid", "Owing", ""]}>
             {schoolFeeStudents.map((s) => (
               <tr key={s.id}>
                 <td>{s.user.lastName}, {s.user.firstName}</td>
                 <td>{classLabel(s.classGroup)}</td>
                 <td>{naira(s.schoolFee.feeAmount)}</td>
                 <td style={{ color: "var(--duga-success, #1a7f37)" }}>{naira(s.schoolFee.paid)}</td>
-                <td>{s.schoolFee.owing > 0 ? <><Badge tone="danger">{naira(s.schoolFee.owing)}</Badge><div style={{ fontSize: 11, color: "var(--duga-muted)", marginTop: 4 }}>Pay at school</div></> : <Badge tone="success">Paid in full</Badge>}</td>
+                <td>{s.schoolFee.feeAmount <= 0 ? <Badge tone="neutral">Not set</Badge> : s.schoolFee.owing > 0 ? <Badge tone="danger">{naira(s.schoolFee.owing)}</Badge> : <Badge tone="success">Paid in full</Badge>}</td>
+                <td>{s.schoolFee.owing > 0 && onlinePaymentEnabled ? <Button size="sm" loading={schoolFeePaying === s.id} onClick={() => void paySchoolFeeOnline(s)}>Pay</Button> : s.schoolFee.owing > 0 ? <span style={{ fontSize: 12, color: "var(--duga-muted)" }}>Pay at school</span> : "—"}</td>
               </tr>
             ))}
           </Table>

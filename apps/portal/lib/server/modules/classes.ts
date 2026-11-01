@@ -2,7 +2,7 @@ import { prisma } from "@duga/core/server";
 import { logAudit } from "@duga/core/server";
 import type { Module } from ".";
 import type { Ctx } from "@/app/api/v1/[...path]/route";
-import { can, str, num, resolveSection, sectionsOfTeacher, sectionArray, isOwnerOrAdmin } from "../helpers";
+import { can, str, num, parentLinksWhere, resolveSection, sectionsOfTeacher, sectionArray, isOwnerOrAdmin } from "../helpers";
 import { ciEquals } from "../dbFilters";
 
 async function visibleClassIds(ctx: Ctx): Promise<string[] | undefined> {
@@ -20,7 +20,7 @@ async function visibleClassIds(ctx: Ctx): Promise<string[] | undefined> {
   }
   if (role === "STUDENT") return student?.currentClassGroupId ? [student.currentClassGroupId] : [];
   if (role === "PARENT" && parent) {
-    const links = await prisma.studentParent.findMany({ where: { parentId: parent.id }, select: { student: { select: { currentClassGroupId: true } } } });
+    const links = await prisma.studentParent.findMany({ where: await parentLinksWhere(ctx), select: { student: { select: { currentClassGroupId: true } } } });
     return [...new Set(links.map((link) => link.student.currentClassGroupId).filter((id): id is string => !!id))];
   }
   return [];

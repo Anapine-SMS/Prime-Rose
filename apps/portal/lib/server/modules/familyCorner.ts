@@ -109,6 +109,19 @@ export const familyCornerModule: Module = {
       await saveCategories(ctx.session.user.schoolId, categories);
       return categories;
     },
+    updateCategory: async (ctx) => {
+      can(ctx, "familyCorner:manage");
+      const key = str(ctx.body.key);
+      const label = str(ctx.body.label)?.trim();
+      if (!key || !label || label.length > 60) throw new Error("Enter a category name up to 60 characters");
+      const categories = await categoriesFor(ctx.session.user.schoolId);
+      const target = categories.find((item) => item.key === key);
+      if (!target) throw new Error("Category not found");
+      if (categories.some((item) => item.key !== key && item.label.toLowerCase() === label.toLowerCase())) throw new Error("That category already exists");
+      target.label = label;
+      await saveCategories(ctx.session.user.schoolId, categories);
+      return categories;
+    },
     deleteCategory: async (ctx) => {
       can(ctx, "familyCorner:manage");
       const key = str(ctx.body.key);

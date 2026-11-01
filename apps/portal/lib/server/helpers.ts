@@ -222,6 +222,37 @@ export async function otherFeesManager(ctx: Ctx): Promise<boolean> {
 }
 
 // studentId scoping by role. For PARENT: all linked children; for STUDENT: self.
+// Parents with the same phone number represent one family account, even when
+// older records created separate Parent rows for siblings.
+export async function parentIdsFor(ctx: Ctx): Promise<string[]> {
+  const user = ctx.session.user;
+  if (user.role !== "PARENT") return [];
+  const profiles = await prisma.parent.findMany({
+    where: {
+      schoolId: user.schoolId,
+      user: { role: "PARENT", status: "ACTIVE", ...(user.phone ? { phone: user.phone } : { id: user.id }) },
+    },
+    select: { id: true },
+  });
+  return [...new Set([user.parent?.id, ...profiles.map((profile) => profile.id)].filter((id): id is string => !!id))];
+}
+
+export async function parentChildIds(ctx: Ctx): Promise<string[]> {
+  const parentIds = await parentIdsFor(ctx);
+  if (!parentIds.length) return [];
+  const links = await prisma.studentParent.findMany({
+    where: { schoolId: ctx.session.user.schoolId, parentId: { in: parentIds }, student: { status: "ACTIVE", user: { status: "ACTIVE" } } },
+    select: { studentId: true },
+    distinct: ["studentId"],
+  });
+  return links.map((link) => link.studentId);
+}
+
+export async function parentLinksWhere(ctx: Ctx) {
+  const parentIds = await parentIdsFor(ctx);
+  return { schoolId: ctx.session.user.schoolId, parentId: { in: parentIds }, student: { status: "ACTIVE" as const, user: { status: "ACTIVE" as const } } };
+}
+
 export async function studentScope(ctx: Ctx): Promise<{ studentId?: { in: string[] } }> {
   const role = ctx.session.user.role;
   if (role === "ADMIN" || role === "OWNER") return {};
@@ -229,11 +260,7 @@ export async function studentScope(ctx: Ctx): Promise<{ studentId?: { in: string
     return { studentId: { in: [ctx.session.user.student?.id ?? "none"] } };
   }
   if (role === "PARENT") {
-    const links = await prisma.studentParent.findMany({
-      where: { parent: { userId: ctx.session.user.id } },
-      select: { studentId: true },
-    });
-    return { studentId: { in: links.map((l) => l.studentId) } };
+    return { studentId: { in: await parentChildIds(ctx) } };
   }
   return {};
 }

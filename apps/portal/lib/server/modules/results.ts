@@ -2,7 +2,7 @@ import { prisma } from "@duga/core/server";
 import { collateReportCards, resolveResultsAccess, logAudit, dispatchToMany, getDefaultGradingScale } from "@duga/core/server";
 import { getResultConfig, computeScoreTotals, type ResultComponent } from "@duga/core/server";
 import type { Module } from ".";
-import { can, str, num, studentScope, resolveSection } from "../helpers";
+import { can, str, num, studentScope, parentLinksWhere, resolveSection } from "../helpers";
 import { ciContains } from "../dbFilters";
 import { assessmentWindowOpen } from "./calendar";
 
@@ -313,7 +313,7 @@ export const resultsModule: Module = {
       const studentIds =
         role === "STUDENT"
           ? [ctx.session.user.student!.id]
-          : (await prisma.studentParent.findMany({ where: { parentId: ctx.session.user.parent!.id }, select: { studentId: true } })).map((l) => l.studentId);
+          : (await prisma.studentParent.findMany({ where: await parentLinksWhere(ctx), select: { studentId: true } })).map((l) => l.studentId);
 
       const reportCards = await prisma.reportCard.findMany({
         where: { schoolId, studentId: { in: studentIds } },

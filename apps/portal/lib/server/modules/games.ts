@@ -1,7 +1,7 @@
 import { prisma, logAudit, checkRateLimit, signGameInviteToken } from "@duga/core/server";
 import type { Module } from ".";
 import type { Ctx } from "@/app/api/v1/[...path]/route";
-import { can, str, num, idArray, isAssignedTo, resolveTargetStudentIds, ensureTeacher, assertFeeAccess } from "../helpers";
+import { can, str, num, idArray, isAssignedTo, parentLinksWhere, resolveTargetStudentIds, ensureTeacher, assertFeeAccess } from "../helpers";
 
 // Fisher-Yates — used to serve questions in a fresh order each playthrough.
 function shuffled<T>(arr: T[]): T[] {
@@ -65,7 +65,7 @@ async function syncGameTargets(schoolId: string, gameId: string, classGroupIds: 
 
 async function childrenOfParent(ctx: Ctx): Promise<string[]> {
   const links = await prisma.studentParent.findMany({
-    where: { parentId: ctx.session.user.parent!.id },
+    where: await parentLinksWhere(ctx),
     select: { studentId: true },
   });
   return links.map((l) => l.studentId);
@@ -76,7 +76,7 @@ async function consumerStudents(ctx: Ctx) {
   if (student) return [{ id: student.id, classGroupId: student.currentClassGroupId }];
   if (ctx.session.user.role !== "PARENT") return [];
   const links = await prisma.studentParent.findMany({
-    where: { parentId: ctx.session.user.parent!.id },
+    where: await parentLinksWhere(ctx),
     select: { student: { select: { id: true, currentClassGroupId: true } } },
   });
   return links.map((link) => ({ id: link.student.id, classGroupId: link.student.currentClassGroupId }));

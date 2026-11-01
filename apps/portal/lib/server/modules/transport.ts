@@ -1,7 +1,7 @@
 import { prisma } from "@duga/core/server";
 import { logAudit } from "@duga/core/server";
 import type { Module } from ".";
-import { can, str } from "../helpers";
+import { can, str, parentLinksWhere } from "../helpers";
 
 async function assertOwnedRoute(schoolId: string, routeId: string) {
   const route = await prisma.transportRoute.findFirst({ where: { id: routeId, schoolId }, select: { id: true } });
@@ -27,7 +27,7 @@ export const transportModule: Module = {
       return { role, my };
     }
     if (role === "PARENT") {
-      const links = await prisma.studentParent.findMany({ where: { parentId: ctx.session.user.parent!.id }, select: { studentId: true } });
+      const links = await prisma.studentParent.findMany({ where: await parentLinksWhere(ctx), select: { studentId: true } });
       const my = await prisma.transportAssignment.findMany({
         where: { schoolId, studentId: { in: links.map((l) => l.studentId) }, status: "ACTIVE" },
         include: { student: { include: { user: { select: { firstName: true, lastName: true } } } }, route: { include: { vehicles: { include: { locations: { orderBy: { recordedAt: "desc" }, take: 1 } } } } }, stop: true },

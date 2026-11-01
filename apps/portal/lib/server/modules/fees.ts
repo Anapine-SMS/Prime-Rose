@@ -1,7 +1,7 @@
 import { prisma, initializePayment, verifyPayment, logAudit, dispatchNotification, schoolFeeLedgerFor, renderSmsFeeReminder, type OwingChild } from "@duga/core/server";
 import { generateReference, formatNaira } from "@duga/core";
 import type { Module } from ".";
-import { can, str, num, studentScope, resolveSection, financeManager, otherFeesManager } from "../helpers";
+import { can, str, num, studentScope, parentChildIds, parentIdsFor, parentLinksWhere, resolveSection, financeManager, otherFeesManager } from "../helpers";
 import { getSmsFeeReminderCopy } from "./emailTemplates";
 
 async function assertFinanceManager(ctx: { session: { user: { role: string; schoolId: string } } }) {
@@ -296,13 +296,14 @@ export const feesModule: Module = {
       return { role, invoices, summary, schoolFeeStudents };
     }
     if (role === "PARENT") {
+      const childIds = await parentChildIds(ctx);
       const links = await prisma.studentParent.findMany({
-        where: { parentId: ctx.session.user.parent!.id },
+        where: { studentId: { in: childIds } },
+        distinct: ["studentId"],
         include: { student: { select: { id: true, user: { select: { firstName: true, lastName: true } } } } },
       });
-      const childIds = links.map((l) => l.studentId);
       const feeConfiguredChildren = await prisma.student.findMany({
-        where: { schoolId, id: { in: childIds }, feeAmount: { gt: 0 }, user: { status: "ACTIVE" } },
+        where: { schoolId, id: { in: childIds }, status: "ACTIVE", user: { status: "ACTIVE" } },
         select: {
           id: true, feeAmount: true, feeDays: true, feeStartDate: true, feePaidThrough: true,
           enrollmentDate: true, admissionNumber: true,
@@ -312,7 +313,7 @@ export const feesModule: Module = {
       });
       const childFeeLedger = await schoolFeeLedgerFor(schoolId, feeConfiguredChildren);
       const schoolFeeStudents = feeConfiguredChildren
-        .map((student) => ({ ...student, schoolFee: childFeeLedger.get(student.id)! }))
+        .map((student) => ({ ...student, schoolFee: childFeeLedger.get(student.id) ?? { feeAmount: Number(student.feeAmount), paid: 0, owing: Number(student.feeAmount) } }))
         .sort((a, b) => `${a.user.lastName} ${a.user.firstName}`.localeCompare(`${b.user.lastName} ${b.user.firstName}`));
       const invoices = await prisma.invoice.findMany({
         where: { schoolId, studentId: { in: childIds } },
@@ -337,7 +338,8 @@ export const feesModule: Module = {
           invoiceCount: childInvoices.length,
         };
       });
-      return { role, invoices, summary, byChild, schoolFeeStudents };
+      const onlinePaymentEnabled = Boolean(process.env.PAYSTACK_SECRET_KEY && !process.env.PAYSTACK_SECRET_KEY.startsWith("sk_test_xxx"));
+      return { role, invoices, summary, byChild, schoolFeeStudents, onlinePaymentEnabled };
     }
     // Viewing the page requires at least the narrower other-fees access —
     // full finance access always satisfies it too. The response bundles
@@ -780,7 +782,7 @@ export const feesModule: Module = {
       const role = ctx.session.user.role;
       if (role === "STUDENT" && invoice.studentId !== ctx.session.user.student!.id) throw new Error("Not your invoice");
       if (role === "PARENT") {
-        const linked = await prisma.studentParent.findFirst({ where: { parentId: ctx.session.user.parent!.id, studentId: invoice.studentId } });
+        const linked = await prisma.studentParent.findFirst({ where: { parentId: { in: await parentIdsFor(ctx) }, studentId: invoice.studentId } });
         if (!linked) throw new Error("Not your invoice");
       }
 
@@ -851,7 +853,7 @@ export const feesModule: Module = {
       const role = ctx.session.user.role;
       if (role === "STUDENT" && payment.studentId !== ctx.session.user.student?.id) throw new Error("Not your payment");
       if (role === "PARENT") {
-        const linked = await prisma.studentParent.findFirst({ where: { parentId: ctx.session.user.parent?.id, studentId: payment.studentId } });
+        const linked = await prisma.studentParent.findFirst({ where: { parentId: { in: await parentIdsFor(ctx) }, studentId: payment.studentId } });
         if (!linked) throw new Error("Not your payment");
       }
       if (payment.status === "SUCCESS") return { status: "SUCCESS", payment };
@@ -904,7 +906,7 @@ export const feesModule: Module = {
       if (!studentId) throw new Error("studentId required");
       if (role === "STUDENT" && studentId !== ctx.session.user.student?.id) throw new Error("Not your account");
       if (role === "PARENT") {
-        const linked = await prisma.studentParent.findFirst({ where: { parentId: ctx.session.user.parent?.id, studentId } });
+        const linked = await prisma.studentParent.findFirst({ where: { ...(await parentLinksWhere(ctx)), studentId } });
         if (!linked) throw new Error("Not your child");
       }
       const student = await prisma.student.findFirst({ where: { id: studentId, schoolId }, include: { user: true } });

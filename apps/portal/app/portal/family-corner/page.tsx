@@ -97,6 +97,16 @@ export default function FamilyCornerPage() {
     } catch (e) { alert((e as Error).message); }
     finally { setSavingCategory(false); }
   }
+  async function editCategory(category: Category) {
+    const label = window.prompt("Edit category name", category.label)?.trim();
+    if (!label || label === category.label) return;
+    setSavingCategory(true);
+    try {
+      const result = await api<Category[]>("familyCorner/updateCategory", { method: "POST", body: { key: category.key, label } });
+      setCategories(result);
+    } catch (e) { alert((e as Error).message); }
+    finally { setSavingCategory(false); }
+  }
   async function deleteCategory(category: Category) {
     if (!confirm(`Delete category “${category.label}”?`)) return;
     try {
@@ -115,7 +125,7 @@ export default function FamilyCornerPage() {
     {isManager && <Card title="Categories" style={{ marginBottom: 16 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         {categories.map((category) => <span key={category.key} style={{ display: "inline-flex", alignItems: "center", gap: 6, border: "1px solid var(--duga-border)", borderRadius: 999, padding: "5px 9px", fontSize: 13 }}>
-          {category.label}<button type="button" aria-label={`Delete ${category.label}`} onClick={() => deleteCategory(category)} style={{ border: 0, background: "transparent", color: "#b42318", cursor: "pointer", fontSize: 16 }}>×</button>
+          {category.label}<button type="button" aria-label={`Edit ${category.label}`} title="Edit category" onClick={() => void editCategory(category)} disabled={savingCategory} style={{ border: 0, background: "transparent", color: "var(--duga-primary)", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Edit</button><button type="button" aria-label={`Delete ${category.label}`} onClick={() => deleteCategory(category)} style={{ border: 0, background: "transparent", color: "#b42318", cursor: "pointer", fontSize: 16 }}>×</button>
         </span>)}
         <div style={{ display: "flex", gap: 8, flex: "1 1 260px", maxWidth: 380 }}>
           <Input aria-label="New category name" value={categoryName} onChange={(e) => setCategoryName(e.target.value)} placeholder="New category" />

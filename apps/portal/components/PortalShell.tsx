@@ -633,12 +633,11 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
     }
   }
 
-  async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    // Land back on the school's website, not another portal screen — the
-    // portal and site are two separate apps, and logging out should feel
-    // like leaving the portal entirely.
-    window.location.href = siteHomeUrl;
+  function logout() {
+    // `keepalive` lets the tiny cookie-clearing request finish while we leave
+    // immediately, so a slow connection to the API doesn't stall sign-out.
+    void fetch("/api/auth/logout", { method: "POST", keepalive: true }).catch(() => undefined);
+    window.location.replace(siteHomeUrl);
   }
 
   const baseNav = user.role === "STUDENT" ? STUDENT_NAV : user.role === "PARENT" ? PARENT_NAV : user.role === "SECURITY" ? SECURITY_NAV : STAFF_NAV;

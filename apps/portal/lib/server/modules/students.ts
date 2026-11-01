@@ -71,10 +71,11 @@ async function upsertParent(
   const currentUser = current?.parent.user;
   const phone = requestedPhone || currentUser?.phone?.trim();
   if (!phone) throw new Error("A parent phone number is required to create or reset parent login access");
-  let parentUser = currentUser && (!email || currentUser.email?.toLowerCase() === email)
-    ? currentUser
-    : email ? await prisma.user.findUnique({ where: { schoolId_email: { schoolId, email } } })
-      : await prisma.user.findFirst({ where: { schoolId, role: "PARENT", phone } });
+  let parentUser = email ? await prisma.user.findUnique({ where: { schoolId_email: { schoolId, email } } }) : null;
+  parentUser ??= await prisma.user.findFirst({ where: { schoolId, role: "PARENT", phone } });
+  if (!parentUser && currentUser && (!email || currentUser.email?.toLowerCase() === email) && currentUser.phone?.trim() === phone) {
+    parentUser = currentUser;
+  }
   const nameParts = opts.name?.trim().split(/\s+/).filter(Boolean) ?? [];
   const usedTempPassword = phone;
   if (!parentUser) {
@@ -503,6 +504,18 @@ export const studentsModule: Module = {
       await prisma.user.update({ where: { id: student.userId }, data: { status: "ACTIVE" } });
       await prisma.student.update({ where: { id: ctx.id }, data: { status: "ACTIVE" } });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "student.reinstated", entityType: "Student", entityId: ctx.id });
+      return { ok: true };
+    },
+    permanentDelete: async (ctx) => {
+      can(ctx, "students:manage");
+      const schoolId = ctx.session.user.schoolId;
+      const student = await prisma.student.findFirst({ where: { id: ctx.id, schoolId, status: "WITHDRAWN" }, select: { id: true, userId: true } });
+      if (!student) throw new Error("Only a withdrawn student can be permanently deleted from the archive");
+      await prisma.$transaction(async (tx) => {
+        await tx.student.delete({ where: { id: student.id } });
+        await tx.user.delete({ where: { id: student.userId } });
+      });
+      await logAudit({ schoolId, userId: ctx.session.user.id, action: "student.permanentlyDeleted", entityType: "Student", entityId: student.id });
       return { ok: true };
     },
     // Configure a student's fee plan. Payments, not configuration, reopen

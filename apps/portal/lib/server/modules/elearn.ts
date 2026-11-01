@@ -1,7 +1,7 @@
 import { prisma, logAudit, dispatchNotification } from "@duga/core/server";
 import type { Module } from ".";
 import type { Ctx } from "@/app/api/v1/[...path]/route";
-import { can, str, num, idArray, isAssignedTo, resolveTargetStudentIds, ensureTeacher, assertFeeAccess } from "../helpers";
+import { can, str, num, idArray, isAssignedTo, parentLinksWhere, resolveTargetStudentIds, ensureTeacher, assertFeeAccess } from "../helpers";
 
 function isManager(ctx: Ctx): boolean {
   return ["OWNER", "ADMIN", "TEACHER"].includes(ctx.session.user.role);
@@ -44,7 +44,7 @@ async function consumerStudents(ctx: Ctx) {
   if (student) return [{ id: student.id, classGroupId: student.currentClassGroupId }];
   if (ctx.session.user.role !== "PARENT") return [];
   const links = await prisma.studentParent.findMany({
-    where: { parentId: ctx.session.user.parent!.id },
+    where: await parentLinksWhere(ctx),
     select: { student: { select: { id: true, currentClassGroupId: true } } },
   });
   return links.map((link) => ({ id: link.student.id, classGroupId: link.student.currentClassGroupId }));
@@ -331,7 +331,7 @@ export const elearnModule: Module = {
 
 async function childrenOfParent(ctx: Ctx): Promise<string[]> {
   const links = await prisma.studentParent.findMany({
-    where: { parentId: ctx.session.user.parent!.id },
+    where: await parentLinksWhere(ctx),
     select: { studentId: true },
   });
   return links.map((l) => l.studentId);

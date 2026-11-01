@@ -2,7 +2,7 @@ import { prisma } from "@duga/core/server";
 import { dispatchNotification, logAudit } from "@duga/core/server";
 import { after } from "next/server";
 import type { Module } from ".";
-import { can, str, sectionArray, sectionsOfTeacher, schoolSections } from "../helpers";
+import { can, str, sectionArray, sectionsOfTeacher, schoolSections, parentLinksWhere } from "../helpers";
 import { getRestrictionsConfig } from "./settings";
 import { ciContains } from "../dbFilters";
 
@@ -502,7 +502,7 @@ export const messagingModule: Module = {
       }
       if (role === "PARENT") {
         const links = await prisma.studentParent.findMany({
-          where: { parentId: ctx.session.user.parent!.id },
+          where: await parentLinksWhere(ctx),
           select: { student: { select: { section: true, currentClassGroupId: true, classGroup: { select: { levelId: true } } } } },
         });
         const sections = [...new Set(links.map((link) => link.student.section))];

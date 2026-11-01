@@ -15,6 +15,7 @@ interface ChildStudent {
   schoolFee?: { feeAmount: number; paid: number; owing: number } | null;
   reportAverage?: number | null;
   attendancePct?: number | null;
+  attendanceRecordCount?: number;
   subjectCount?: number;
   subjects?: Array<{ id: string; name: string }>;
 }
@@ -149,7 +150,7 @@ export default function ParentHomePage() {
                       </div>
                       <div className="parent-child-stat">
                         <div className="parent-child-stat__value">{s.attendancePct != null ? `${s.attendancePct}%` : "—"}</div>
-                        <div className="parent-child-stat__label">Attendance</div>
+                      <div className="parent-child-stat__label">Attendance · 30 days</div>
                       </div>
                       <div className="parent-child-stat">
                         <div className="parent-child-stat__value">{s.subjectCount ?? 0}</div>
@@ -170,12 +171,13 @@ export default function ParentHomePage() {
                       </div>
                     )}
 
-                    {s.schoolFee && Number(s.schoolFee.feeAmount) > 0 && (
+                    {s.schoolFee && (
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, background: s.schoolFee.owing > 0 ? "var(--duga-danger-soft)" : "var(--duga-success-soft, #e9f7ef)", borderRadius: 10, padding: "8px 12px" }}>
-                        <span style={{ fontSize: 12.5, color: s.schoolFee.owing > 0 ? "var(--duga-danger)" : "var(--duga-success)", fontWeight: 700 }}>{s.schoolFee.owing > 0 ? "School fees owing" : "School fees paid"}</span>
-                        <span style={{ fontSize: 13.5, fontWeight: 800, color: s.schoolFee.owing > 0 ? "var(--duga-danger)" : "var(--duga-success)" }}>{naira(s.schoolFee.owing > 0 ? s.schoolFee.owing : s.schoolFee.feeAmount)}</span>
+                        <span style={{ fontSize: 12.5, color: s.schoolFee.feeAmount <= 0 ? "var(--duga-muted)" : s.schoolFee.owing > 0 ? "var(--duga-danger)" : "var(--duga-success)", fontWeight: 700 }}>{s.schoolFee.feeAmount <= 0 ? "School fee not set" : s.schoolFee.owing > 0 ? "School fees owing" : "School fees paid"}</span>
+                        <span style={{ fontSize: 13.5, fontWeight: 800, color: s.schoolFee.owing > 0 ? "var(--duga-danger)" : "var(--duga-success)" }}>{s.schoolFee.feeAmount > 0 ? naira(s.schoolFee.owing > 0 ? s.schoolFee.owing : s.schoolFee.feeAmount) : "—"}</span>
                       </div>
                     )}
+                    {(s.attendanceRecordCount ?? 0) === 0 && <div style={{ color: "var(--duga-muted)", fontSize: 12 }}>No attendance records in the last 30 days.</div>}
 
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                       <Link href="/portal/results" className="duga-btn duga-btn--outline duga-btn--sm" style={{ justifyContent: "center" }}>

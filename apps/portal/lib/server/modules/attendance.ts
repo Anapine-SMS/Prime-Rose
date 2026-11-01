@@ -2,7 +2,7 @@ import { prisma } from "@duga/core/server";
 import { withinRadiusMeters, schoolConfig } from "@duga/core";
 import { logAudit, getSetting } from "@duga/core/server";
 import type { Module } from ".";
-import { can, todayUTC, isoDay, str, num, resolveSection, sectionsOfTeacher, teacherProfileIdsForUser } from "../helpers";
+import { can, todayUTC, isoDay, str, num, parentLinksWhere, resolveSection, sectionsOfTeacher, teacherProfileIdsForUser } from "../helpers";
 import type { Ctx } from "@/app/api/v1/[...path]/route";
 
 // Resolve the staff member to clock for. When `targetUserId` is supplied the
@@ -131,7 +131,7 @@ export const attendanceModule: Module = {
     if (role === "STUDENT") where.studentId = ctx.session.user.student!.id;
     if (role === "PARENT") {
       const links = await prisma.studentParent.findMany({
-        where: { parentId: ctx.session.user.parent!.id },
+        where: await parentLinksWhere(ctx),
         include: { student: { select: { id: true, user: { select: { firstName: true, lastName: true } } } } },
       });
       childIds = links.map((l) => l.studentId);
@@ -316,7 +316,7 @@ export const attendanceModule: Module = {
       const student = await prisma.student.findFirst({ where: { id: studentId, schoolId }, select: { id: true, currentClassGroupId: true } });
       if (!student) throw new Error("Student not found");
       if (role === "PARENT") {
-        const linked = await prisma.studentParent.findFirst({ where: { parentId: ctx.session.user.parent!.id, studentId } });
+        const linked = await prisma.studentParent.findFirst({ where: { ...(await parentLinksWhere(ctx)), studentId } });
         if (!linked) throw new Error("You can only view attendance for your own children");
       }
       if (role === "TEACHER") {
