@@ -133,10 +133,10 @@ export default function ClassesPage() {
   // should never see sibling sections while scoped to one.
   const sectionNames = section ? [section] : allSectionNames;
   const assignableSubjects = assignTarget
-    ? subjects.filter((s) => s.section === assignTarget.level.section)
+    ? subjects.filter((s) => s.section.trim().toLocaleLowerCase() === assignTarget.level.section.trim().toLocaleLowerCase())
     : subjects;
-  const teachersFor = (schoolSection: string, subjectId?: string) => teachers.filter((teacher) =>
-    teacher.sections.includes(schoolSection) && (!subjectId || teacher.subjectIds.includes(subjectId)),
+  const teachersFor = (schoolSection: string) => teachers.filter((teacher) =>
+    teacher.sections.some((sectionName) => sectionName.trim().toLocaleLowerCase() === schoolSection.trim().toLocaleLowerCase()),
   );
 
   // When a global section is active, auto-drill into that section's list.
@@ -781,8 +781,8 @@ export default function ClassesPage() {
           {subjects.length === 0 && <Alert tone="warning">No subjects yet — create one with the &quot;Add subject&quot; button first.</Alert>}
           {subjects.length > 0 && assignableSubjects.length === 0 && <Alert tone="warning">No {assignTarget?.level.section.toLowerCase()} subjects yet — create one with the &quot;Add subject&quot; button first.</Alert>}
         </div>
-        <Alert tone="info">{assignTarget?.level.section ?? "Selected"} subjects only. Teachers shown are assigned to this section and subject.</Alert>
-        <Field label="Subjects" required hint="Select one or more subjects and pick the teacher assigned to each.">
+        <Alert tone="info">{assignTarget?.level.section ?? "Selected"} subjects only. Teachers assigned to this section are available; assigning a subject here also adds it to the teacher&apos;s teaching subjects.</Alert>
+        <Field label="Subjects" required hint="Select subjects and assign a teacher to each.">
           <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 260, overflowY: "auto", border: "1px solid var(--duga-border)", borderRadius: 8, padding: 8 }}>
             {assignableSubjects.map((s) => {
               const checked = assignSubjectIds.includes(s.id);
@@ -802,7 +802,7 @@ export default function ClassesPage() {
                     onChange={(e) => setAssignTeachers((prev) => ({ ...prev, [s.id]: e.target.value }))}
                   >
                     <option value="">— Teacher —</option>
-                    {teachersFor(assignTarget?.level.section ?? assignSection, s.id).map((t) => (
+                    {teachersFor(assignTarget?.level.section ?? assignSection).map((t) => (
                       <option key={t.id} value={t.id}>{t.firstName} {t.lastName}</option>
                     ))}
                   </Select>

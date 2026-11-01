@@ -274,7 +274,7 @@ export const classesModule: Module = {
       if (!cls) throw new Error("Class not found");
       const subjects = await prisma.subject.findMany({ where: { id: { in: subjectIds }, schoolId } });
       if (subjects.length !== subjectIds.length) throw new Error("One or more subjects not found");
-      if (subjects.some((subject) => subject.section !== cls.level.section)) {
+      if (subjects.some((subject) => subject.section.trim().toLocaleLowerCase() !== cls.level.section.trim().toLocaleLowerCase())) {
         throw new Error(`Only ${cls.level.section.toLowerCase()} subjects can be assigned to this class`);
       }
       // Per-subject teacher map (subjectId -> teacherId) with single-teacher fallback.
@@ -287,11 +287,15 @@ export const classesModule: Module = {
         if (teacherId) {
           teacher = await prisma.teacher.findFirst({ where: { schoolId, OR: [{ id: teacherId }, { userId: teacherId }] } });
           if (!teacher) throw new Error(`Teacher not found for subject ${subjectId}`);
-          if (!(await sectionsOfTeacher(teacher.id)).includes(cls.level.section)) {
+          if (!(await sectionsOfTeacher(teacher.id)).some((section) => section.trim().toLocaleLowerCase() === cls.level.section.trim().toLocaleLowerCase())) {
             throw new Error("Selected teacher is not assigned to this school section");
           }
-          if (!((teacher.subjectIds as string[] | null) ?? []).includes(subjectId)) {
-            throw new Error("Selected teacher has not been assigned this subject in Staff");
+          const assignedSubjectIds = (teacher.subjectIds as string[] | null) ?? [];
+          if (!assignedSubjectIds.includes(subjectId)) {
+            await prisma.teacher.update({
+              where: { id: teacher.id },
+              data: { subjectIds: [...assignedSubjectIds, subjectId] },
+            });
           }
         }
         const cs = await prisma.classSubject.upsert({
