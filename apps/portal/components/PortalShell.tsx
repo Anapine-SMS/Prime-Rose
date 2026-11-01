@@ -536,8 +536,21 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const catsRef = useRef<HTMLDivElement>(null);
   const [notifOpen, setNotifOpen] = useState(false);
+  const notifBellRef = useRef<HTMLDivElement>(null);
   const [notifs, setNotifs] = useState<Array<{ id: string; title: string; body: string; read: boolean; link?: string | null; createdAt: string }>>([]);
   const [notifCount, setNotifCount] = useState(0);
+
+  // Dismiss the notification card with a tap anywhere outside it. Pointer
+  // events work consistently for touch on iPhone as well as mouse/pen.
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !notifBellRef.current?.contains(target)) setNotifOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [notifOpen]);
 
   const [aiOpen, setAiOpen] = useState(false);
   const [aiMessages, setAiMessages] = useState<Array<{ role: "user" | "assistant"; content: string; imageUrl?: string }>>([]);
@@ -712,13 +725,13 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
               </div>
             </div>
 
-            <div className="portal-bell">
+            <div className="portal-bell" ref={notifBellRef}>
               <button className="duga-btn duga-btn--ghost duga-btn--sm" onClick={() => { setNotifOpen((v) => !v); if (!notifOpen) loadNotifs(); }}>
                 <Icon name="notifications" size={20} />
               </button>
               {notifCount > 0 && <span className="portal-bell__dot" />}
               {notifOpen && (
-                <div className="portal-notif">
+                <div className="portal-notif" onClick={() => setNotifOpen(false)}>
                   <div className="duga-card__header">
                     <div className="duga-card__title">Notifications</div>
                     <button className="duga-btn duga-btn--ghost duga-btn--sm" onClick={markAllRead}>Mark all read</button>

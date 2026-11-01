@@ -689,8 +689,8 @@ html, body {
   .duga-messages-grid[data-mobile-view="thread"] .duga-messages-list { display: none; }
   .duga-messages-grid[data-mobile-view="list"] .duga-messages-thread { display: none; }
   .duga-messages-thread__back { display: inline-flex; }
-  /* Lift the AI shortcut above the chat composer so it never covers Send. */
-  .duga-ai--messages { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  /* Keep the AI shortcut clear of the chat composer and Send control. */
+  .duga-ai--messages { bottom: calc(124px + env(safe-area-inset-bottom)); }
 }
 
 /* "New chat" contact picker modal — categorized instead of one long list:
@@ -1756,6 +1756,7 @@ body {
 }
 @media (max-width: 420px) {
   .duga-ai { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .duga-ai.duga-ai--messages { bottom: calc(124px + env(safe-area-inset-bottom)); }
   .duga-ai__fab { width: 48px; height: 48px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
   .duga-ai__fab svg { flex: 0 0 auto; }
 }
