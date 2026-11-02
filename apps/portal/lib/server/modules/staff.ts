@@ -19,6 +19,60 @@ function teacherSections(value: unknown): string[] {
   return sectionArray(value);
 }
 
+function classGroupIds(value: unknown): string[] {
+  return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === "string" && id.length > 0))] : [];
+}
+
+async function syncTeacherClasses(input: { schoolId: string; teacherId: string; classGroupIds: string[]; subjectIds: string[]; sections: string[] }) {
+  const { schoolId, teacherId, classGroupIds: selectedClassIds, subjectIds: selectedSubjectIds, sections } = input;
+  const groups = selectedClassIds.length ? await prisma.classGroup.findMany({
+    where: { schoolId, id: { in: selectedClassIds } },
+    select: { id: true, level: { select: { section: true } } },
+  }) : [];
+  if (groups.length !== selectedClassIds.length) throw new Error("One or more selected classes were not found in this school");
+  if (groups.some((group) => !sections.some((section) => section.toLowerCase() === group.level.section.toLowerCase()))) {
+    throw new Error("Every selected class must belong to one of the teacher's selected sections");
+  }
+  const subjects = selectedSubjectIds.length ? await prisma.subject.findMany({
+    where: { schoolId, id: { in: selectedSubjectIds } },
+    select: { id: true, section: true },
+  }) : [];
+  if (subjects.length !== selectedSubjectIds.length) throw new Error("One or more selected subjects were not found in this school");
+  if (subjects.some((subject) => !sections.some((section) => section.toLowerCase() === subject.section.toLowerCase()))) {
+    throw new Error("Every selected subject must belong to one of the teacher's selected sections");
+  }
+  if (groups.length && groups.some((group) => !subjects.some((subject) => subject.section.toLowerCase() === group.level.section.toLowerCase()))) {
+    throw new Error("Select at least one subject for every section where this teacher has selected classes");
+  }
+
+  const wanted = groups.flatMap((group) => subjects
+    .filter((subject) => subject.section.toLowerCase() === group.level.section.toLowerCase())
+    .map((subject) => ({ classGroupId: group.id, subjectId: subject.id })));
+  const current = await prisma.classSubject.findMany({ where: { schoolId, teacherId }, select: { id: true, classGroupId: true, subjectId: true } });
+  const wantedKeys = new Set(wanted.map((row) => `${row.classGroupId}:${row.subjectId}`));
+  const remove = current.filter((row) => !wantedKeys.has(`${row.classGroupId}:${row.subjectId}`));
+
+  for (const assignment of wanted) {
+    const existing = await prisma.classSubject.findFirst({ where: { schoolId, classGroupId: assignment.classGroupId, subjectId: assignment.subjectId }, select: { id: true, teacherId: true } });
+    if (existing?.teacherId && existing.teacherId !== teacherId) {
+      throw new Error("A selected class and subject is already assigned to another teacher. Resolve that assignment first to prevent a clash.");
+    }
+  }
+  for (const assignment of remove) {
+    const scheduled = await prisma.timetableEntry.count({ where: { classSubjectId: assignment.id } });
+    if (scheduled) throw new Error("This teacher has a scheduled period for a class and subject you are removing. Update the timetable first.");
+  }
+
+  for (const assignment of remove) {
+    await prisma.classSubject.update({ where: { id: assignment.id }, data: { teacherId: null } });
+  }
+  for (const assignment of wanted) {
+    const existing = await prisma.classSubject.findFirst({ where: { schoolId, classGroupId: assignment.classGroupId, subjectId: assignment.subjectId }, select: { id: true } });
+    if (existing) await prisma.classSubject.update({ where: { id: existing.id }, data: { teacherId } });
+    else await prisma.classSubject.create({ data: { schoolId, classGroupId: assignment.classGroupId, subjectId: assignment.subjectId, teacherId } });
+  }
+}
+
 // Every staff member gets a staff number (their login ID). Teachers use the
 // STF- prefix; administrators/bursars the ADM- prefix. When one is not given,
 // the next sequential number is generated.
@@ -59,7 +113,7 @@ export const staffModule: Module = {
           status: true,
           firstName: true,
           lastName: true,
-          teacher: true,
+          teacher: { include: { classSubjects: { select: { classGroupId: true, subjectId: true } } } },
           admin: true,
         },
         orderBy: { createdAt: "desc" },
@@ -73,6 +127,21 @@ export const staffModule: Module = {
       prisma.subject.findMany({ where: { schoolId, ...(section ? { section } : {}) }, select: { id: true, name: true, section: true }, orderBy: { name: "asc" } }),
       prisma.schoolSection.findMany({ where: { schoolId }, select: { name: true }, orderBy: [{ order: "asc" }, { name: "asc" }] }),
     ]);
+    let classGroups = await prisma.classGroup.findMany({
+      where: { schoolId, session: { status: "ACTIVE" }, ...(section ? { level: { section } } : {}) },
+      select: { id: true, name: true, level: { select: { name: true, section: true } }, session: { select: { name: true } } },
+      orderBy: [{ level: { name: "asc" } }, { name: "asc" }],
+    });
+    // Schools that have not yet marked a session ACTIVE can still configure
+    // teaching assignments against their latest session's classes.
+    if (!classGroups.length) {
+      const latestSession = await prisma.academicSession.findFirst({ where: { schoolId }, orderBy: { createdAt: "desc" }, select: { id: true } });
+      if (latestSession) classGroups = await prisma.classGroup.findMany({
+        where: { schoolId, sessionId: latestSession.id, ...(section ? { level: { section } } : {}) },
+        select: { id: true, name: true, level: { select: { name: true, section: true } }, session: { select: { name: true } } },
+        orderBy: [{ level: { name: "asc" } }, { name: "asc" }],
+      });
+    }
     const scopedUsers = section
       ? await Promise.all(users.map(async (user) => {
           const sections = user.teacher
@@ -96,7 +165,7 @@ export const staffModule: Module = {
     const sortedSubjects = [...subjects].sort(
       (a, b) => (sectionRank.get(a.section) ?? 99) - (sectionRank.get(b.section) ?? 99) || a.name.localeCompare(b.name),
     );
-    return { items: scopedUsers, subjects: sortedSubjects, sections: schoolSections.map((s) => s.name), total: scopedUsers.length, role: ctx.session.user.role };
+    return { items: scopedUsers, subjects: sortedSubjects, sections: schoolSections.map((s) => s.name), classGroups, total: scopedUsers.length, role: ctx.session.user.role };
   },
 
   async get(ctx) {
@@ -121,6 +190,7 @@ export const staffModule: Module = {
     const staffNumber = str(b.staffNumber);
     const assignedSubjectIds = subjectIds(b.subjectIds);
     const assignedSections = teacherSections(b.sections);
+    const assignedClassGroupIds = classGroupIds(b.classGroupIds);
     // An admin can also be given subject-teaching duties on top of their
     // admin permissions — a second, additional Teacher profile alongside
     // their Admin one, instead of the two being mutually exclusive.
@@ -132,17 +202,32 @@ export const staffModule: Module = {
     if (!["TEACHER", "ADMIN", "BURSAR", "SECURITY"].includes(role)) throw new Error("Invalid staff role");
     assertStaffTargetAccess(ctx.session.user.role, role);
     if (!teaches && assignedSubjectIds.length) throw new Error("Only teachers (or admins marked as also teaching) can be assigned subjects");
+    if (!teaches && assignedClassGroupIds.length) throw new Error("Only teachers (or admins marked as also teaching) can be assigned classes");
     if (ctx.session.user.role !== "OWNER" && role !== "TEACHER" && !alsoTeaches && assignedSections.length) throw new Error("Only the school owner can assign sections to administrators or bursars");
     if (teaches && assignedSections.length === 0) throw new Error("Assign at least one school section to teach in");
     if (assignedSubjectIds.length) {
       const count = await prisma.subject.count({ where: { schoolId, id: { in: assignedSubjectIds }, section: { in: assignedSections } } });
       if (count !== assignedSubjectIds.length) throw new Error("One or more selected subjects were not found");
     }
+    if (teaches && assignedClassGroupIds.length) {
+      const groups = await prisma.classGroup.findMany({ where: { schoolId, id: { in: assignedClassGroupIds } }, select: { id: true, level: { select: { section: true } } } });
+      if (groups.length !== assignedClassGroupIds.length || groups.some((group) => !assignedSections.some((name) => name.toLowerCase() === group.level.section.toLowerCase()))) throw new Error("Choose classes that belong to the selected teaching sections");
+      if (!assignedSubjectIds.length) throw new Error("Select at least one teaching subject for the selected classes");
+    }
 
     const existing = await prisma.user.findFirst({
       where: { schoolId, OR: [...(email ? [{ email }] : []), ...(phone ? [{ phone }] : []), ...(staffNumber ? [{ teacher: { is: { staffNumber } } }, { admin: { is: { staffNumber } } }] : [])] },
       include: { teacher: true, admin: true },
     });
+    if (teaches && assignedClassGroupIds.length && assignedSubjectIds.length) {
+      const groups = await prisma.classGroup.findMany({ where: { schoolId, id: { in: assignedClassGroupIds } }, select: { id: true, level: { select: { section: true } } } });
+      const subjects = await prisma.subject.findMany({ where: { schoolId, id: { in: assignedSubjectIds } }, select: { id: true, section: true } });
+      const pairs = groups.flatMap((group) => subjects.filter((subject) => subject.section.toLowerCase() === group.level.section.toLowerCase()).map((subject) => ({ classGroupId: group.id, subjectId: subject.id })));
+      for (const pair of pairs) {
+        const assignment = await prisma.classSubject.findFirst({ where: { schoolId, ...pair }, select: { teacher: { select: { userId: true } } } });
+        if (assignment?.teacher && assignment.teacher.userId !== existing?.id) throw new Error("A selected class and subject is already assigned to another teacher. Resolve that assignment first to prevent a clash.");
+      }
+    }
     if (existing && existing.status !== "DEACTIVATED") {
       throw new Error("A user with this email, phone or staff ID already exists");
     }
@@ -203,6 +288,8 @@ export const staffModule: Module = {
             },
           });
         }
+        const teacher = await prisma.teacher.findUnique({ where: { userId: existing.id }, select: { id: true } });
+        if (teacher) await syncTeacherClasses({ schoolId, teacherId: teacher.id, classGroupIds: assignedClassGroupIds, subjectIds: assignedSubjectIds, sections: assignedSections });
       } else {
         if (alsoTeaches) {
           if (existing.teacher) {
@@ -215,6 +302,8 @@ export const staffModule: Module = {
               data: { userId: existing.id, schoolId, staffNumber: canonicalStaffNumber, subjectIds: assignedSubjectIds, sections: assignedSections, designation: str(b.designation) ?? "Teacher" },
             });
           }
+          const teacher = await prisma.teacher.findUnique({ where: { userId: existing.id }, select: { id: true } });
+          if (teacher) await syncTeacherClasses({ schoolId, teacherId: teacher.id, classGroupIds: assignedClassGroupIds, subjectIds: assignedSubjectIds, sections: assignedSections });
         } else {
           await prisma.teacher.deleteMany({ where: { userId: existing.id, schoolId } });
         }
@@ -269,6 +358,10 @@ export const staffModule: Module = {
           designation: str(b.designation) ?? "Teacher",
         },
       });
+      if (assignedClassGroupIds.length) {
+        const teacher = await prisma.teacher.findUnique({ where: { userId: user.id }, select: { id: true } });
+        if (teacher) await syncTeacherClasses({ schoolId, teacherId: teacher.id, classGroupIds: assignedClassGroupIds, subjectIds: assignedSubjectIds, sections: assignedSections });
+      }
     } else {
       await prisma.admin.create({
         data: {
@@ -290,6 +383,10 @@ export const staffModule: Module = {
             designation: str(b.designation) ?? "Teacher",
           },
         });
+        if (assignedClassGroupIds.length) {
+          const teacher = await prisma.teacher.findUnique({ where: { userId: user.id }, select: { id: true } });
+          if (teacher) await syncTeacherClasses({ schoolId, teacherId: teacher.id, classGroupIds: assignedClassGroupIds, subjectIds: assignedSubjectIds, sections: assignedSections });
+        }
       }
     }
 
@@ -330,6 +427,7 @@ export const staffModule: Module = {
     const finalRole = (data.role as string) ?? target.role;
     const assignedSubjectIds = subjectIds(b.subjectIds);
     const assignedSections = teacherSections(b.sections);
+    const assignedClassGroupIds = classGroupIds(b.classGroupIds);
     // An admin keeps their admin permissions while also getting a Teacher
     // profile — the two profile blocks below run independently rather than
     // as an either/or, so both apply for an admin marked as also teaching.
@@ -380,16 +478,19 @@ export const staffModule: Module = {
       }
       if (b.sections !== undefined && target.teacher) {
         if (assignedSections.length === 0) throw new Error("Assign the teacher to at least one school section");
-        const assignedClasses = await prisma.classSubject.findMany({ where: { teacherId: target.teacher.id }, select: { classGroup: { select: { level: { select: { section: true } } } } } });
-        if (assignedClasses.some((row) => !assignedSections.includes(row.classGroup.level.section))) {
-          throw new Error("This teacher still has class assignments in a section you are removing");
-        }
         const currentSubjects = b.subjectIds !== undefined ? assignedSubjectIds : ((target.teacher.subjectIds as string[] | null) ?? []);
         const validSubjectCount = await prisma.subject.count({ where: { schoolId, id: { in: currentSubjects }, section: { in: assignedSections } } });
         if (validSubjectCount !== currentSubjects.length) throw new Error("Remove subjects outside the selected school section first");
         await prisma.teacher.updateMany({ where: { userId: ctx.id, schoolId }, data: { sections: assignedSections } });
       }
       if (data.role) await prisma.admin.deleteMany({ where: { userId: ctx.id, schoolId } });
+      if (b.classGroupIds !== undefined) {
+        const teacher = await prisma.teacher.findUnique({ where: { userId: ctx.id }, select: { id: true } });
+        if (!teacher) throw new Error("Teacher profile not found");
+        const currentSubjects = b.subjectIds !== undefined ? assignedSubjectIds : ((target.teacher?.subjectIds as string[] | null) ?? []);
+        const currentSections = b.sections !== undefined ? assignedSections : sectionArray(target.teacher?.sections);
+        await syncTeacherClasses({ schoolId, teacherId: teacher.id, classGroupIds: assignedClassGroupIds, subjectIds: currentSubjects, sections: currentSections });
+      }
     }
     if (finalRole !== "TEACHER") {
       if (b.designation) {

@@ -14,18 +14,21 @@ interface StaffUser {
   status: string;
   firstName: string;
   lastName: string;
-  teacher?: { staffNumber: string; specialty: string | null; subjectIds?: string[] | null; sections?: string[] | null; designation: string | null; maxPeriodsPerDay?: number | null } | null;
+  teacher?: { staffNumber: string; specialty: string | null; subjectIds?: string[] | null; sections?: string[] | null; designation: string | null; maxPeriodsPerDay?: number | null; classSubjects?: { classGroupId: string; subjectId: string }[] } | null;
   admin?: { designation: string | null; sections?: string[] | null; staffNumber?: string | null } | null;
 }
 interface Subject { id: string; name: string; section: string }
+interface ClassGroup { id: string; name: string; level: { name: string; section: string }; session: { name: string } }
 
 export default function StaffPage() {
   const { section } = useSection();
   const [items, setItems] = useState<StaffUser[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [sections, setSections] = useState<string[]>([]);
+  const [classGroups, setClassGroups] = useState<ClassGroup[]>([]);
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
   const [selectedSections, setSelectedSections] = useState<string[]>([]);
+  const [selectedClassGroupIds, setSelectedClassGroupIds] = useState<string[]>([]);
   const [currentRole, setCurrentRole] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,10 +55,11 @@ export default function StaffPage() {
   async function load() {
     setLoading(true);
     try {
-      const data = await api<{ items: StaffUser[]; subjects: Subject[]; sections?: string[]; role: string }>("staff");
+      const data = await api<{ items: StaffUser[]; subjects: Subject[]; sections?: string[]; classGroups?: ClassGroup[]; role: string }>("staff");
       setItems(data.items);
       setSubjects(data.subjects ?? []);
       setSections(data.sections?.length ? data.sections : ["PRIMARY", "SECONDARY"]);
+      setClassGroups(data.classGroups ?? []);
       setCurrentRole(data.role);
     } catch (e) {
       setError((e as Error).message);
@@ -72,10 +76,10 @@ export default function StaffPage() {
     setSaving(true);
     try {
       if (editing) {
-        await api(`staff/${editing.id}`, { method: "PATCH", body: { ...form, subjectIds: selectedSubjectIds, sections: selectedSections } });
+        await api(`staff/${editing.id}`, { method: "PATCH", body: { ...form, subjectIds: selectedSubjectIds, sections: selectedSections, classGroupIds: selectedClassGroupIds } });
         setNotice("Staff member updated.");
       } else {
-        const result = await api<{ tempPassword?: string; staffNumber?: string }>("staff", { method: "POST", body: { ...form, subjectIds: selectedSubjectIds, sections: selectedSections } });
+        const result = await api<{ tempPassword?: string; staffNumber?: string }>("staff", { method: "POST", body: { ...form, subjectIds: selectedSubjectIds, sections: selectedSections, classGroupIds: selectedClassGroupIds } });
         setNotice(`Staff member added. Staff ID: ${result.staffNumber ?? ""}. Initial password: ${result.tempPassword ?? result.staffNumber ?? "staff ID"}. They must change it at first login.`);
       }
       setOpen(false);
@@ -83,6 +87,7 @@ export default function StaffPage() {
       setForm({});
       setSelectedSubjectIds([]);
       setSelectedSections([]);
+      setSelectedClassGroupIds([]);
       load();
     } catch (e) {
       alert((e as Error).message);
@@ -108,6 +113,7 @@ export default function StaffPage() {
     });
     setSelectedSubjectIds(u.teacher?.subjectIds ?? []);
     setSelectedSections(u.teacher?.sections ?? u.admin?.sections ?? []);
+    setSelectedClassGroupIds([...new Set(u.teacher?.classSubjects?.map((assignment) => assignment.classGroupId) ?? [])]);
     setError(null);
     setOpen(true);
   }
@@ -174,7 +180,7 @@ export default function StaffPage() {
       <PageHeader
         title="Staff"
         subtitle="Teachers, administrators, bursars and the director."
-        actions={canAddStaff ? <Button onClick={() => { setEditing(null); setForm({}); setSelectedSubjectIds([]); setSelectedSections([]); setOpen(true); }}><Icon name="plus" size={16} /> Add staff</Button> : undefined}
+        actions={canAddStaff ? <Button onClick={() => { setEditing(null); setForm({}); setSelectedSubjectIds([]); setSelectedSections([]); setSelectedClassGroupIds([]); setOpen(true); }}><Icon name="plus" size={16} /> Add staff</Button> : undefined}
       />
       {error && <Alert tone="danger">{error}</Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
@@ -363,7 +369,10 @@ export default function StaffPage() {
                     <button key={schoolSection} type="button" className={`staff-subject-picker__option${selected ? " is-selected" : ""}`}
                       onClick={() => {
                         setSelectedSections((current) => selected ? current.filter((item) => item !== schoolSection) : [...current, schoolSection]);
-                        if (selected && showTeachingFields) setSelectedSubjectIds((ids) => ids.filter((id) => subjects.find((subject) => subject.id === id)?.section !== schoolSection));
+                        if (selected && showTeachingFields) {
+                          setSelectedSubjectIds((ids) => ids.filter((id) => subjects.find((subject) => subject.id === id)?.section !== schoolSection));
+                          setSelectedClassGroupIds((ids) => ids.filter((id) => classGroups.find((group) => group.id === id)?.level.section !== schoolSection));
+                        }
                       }} aria-pressed={selected}>
                       <span>{schoolSection[0] + schoolSection.slice(1).toLowerCase()}</span>
                       <Badge tone="neutral">{selected ? "Assigned" : "Not assigned"}</Badge>
@@ -392,6 +401,31 @@ export default function StaffPage() {
                         aria-pressed={selected}
                       >
                         <span>{subject.name}</span><Badge tone={subject.section === "PRIMARY" ? "info" : "accent"}>{subject.section.toLowerCase()}</Badge>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+          {showTeachingFields && (
+            <div className="staff-subject-picker">
+              <div className="staff-subject-picker__heading">
+                <span>Classes this teacher teaches</span>
+                <small>Select the exact classes for the chosen subjects. These assignments power attendance and prevent timetable clashes.</small>
+              </div>
+              {classGroups.filter((group) => selectedSections.some((name) => name.toLowerCase() === group.level.section.toLowerCase())).length === 0 ? (
+                <Alert tone="warning">No classes are available in the selected sections for the active academic session.</Alert>
+              ) : (
+                <div className="staff-subject-picker__grid">
+                  {classGroups.filter((group) => selectedSections.some((name) => name.toLowerCase() === group.level.section.toLowerCase())).map((group) => {
+                    const selected = selectedClassGroupIds.includes(group.id);
+                    const matchingSubjects = selectedSubjectIds.filter((subjectId) => subjects.find((subject) => subject.id === subjectId)?.section.toLowerCase() === group.level.section.toLowerCase());
+                    return (
+                      <button key={group.id} type="button" className={`staff-subject-picker__option${selected ? " is-selected" : ""}`}
+                        onClick={() => setSelectedClassGroupIds((ids) => selected ? ids.filter((id) => id !== group.id) : [...ids, group.id])} aria-pressed={selected}>
+                        <span>{group.level.name} {group.name}<small style={{ display: "block", color: "var(--duga-muted)", fontWeight: 400 }}>{matchingSubjects.length ? `${matchingSubjects.length} selected subject${matchingSubjects.length === 1 ? "" : "s"} · ${group.session.name}` : `Select a ${group.level.section.toLowerCase()} subject above`}</small></span>
+                        <Badge tone={selected ? "success" : "neutral"}>{selected ? "Assigned" : "Not assigned"}</Badge>
                       </button>
                     );
                   })}
