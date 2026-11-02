@@ -270,12 +270,25 @@ export const classesModule: Module = {
       const raw = ctx.body.subjectIds ?? (ctx.body.subjectId ? [ctx.body.subjectId] : []);
       const subjectIds: string[] = (Array.isArray(raw) ? raw.map((s: unknown) => str(s)) : [str(raw)]).filter((s): s is string => !!s);
       if (subjectIds.length === 0) throw new Error("subjectIds required");
-      const cls = await prisma.classGroup.findFirst({ where: { id: ctx.id, schoolId }, include: { level: { select: { section: true } } } });
-      if (!cls) throw new Error("Class not found");
+      const rawClassIds = ctx.body.classGroupIds;
+      const classGroupIds = [...new Set((Array.isArray(rawClassIds) ? rawClassIds : [ctx.id]).map((id: unknown) => str(id)).filter((id): id is string => !!id))];
+      if (classGroupIds.length === 0) throw new Error("Choose at least one class");
+      const targetClasses = await prisma.classGroup.findMany({
+        where: { id: { in: classGroupIds }, schoolId },
+        include: { level: { select: { section: true } } },
+      });
+      if (targetClasses.length !== classGroupIds.length) throw new Error("One or more selected classes were not found");
+      const classSection = targetClasses[0]!.level.section;
+      if (targetClasses.some((group) => group.level.section.trim().toLocaleLowerCase() !== classSection.trim().toLocaleLowerCase())) {
+        throw new Error("Choose classes from one school section at a time");
+      }
+      if (targetClasses.some((group) => group.sessionId !== targetClasses[0]!.sessionId)) {
+        throw new Error("Choose classes from one school year at a time");
+      }
       const subjects = await prisma.subject.findMany({ where: { id: { in: subjectIds }, schoolId } });
       if (subjects.length !== subjectIds.length) throw new Error("One or more subjects not found");
-      if (subjects.some((subject) => subject.section.trim().toLocaleLowerCase() !== cls.level.section.trim().toLocaleLowerCase())) {
-        throw new Error(`Only ${cls.level.section.toLowerCase()} subjects can be assigned to this class`);
+      if (subjects.some((subject) => subject.section.trim().toLocaleLowerCase() !== classSection.trim().toLocaleLowerCase())) {
+        throw new Error(`Only ${classSection.toLowerCase()} subjects can be assigned to these classes`);
       }
       // Per-subject teacher map (subjectId -> teacherId) with single-teacher fallback.
       const teachers = ctx.body.teachers && typeof ctx.body.teachers === "object" ? (ctx.body.teachers as Record<string, unknown>) : {};
@@ -287,7 +300,7 @@ export const classesModule: Module = {
         if (teacherId) {
           teacher = await prisma.teacher.findFirst({ where: { schoolId, OR: [{ id: teacherId }, { userId: teacherId }] } });
           if (!teacher) throw new Error(`Teacher not found for subject ${subjectId}`);
-          if (!(await sectionsOfTeacher(teacher.id)).some((section) => section.trim().toLocaleLowerCase() === cls.level.section.trim().toLocaleLowerCase())) {
+          if (!(await sectionsOfTeacher(teacher.id)).some((section) => section.trim().toLocaleLowerCase() === classSection.trim().toLocaleLowerCase())) {
             throw new Error("Selected teacher is not assigned to this school section");
           }
           const assignedSubjectIds = (teacher.subjectIds as string[] | null) ?? [];
@@ -298,13 +311,15 @@ export const classesModule: Module = {
             });
           }
         }
-        const cs = await prisma.classSubject.upsert({
-          where: { classGroupId_subjectId: { classGroupId: ctx.id!, subjectId } },
-          update: { teacherId: teacher?.id ?? null },
-          create: { schoolId, classGroupId: ctx.id!, subjectId, teacherId: teacher?.id ?? null, weeklyPeriods: Number(ctx.body.weeklyPeriods) || 4 },
-        });
-        assigned.push(cs.id);
-        await logAudit({ schoolId, userId: ctx.session.user.id, action: "classSubject.assigned", entityType: "ClassSubject", entityId: cs.id });
+        for (const targetClass of targetClasses) {
+          const cs = await prisma.classSubject.upsert({
+            where: { classGroupId_subjectId: { classGroupId: targetClass.id, subjectId } },
+            update: { teacherId: teacher?.id ?? null },
+            create: { schoolId, classGroupId: targetClass.id, subjectId, teacherId: teacher?.id ?? null, weeklyPeriods: Number(ctx.body.weeklyPeriods) || 4 },
+          });
+          assigned.push(cs.id);
+          await logAudit({ schoolId, userId: ctx.session.user.id, action: "classSubject.assigned", entityType: "ClassSubject", entityId: cs.id, meta: { classGroupId: targetClass.id, subjectId, teacherId: teacher?.id ?? null } });
+        }
       }
       return { count: assigned.length };
     },
