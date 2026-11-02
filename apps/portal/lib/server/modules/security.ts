@@ -1,5 +1,6 @@
 import { prisma } from "@duga/core/server";
 import { logAudit, dispatchNotification, verifyGateToken, signGateToken } from "@duga/core/server";
+import { after } from "next/server";
 import type { Module } from ".";
 import { can, str, isOwnerOrAdmin } from "../helpers";
 import { ciEquals } from "../dbFilters";
@@ -17,14 +18,17 @@ function todayUTC(): Date {
 // instantly, so it's the reliable channel for this specific, high-volume,
 // time-sensitive event type — in-app stays alongside it for the bell-icon
 // history, and as a fallback for a parent who hasn't installed the app yet.
-async function notifyParents(schoolId: string, studentId: string, title: string, body: string) {
-  const links = await prisma.studentParent.findMany({ where: { studentId }, select: { parent: { select: { userId: true } } } });
-  const userIds = links.map((l) => l.parent.userId);
-  await Promise.all(
-    userIds.map((userId) =>
-      dispatchNotification({ schoolId, userId, type: "gate", title, body, channels: ["IN_APP", "PUSH"] }).catch(() => undefined),
-    ),
-  );
+function notifyParents(schoolId: string, studentId: string, title: string, body: string) {
+  // Don't keep the gate camera locked while Firebase retries an alert. Next's
+  // after() keeps this delivery alive after the scan response has returned.
+  after(async () => {
+    const links = await prisma.studentParent.findMany({ where: { studentId }, select: { parent: { select: { userId: true } } } });
+    const userIds = [...new Set(links.map((link) => link.parent.userId))];
+    await Promise.all(userIds.map((userId) =>
+      dispatchNotification({ schoolId, userId, type: "gate", title, body, channels: ["IN_APP", "PUSH"] })
+        .catch((error) => console.error(`[gate] parent notification failed for ${userId}:`, error)),
+    ));
+  });
 }
 
 // The QR now encodes a public verify URL (.../verify/<token>) rather than a
@@ -67,6 +71,43 @@ async function findStudentByCodeOrAdmission(schoolId: string, code: string) {
   return matching[0] ?? null;
 }
 
+async function recordGateEvent(input: { schoolId: string; studentId: string; userId: string; date: Date; mode: "IN" | "OUT" }) {
+  const { schoolId, studentId, userId, date, mode } = input;
+  const field = mode === "IN" ? "checkInAt" : "checkOutAt";
+  const methodField = mode === "IN" ? "checkInMethod" : "checkOutMethod";
+  const byField = mode === "IN" ? "checkInByUserId" : "checkOutByUserId";
+  const where = { studentId_date: { studentId, date } };
+  const existing = await prisma.gateLog.findUnique({ where });
+  if (existing?.[field]) return { log: existing, already: true };
+
+  if (existing) {
+    // Conditional update makes parallel scanners idempotent. Only the first
+    // request gets to create the clock event and send the parent alert.
+    const changed = await prisma.gateLog.updateMany({
+      where: { studentId, date, [field]: null },
+      data: { [field]: new Date(), [methodField]: "QR", [byField]: userId },
+    });
+    const log = await prisma.gateLog.findUnique({ where });
+    if (!log) throw new Error("Gate record could not be loaded");
+    return { log, already: changed.count === 0 };
+  }
+
+  try {
+    const log = await prisma.gateLog.create({
+      data: { schoolId, studentId, date, [field]: new Date(), [methodField]: "QR", [byField]: userId },
+    });
+    return { log, already: false };
+  } catch (error) {
+    // The unique student/date key is the final concurrency guard when two
+    // gates create the first record at nearly the same moment.
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      const log = await prisma.gateLog.findUnique({ where });
+      if (log?.[field]) return { log, already: true };
+    }
+    throw error;
+  }
+}
+
 export const securityModule: Module = {
   // Today's gate activity + a running visitor list, for the gate dashboard.
   async list(ctx) {
@@ -103,34 +144,21 @@ export const securityModule: Module = {
       if (student.user.status !== "ACTIVE") throw new Error(`${student.user.firstName} ${student.user.lastName}'s account is not active`);
 
       const date = todayUTC();
-      const existing = await prisma.gateLog.findUnique({ where: { studentId_date: { studentId: student.id, date } } });
       const name = `${student.user.firstName} ${student.user.lastName}`;
 
       if (mode === "IN") {
-        if (existing?.checkInAt) {
-          return { status: "ALREADY" as const, direction: "IN" as const, student: name, admissionNumber: student.admissionNumber, at: existing.checkInAt };
-        }
-        const log = await prisma.gateLog.upsert({
-          where: { studentId_date: { studentId: student.id, date } },
-          update: { checkInAt: new Date(), checkInMethod: "QR", checkInByUserId: ctx.session.user.id },
-          create: { schoolId, studentId: student.id, date, checkInAt: new Date(), checkInMethod: "QR", checkInByUserId: ctx.session.user.id },
-        });
-        await logAudit({ schoolId, userId: ctx.session.user.id, action: "gate.checkIn", entityType: "GateLog", entityId: log.id, meta: { studentId: student.id } });
-        await notifyParents(schoolId, student.id, "Arrived at school", `${name} clocked in at the school gate at ${new Date().toLocaleTimeString()}.`);
-        return { status: "OK" as const, direction: "IN" as const, student: name, admissionNumber: student.admissionNumber, at: log.checkInAt };
+        const result = await recordGateEvent({ schoolId, studentId: student.id, userId: ctx.session.user.id, date, mode });
+        if (result.already) return { status: "ALREADY" as const, direction: "IN" as const, student: name, admissionNumber: student.admissionNumber, at: result.log.checkInAt! };
+        await logAudit({ schoolId, userId: ctx.session.user.id, action: "gate.checkIn", entityType: "GateLog", entityId: result.log.id, meta: { studentId: student.id } });
+        notifyParents(schoolId, student.id, "Arrived at school", `${name} clocked in at the school gate at ${new Date().toLocaleTimeString()}.`);
+        return { status: "OK" as const, direction: "IN" as const, student: name, admissionNumber: student.admissionNumber, at: result.log.checkInAt! };
       }
 
-      if (existing?.checkOutAt) {
-        return { status: "ALREADY" as const, direction: "OUT" as const, student: name, admissionNumber: student.admissionNumber, at: existing.checkOutAt };
-      }
-      const log = await prisma.gateLog.upsert({
-        where: { studentId_date: { studentId: student.id, date } },
-        update: { checkOutAt: new Date(), checkOutMethod: "QR", checkOutByUserId: ctx.session.user.id },
-        create: { schoolId, studentId: student.id, date, checkOutAt: new Date(), checkOutMethod: "QR", checkOutByUserId: ctx.session.user.id },
-      });
-      await logAudit({ schoolId, userId: ctx.session.user.id, action: "gate.checkOut", entityType: "GateLog", entityId: log.id, meta: { studentId: student.id } });
-      await notifyParents(schoolId, student.id, "Left school", `${name} clocked out at the school gate at ${new Date().toLocaleTimeString()}.`);
-      return { status: "OK" as const, direction: "OUT" as const, student: name, admissionNumber: student.admissionNumber, at: log.checkOutAt };
+      const result = await recordGateEvent({ schoolId, studentId: student.id, userId: ctx.session.user.id, date, mode });
+      if (result.already) return { status: "ALREADY" as const, direction: "OUT" as const, student: name, admissionNumber: student.admissionNumber, at: result.log.checkOutAt! };
+      await logAudit({ schoolId, userId: ctx.session.user.id, action: "gate.checkOut", entityType: "GateLog", entityId: result.log.id, meta: { studentId: student.id } });
+      notifyParents(schoolId, student.id, "Left school", `${name} clocked out at the school gate at ${new Date().toLocaleTimeString()}.`);
+      return { status: "OK" as const, direction: "OUT" as const, student: name, admissionNumber: student.admissionNumber, at: result.log.checkOutAt! };
     },
 
     // Early/permitted exit — a distinct, reasoned departure, separate from
@@ -153,7 +181,7 @@ export const securityModule: Module = {
         create: { schoolId, studentId: student.id, date, permittedExitAt: new Date(), permittedExitReason: reason, permittedExitByUserId: ctx.session.user.id },
       });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "gate.permittedExit", entityType: "GateLog", entityId: log.id, meta: { studentId: student.id, reason } });
-      await notifyParents(schoolId, student.id, "Permitted early exit", `${name} left school early (${reason}) at ${new Date().toLocaleTimeString()}.`);
+      notifyParents(schoolId, student.id, "Permitted early exit", `${name} left school early (${reason}) at ${new Date().toLocaleTimeString()}.`);
       return { student: name, admissionNumber: student.admissionNumber, at: log.permittedExitAt };
     },
 
@@ -179,7 +207,7 @@ export const securityModule: Module = {
         data: { permittedReturnAt: new Date(), permittedReturnByUserId: ctx.session.user.id },
       });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "gate.permittedReturn", entityType: "GateLog", entityId: log.id, meta: { studentId: student.id } });
-      await notifyParents(schoolId, student.id, "Returned to school", `${name} returned to school at ${new Date().toLocaleTimeString()} after their permitted exit.`);
+      notifyParents(schoolId, student.id, "Returned to school", `${name} returned to school at ${new Date().toLocaleTimeString()} after their permitted exit.`);
       return { student: name, admissionNumber: student.admissionNumber, at: log.permittedReturnAt };
     },
 

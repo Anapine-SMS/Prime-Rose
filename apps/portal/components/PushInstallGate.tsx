@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Card, Button, Alert, Icon } from "@duga/ui";
-import { isStandalone, isIos, isMobileDevice, pushConfigured, requestPermissionAndRegister, preloadMessaging, startForegroundPushListener, wasPushGranted } from "@/lib/client/push";
+import { isStandalone, isIos, isMobileDevice, pushConfigured, requestPermissionAndRegister, refreshPushRegistration, preloadMessaging, startForegroundPushListener, wasPushGranted } from "@/lib/client/push";
 
 interface InstallPromptEvent extends Event {
   prompt: () => void;
@@ -73,7 +73,22 @@ export function PushInstallGate({ role }: { role: string }) {
   useEffect(() => {
     if (skip || !standalone || permission !== "granted" || registeredRef.current) return;
     registeredRef.current = true;
-    requestPermissionAndRegister();
+    void refreshPushRegistration().then((registered) => {
+      registeredRef.current = registered;
+    });
+  }, [skip, standalone, permission]);
+
+  useEffect(() => {
+    if (skip || !standalone || permission !== "granted") return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void refreshPushRegistration();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [skip, standalone, permission]);
 
   // FCM's service worker only shows a push while the app is in the
@@ -124,7 +139,7 @@ export function PushInstallGate({ role }: { role: string }) {
       // getToken() calls in quick succession on the same device were minting
       // two different FCM tokens back to back — and on Android, that left
       // both dead (NotRegistered) rather than one clean live subscription.
-      registeredRef.current = true;
+      registeredRef.current = result === "granted";
       if (result === "denied") {
         setError("Notifications are blocked for this app. Open your phone's Settings → Notifications → PRA Portal, and turn them on.");
       }

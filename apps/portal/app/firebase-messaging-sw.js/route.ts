@@ -30,7 +30,9 @@ messaging.onBackgroundMessage((payload) => {
   const title = payload.data?.title || "PRA Portal";
   const body = payload.data?.body || "";
   const link = payload.data?.link || "/portal";
-  self.registration.showNotification(title, {
+  // Return the promise so the Firebase background event stays alive until
+  // Android has actually displayed the notification.
+  return self.registration.showNotification(title, {
     body,
     icon: "/icons/icon-192.png",
     badge: "/icons/icon-192.png",

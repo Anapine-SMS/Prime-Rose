@@ -15,12 +15,14 @@ function admissionNumberFromText(text: string): string | null {
   return parts ? `${parts[1]}/${parts[2]}/${parts[3]}` : null;
 }
 
-export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boolean; onDecode: (text: string) => void; cooldownMs?: number }) {
+export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 }: { active: boolean; paused?: boolean; onDecode: (text: string) => void; cooldownMs?: number }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onDecodeRef = useRef(onDecode);
   onDecodeRef.current = onDecode;
   const cooldownRef = useRef(cooldownMs);
   cooldownRef.current = cooldownMs;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [readerStatus, setReaderStatus] = useState("Starting camera and ID reader…");
   const [zoom, setZoom] = useState(1);
@@ -39,17 +41,40 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
     let numberReaderReady = false;
     let numberReaderFailed = false;
     let ocrWorker: import("tesseract.js").Worker | null = null;
-    const lastSeen = { text: "", at: 0 };
+    let pendingText = "";
+    let pendingHits = 0;
+    let latchedText = "";
+    let lastValidAt = 0;
     const frameCanvas = document.createElement("canvas");
     const frameContext = frameCanvas.getContext("2d", { willReadFrequently: true });
     const ocrCanvas = document.createElement("canvas");
     const ocrContext = ocrCanvas.getContext("2d", { willReadFrequently: true });
 
-    function deliver(text: string) {
+    function observe(text: string) {
       const now = Date.now();
-      if (text && (text !== lastSeen.text || now - lastSeen.at > cooldownRef.current)) {
-        lastSeen.text = text;
-        lastSeen.at = now;
+      if (!text) return;
+      if (pausedRef.current && !latchedText) return;
+      if (latchedText) {
+        if (text === latchedText) {
+          lastValidAt = now;
+        }
+        // Ignore every other ID until this card has left view. That enforces
+        // one student per presentation while keeping full-frame QR decoding.
+        pendingText = "";
+        pendingHits = 0;
+        return;
+      }
+      if (text === pendingText) pendingHits += 1;
+      else {
+        pendingText = text;
+        pendingHits = 1;
+      }
+      // Require two matching reads before submitting. This filters transient
+      // OCR/QR hits from an adjacent card or a single blurry frame.
+      if (pendingHits >= 2) {
+        latchedText = text;
+        lastValidAt = now;
+        setReaderStatus("ID found — recording attendance…");
         onDecodeRef.current(text);
       }
     }
@@ -58,6 +83,12 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
       const video = videoRef.current;
       if (now - lastFrameAt >= 100 && video && frameContext && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth) {
         lastFrameAt = now;
+        if (latchedText && now - lastValidAt > Math.max(500, Math.min(cooldownRef.current, 1500))) {
+          latchedText = "";
+          pendingText = "";
+          pendingHits = 0;
+          setReaderStatus("Ready — place the next ID in the guide");
+        }
         // Keep pixel work bounded on high-resolution phones while retaining
         // enough detail for small printed QR modules.
         const scale = Math.min(1, 1280 / video.videoWidth);
@@ -112,12 +143,15 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
           void ocrWorker.recognize(ocrCanvas).then(({ data }) => {
             if (!cancelled) {
               const admissionNumber = admissionNumberFromText(data.text);
-              if (admissionNumber) {
+              if (admissionNumber && data.confidence >= 65) {
                 ocrMisses = 0;
-                deliver(admissionNumber);
-                setReaderStatus("ID found — recording attendance…");
+                observe(admissionNumber);
               } else {
                 ocrMisses += 1;
+                if (admissionNumber) {
+                  pendingText = "";
+                  pendingHits = 0;
+                }
                 setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — hold the card in the guide…");
               }
             }
@@ -133,9 +167,11 @@ export function QrScanner({ active, onDecode, cooldownMs = 2500 }: { active: boo
         const qrFallbackReady = !ocrWorker || ocrMisses >= 2;
         if (qrFallbackReady && now - lastQrAt >= 500) {
           lastQrAt = now;
+          // Preserve full-frame QR scanning. The guide is only a positioning
+          // aid; valid codes anywhere in the camera image remain readable.
           const frame = frameContext.getImageData(0, 0, width, height);
           const code = jsQR(frame.data, width, height, { inversionAttempts: "dontInvert" });
-          if (code?.data) deliver(code.data);
+          if (code?.data) observe(code.data);
         }
       }
       raf = requestAnimationFrame(tick);

@@ -51,7 +51,6 @@ export default function SecurityGatePage() {
   const [scanning, setScanning] = useState(false);
   const scanInputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
-  const scanQueueRef = useRef<Array<{ code: string; mode: Exclude<ScanMode, null> }>>([]);
 
   const [exitOpen, setExitOpen] = useState(false);
   const [exitCode, setExitCode] = useState("");
@@ -92,49 +91,30 @@ export default function SecurityGatePage() {
   async function runScan(rawCode: string, activeMode: ScanMode) {
     const trimmed = rawCode.trim();
     if (!trimmed || !activeMode) return;
-    const scan = { code: trimmed, mode: activeMode };
-    if (busyRef.current) {
-      // The camera can recognize the next card while the previous gate request
-      // is still in flight. Queue distinct IDs instead of silently dropping
-      // those arrivals.
-      if (!scanQueueRef.current.some((pending) => pending.code === scan.code && pending.mode === scan.mode)) {
-        scanQueueRef.current.push(scan);
-      }
-      return;
-    }
+    // Never queue camera hits while a scan is in flight: one blurry frame can
+    // otherwise enqueue an adjacent card and clock two students for one
+    // presentation. The scanner itself waits for the card to leave the guide.
+    if (busyRef.current) return;
     busyRef.current = true;
     setScanning(true);
     setError(null);
     setNotice(null);
     setMessage(null);
-    let next: typeof scan | undefined = scan;
-    const completedAdmissions = new Set<string>();
     try {
-      while (next) {
-        const possibleAdmission = next.code.toUpperCase().replace(/\s+/g, "");
-        if (/^(PRA|UCC)\/?20\d{2}\/?\d{4}$/.test(possibleAdmission) && completedAdmissions.has(possibleAdmission.replace(/\/?(20\d{2})\/?/, "/$1/"))) {
-          next = scanQueueRef.current.shift();
-          continue;
-        }
-        try {
-          const res = await api<{ status: "OK" | "ALREADY"; direction: "IN" | "OUT"; student: string; admissionNumber: string; at: string }>("security/scan", {
-            method: "POST",
-            body: { code: next.code, mode: next.mode },
-            loading: false,
-          });
-          completedAdmissions.add(res.admissionNumber.toUpperCase());
-          setError(null);
-          setNotice(null);
-          if (res.status === "ALREADY") {
-            setNotice(`${res.student} was already clocked ${res.direction === "IN" ? "in" : "out"} (at ${time(res.at)}).`);
-          } else {
-            setMessage(`${res.student} clocked ${res.direction === "IN" ? "in" : "out"} at ${time(res.at)}.`);
-          }
-        } catch (e) {
-          setError((e as Error).message);
-        }
-        next = scanQueueRef.current.shift();
+      const res = await api<{ status: "OK" | "ALREADY"; direction: "IN" | "OUT"; student: string; admissionNumber: string; at: string }>("security/scan", {
+        method: "POST",
+        body: { code: trimmed, mode: activeMode },
+        loading: false,
+      });
+      setError(null);
+      setNotice(null);
+      if (res.status === "ALREADY") {
+        setNotice(`${res.student} was already clocked ${res.direction === "IN" ? "in" : "out"} (at ${time(res.at)}).`);
+      } else {
+        setMessage(`${res.student} clocked ${res.direction === "IN" ? "in" : "out"} at ${time(res.at)}.`);
       }
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
       setCode("");
       setScanning(false);
@@ -265,7 +245,7 @@ export default function SecurityGatePage() {
                 <div style={{ marginBottom: 10, fontSize: 13.5, fontWeight: 600, color: mode === "IN" ? "var(--duga-success, #16a34a)" : "var(--duga-primary)" }}>
                   {mode === "IN" ? "Clock In mode — every student scanned now is recorded as arriving." : "Clock Out mode — every student scanned now is recorded as leaving."}
                 </div>
-                <QrScanner active={!!mode} onDecode={(text) => runScan(text, mode)} />
+                <QrScanner active={!!mode} paused={scanning} onDecode={(text) => runScan(text, mode)} />
                 <div style={{ fontSize: 12.5, color: "var(--duga-muted)", margin: "10px 0", textAlign: "center" }}>
                   Place the printed PRA/UCC number inside the white guide; QR scanning remains as an unframed backup.
                 </div>

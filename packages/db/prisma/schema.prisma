@@ -339,13 +339,15 @@ model User {
 model PushToken {
   id         String   @id @default(cuid())
   userId     String
-  token      String   @unique
+  token      String
   userAgent  String?
   createdAt  DateTime @default(now())
   lastSeenAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([userId, token])
+  @@index([token])
   @@index([userId])
 }
 

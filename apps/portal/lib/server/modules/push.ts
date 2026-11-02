@@ -12,11 +12,18 @@ export const pushModule: Module = {
       const token = str(ctx.body.token);
       if (!token) throw new Error("token required");
       const userAgent = str(ctx.body.userAgent);
-      await prisma.pushToken.upsert({
-        where: { token },
-        update: { userId: ctx.session.user.id, userAgent },
-        create: { userId: ctx.session.user.id, token, userAgent },
-      });
+      const existing = await prisma.pushToken.findFirst({ where: { userId: ctx.session.user.id, token }, select: { id: true } });
+      if (existing) await prisma.pushToken.update({ where: { id: existing.id }, data: { userAgent } });
+      else {
+        try {
+          await prisma.pushToken.create({ data: { userId: ctx.session.user.id, token, userAgent } });
+        } catch (error) {
+          // A second tab may register this token at the same time. Repair the
+          // winning row instead of failing one of the tabs' push setup.
+          if (!(error && typeof error === "object" && "code" in error && error.code === "P2002")) throw error;
+          await prisma.pushToken.updateMany({ where: { userId: ctx.session.user.id, token }, data: { userAgent } });
+        }
+      }
       return { ok: true };
     },
 

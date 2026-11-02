@@ -60,7 +60,9 @@ export async function sendPush(opts: NotifyOptions): Promise<void> {
       // Push providers and Android may defer normal-priority data-only
       // messages while the app is backgrounded. High urgency requests prompt
       // delivery without adding a notification payload that bypasses our SW.
-      webpush: { headers: { Urgency: "high" } },
+      // A short TTL avoids stale gate alerts surfacing long after arrival,
+      // while high urgency asks Android's push service to wake promptly.
+      webpush: { headers: { Urgency: "high", TTL: "60" } },
     };
 
     // A momentary FCM/network blip shouldn't silently drop a time-sensitive

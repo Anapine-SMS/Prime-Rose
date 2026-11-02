@@ -95,7 +95,7 @@ let loaderPromise: Promise<Loaded | null> | null = null;
 // + token exchange, not a cold network fetch of the SDK on top of it.
 function loadMessaging(): Promise<Loaded | null> {
   if (!loaderPromise) {
-    loaderPromise = (async () => {
+    const pending = (async () => {
       if (!pushConfigured() || typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
       const [{ initializeApp, getApps }, sdk, registration] = await Promise.all([
         import("firebase/app"),
@@ -105,6 +105,11 @@ function loadMessaging(): Promise<Loaded | null> {
       const app = getApps()[0] ?? initializeApp(firebaseConfig);
       return { messaging: sdk.getMessaging(app), registration, sdk };
     })();
+    loaderPromise = pending;
+    // A transient chunk/SW/network failure should not poison this app session.
+    void pending.catch(() => {
+      if (loaderPromise === pending) loaderPromise = null;
+    });
   }
   return loaderPromise;
 }
@@ -114,6 +119,39 @@ function loadMessaging(): Promise<Loaded | null> {
 // well underway, by the time the user actually taps "Turn on alerts".
 export function preloadMessaging(): void {
   void loadMessaging();
+}
+
+let tokenRegistration: Promise<boolean> | null = null;
+
+async function registerCurrentDevice(): Promise<boolean> {
+  if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted" || !pushConfigured()) return false;
+  if (!tokenRegistration) {
+    const pending = (async () => {
+      const loaded = await loadMessaging();
+      if (!loaded) return false;
+      const token = await loaded.sdk.getToken(loaded.messaging, { vapidKey, serviceWorkerRegistration: loaded.registration });
+      if (!token) return false;
+      await api("push/register", { method: "POST", body: { token, userAgent: navigator.userAgent }, loading: false });
+      markPushGranted();
+      return true;
+    })();
+    tokenRegistration = pending;
+    void pending.finally(() => {
+      if (tokenRegistration === pending) tokenRegistration = null;
+    }).catch(() => undefined);
+  }
+  try {
+    return await tokenRegistration;
+  } catch (error) {
+    console.error("push registration failed:", error);
+    return false;
+  }
+}
+
+// Refresh on foreground/resume so Android token rotations and temporary
+// registration failures are repaired without making the parent reinstall.
+export async function refreshPushRegistration(): Promise<boolean> {
+  return registerCurrentDevice();
 }
 
 // Requests notification permission (if not already decided), then reuses
@@ -128,18 +166,7 @@ export async function requestPermissionAndRegister(): Promise<"granted" | "denie
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return "denied";
 
-  try {
-    const loaded = await loadMessaging();
-    if (!loaded) return "denied";
-    const token = await loaded.sdk.getToken(loaded.messaging, { vapidKey, serviceWorkerRegistration: loaded.registration });
-    if (!token) return "denied";
-    await api("push/register", { method: "POST", body: { token, userAgent: navigator.userAgent }, loading: false });
-    markPushGranted();
-    return "granted";
-  } catch (e) {
-    console.error("push registration failed:", e);
-    return "denied";
-  }
+  return await registerCurrentDevice() ? "granted" : "denied";
 }
 
 // FCM only routes a push through the service worker's background handler
