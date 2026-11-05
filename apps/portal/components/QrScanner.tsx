@@ -1,7 +1,7 @@
 "use client";
 
-// In-app camera scanner. Printed admission-number OCR is the fast primary
-// path; QR decoding remains as a fallback when the number cannot be read.
+// In-app camera scanner. Printed admission-number OCR and full-frame QR
+// decoding run together so either ID format can be read immediately.
 import { useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
 
@@ -51,7 +51,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
     const ocrCanvas = document.createElement("canvas");
     const ocrContext = ocrCanvas.getContext("2d", { willReadFrequently: true });
 
-    function observe(text: string) {
+    function observe(text: string, requiredHits = 2) {
       const now = Date.now();
       if (!text) return;
       // The API owns the current scan until it returns. Ignore camera output
@@ -79,7 +79,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
       }
       // Require two matching reads before submitting. This filters transient
       // OCR/QR hits from an adjacent card or a single blurry frame.
-      if (pendingHits >= 2) {
+      if (pendingHits >= requiredHits) {
         latchedText = text;
         lastValidAt = now;
         setReaderStatus("ID found — recording attendance…");
@@ -110,36 +110,21 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
         // The printed admission number is a single horizontal line between
         // the student's name and QR code. Reading the whole card with sparse
         // text detection is slow and lets the name/photo compete with the ID.
-        // Focus on the central ID band where cards place that line.
+        // Recognition covers the full image; the on-screen guide only helps
+        // position the card and does not limit where its number can be read.
         if (ocrWorker && !ocrBusy && ocrContext) {
           ocrBusy = true;
-          const previewAspect = 4 / 3;
-          let cropWidth: number;
-          let cropHeight: number;
-          if (width / height > previewAspect) {
-            cropHeight = Math.floor(height * 0.9);
-            cropWidth = Math.floor(cropHeight * previewAspect);
-          } else {
-            cropWidth = Math.floor(width * 0.9);
-            cropHeight = Math.floor(cropWidth / previewAspect);
-          }
-          const sx = Math.floor((width - cropWidth) / 2);
-          const sy = Math.floor((height - cropHeight) / 2);
-          const idX = Math.floor(cropWidth * 0.12);
-          // On printed cards the ID line may sit in the upper half of the
-          // camera guide (especially when the card fills the frame); keep the
-          // region broad enough to allow hand positioning without scanning
-          // the student's name or the QR below it.
-          const idY = Math.floor(cropHeight * 0.43);
-          const idWidth = Math.floor(cropWidth * 0.76);
-          const idHeight = Math.floor(cropHeight * 0.28);
-          const outWidth = 1120;
-          const outHeight = 310;
+          // Read the complete visible frame rather than a hard-coded band.
+          // Cards can be positioned anywhere in the camera view; a fixed crop
+          // silently misses the printed number when the card is off-center.
+          const ocrScale = Math.min(1, 1280 / width, 1280 / height);
+          const outWidth = Math.max(1, Math.round(width * ocrScale));
+          const outHeight = Math.max(1, Math.round(height * ocrScale));
           ocrCanvas.width = outWidth;
           ocrCanvas.height = outHeight;
           ocrContext.imageSmoothingEnabled = true;
           ocrContext.imageSmoothingQuality = "high";
-          ocrContext.drawImage(frameCanvas, sx + idX, sy + idY, idWidth, idHeight, 0, 0, outWidth, outHeight);
+          ocrContext.drawImage(frameCanvas, 0, 0, width, height, 0, 0, outWidth, outHeight);
           const pixels = ocrContext.getImageData(0, 0, outWidth, outHeight);
           for (let i = 0; i < pixels.data.length; i += 4) {
             const gray = Math.round(0.299 * pixels.data[i]! + 0.587 * pixels.data[i + 1]! + 0.114 * pixels.data[i + 2]!);
@@ -151,9 +136,11 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
           void ocrWorker.recognize(ocrCanvas).then(({ data }) => {
             if (!cancelled) {
               const admissionNumber = admissionNumberFromText(data.text);
-              if (admissionNumber && data.confidence >= 65) {
+              if (admissionNumber && data.confidence >= 50) {
                 ocrMisses = 0;
-                observe(admissionNumber);
+                // A very clear ID is enough on one pass. Fuzzier captures need
+                // a second matching frame to guard against OCR cross-reads.
+                observe(admissionNumber, data.confidence >= 82 ? 1 : 2);
               } else {
                 ocrMisses += 1;
                 if (admissionNumber) {
@@ -173,7 +160,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
         // Scan QR on the entire camera image immediately and independently of
         // OCR readiness. This keeps QR recognition responsive and preserves
         // codes placed anywhere in view; the guide is only a visual aid.
-        if (!qrBusy && now - lastQrAt >= 250) {
+        if (!qrBusy && now - lastQrAt >= 400) {
           lastQrAt = now;
           qrBusy = true;
           const frame = frameContext.getImageData(0, 0, width, height);
@@ -205,7 +192,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
         const worker = await createWorker("eng", 1, { cacheMethod: "write" });
         await worker.setParameters({
           tessedit_char_whitelist: "PRAUCCV/0123456789OQDILGSBZ|\\.-",
-          tessedit_pageseg_mode: PSM.SINGLE_LINE,
+          tessedit_pageseg_mode: PSM.SPARSE_TEXT,
           load_system_dawg: "0",
           load_freq_dawg: "0",
           load_unambig_dawg: "0",
@@ -218,7 +205,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
         else {
           ocrWorker = worker;
           numberReaderReady = true;
-          setReaderStatus("Ready — place the printed ID in the white guide");
+          setReaderStatus("Ready — show the card anywhere in the camera view");
         }
       } catch {
         numberReaderFailed = true;

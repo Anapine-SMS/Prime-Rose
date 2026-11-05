@@ -35,6 +35,7 @@ interface ClockStatus {
 interface Loc {
   lat: number | null;
   lng: number | null;
+  accuracyM: number | null;
   error: string | null;
   supported: boolean;
 }
@@ -47,7 +48,7 @@ export default function StaffClockPage() {
   const [targets, setTargets] = useState<StaffTarget[]>([]);
   const [targetUserId, setTargetUserId] = useState("");
   const [status, setStatus] = useState<ClockStatus | null>(null);
-  const [loc, setLoc] = useState<Loc>({ lat: null, lng: null, error: null, supported: true });
+  const [loc, setLoc] = useState<Loc>({ lat: null, lng: null, accuracyM: null, error: null, supported: true });
   const [locating, setLocating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -59,24 +60,40 @@ export default function StaffClockPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraRequestRef = useRef(0);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
 
   const locate = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLoc({ lat: null, lng: null, error: "Geolocation is not supported by this browser. Use a phone or a browser with location access.", supported: false });
+      setLoc({ lat: null, lng: null, accuracyM: null, error: "Location isn't supported by this browser. Use a phone or allow location access in your browser.", supported: false });
       return;
     }
     setLocating(true);
-    setLoc({ lat: null, lng: null, error: null, supported: true });
+    setLoc((current) => ({ ...current, error: null, supported: true }));
+    const onPosition = (pos: GeolocationPosition) => {
+      setLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracyM: pos.coords.accuracy, error: null, supported: true });
+      setLocating(false);
+    };
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude, error: null, supported: true });
-        setLocating(false);
-      },
+      onPosition,
       (err) => {
-        setLoc({ lat: null, lng: null, error: `Location unavailable: ${err.message}. Allow location access and try again.`, supported: true });
-        setLocating(false);
+        // A cold GPS fix often times out indoors or on older Android phones.
+        // Retry with the most recent network/cached fix before giving up.
+        if (err.code === err.PERMISSION_DENIED) {
+          setLoc((current) => ({ ...current, error: "Location permission is blocked. Allow location access for this site, then tap Get my location again.", supported: true }));
+          setLocating(false);
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          onPosition,
+          (fallbackError) => {
+            setLoc((current) => ({ ...current, error: `Couldn't get your location (${fallbackError.message}). Turn on Location/GPS and tap Get my location again.`, supported: true }));
+            setLocating(false);
+          },
+          { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 },
+        );
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 },
     );
   }, []);
 
@@ -84,8 +101,12 @@ export default function StaffClockPage() {
   // fresh frame is always available the instant Clock In/Out is pressed —
   // there is deliberately no "upload a photo" fallback anywhere in this flow.
   const startCamera = useCallback(async () => {
+    const requestId = ++cameraRequestRef.current;
     setCameraError(null);
     setCameraReady(false);
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    setCameraStream(null);
     try {
       if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
         setCameraError("Camera access isn't supported by this browser. Use a phone or a browser with camera access.");
@@ -95,16 +116,39 @@ export default function StaffClockPage() {
         video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 480 } },
         audio: false,
       });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      if (requestId !== cameraRequestRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
       }
-      setCameraReady(true);
+      streamRef.current = stream;
+      setCameraStream(stream);
     } catch (e) {
-      setCameraError(`Camera unavailable: ${(e as Error).message}. Allow camera access and reload this page.`);
+      if (requestId === cameraRequestRef.current) setCameraError(`Camera unavailable: ${(e as Error).message}. Allow camera access, then tap Retry camera.`);
     }
   }, []);
+
+  // The initial API load renders a spinner before the <video> node exists.
+  // Attach the already-open camera stream when the clocking panel is mounted.
+  useEffect(() => {
+    if (!cameraStream || loading) return;
+    const video = videoRef.current;
+    if (!video) return;
+    let cancelled = false;
+    video.srcObject = cameraStream;
+    void video.play().then(() => {
+      if (!cancelled) setCameraReady(true);
+    }).catch((e: unknown) => {
+      if (!cancelled) {
+        setCameraReady(false);
+        setCameraError(`Camera preview could not start: ${(e as Error).message}. Tap Retry camera.`);
+      }
+    });
+    return () => {
+      cancelled = true;
+      video.pause();
+      if (video.srcObject === cameraStream) video.srcObject = null;
+    };
+  }, [cameraStream, loading]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,6 +176,7 @@ export default function StaffClockPage() {
     locate();
     startCamera();
     return () => {
+      cameraRequestRef.current += 1;
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -185,7 +230,7 @@ export default function StaffClockPage() {
       const action = kind === "in" ? "staffClockIn" : "staffClockOut";
       const res = await api<{ withinRadius: boolean; distanceMeters: number; proxyByUserId: string | null }>(
         `attendance/${action}`,
-        { method: "POST", body: { lat: loc.lat, lng: loc.lng, photoUrl: photo.url, photoKey: photo.key, targetUserId: targetUserId || undefined, deviceInfo: navigator.userAgent } },
+        { method: "POST", body: { lat: loc.lat, lng: loc.lng, accuracyMeters: loc.accuracyM, photoUrl: photo.url, photoKey: photo.key, targetUserId: targetUserId || undefined, deviceInfo: navigator.userAgent } },
       );
       const who = targetUserId && targetUserId !== status?.userId ? " that staff member" : "";
       setMessage(`Clocked ${kind}${who} successfully (${res.distanceMeters} m from school).`);
@@ -251,7 +296,7 @@ export default function StaffClockPage() {
                 </Button>
                 {loc.lat !== null && loc.lng !== null && (
                   <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--duga-muted)" }}>
-                    Current: {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)}
+                    Current: {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)}{loc.accuracyM !== null ? ` (GPS accuracy ±${Math.round(loc.accuracyM)} m)` : ""}
                   </div>
                 )}
                 {loc.error && <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--duga-danger)" }}>{loc.error}</div>}

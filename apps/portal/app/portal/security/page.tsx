@@ -247,7 +247,7 @@ export default function SecurityGatePage() {
                 </div>
                 <QrScanner active={!!mode} paused={scanning} onDecode={(text) => runScan(text, mode)} />
                 <div style={{ fontSize: 12.5, color: "var(--duga-muted)", margin: "10px 0", textAlign: "center" }}>
-                  Place the printed PRA/UCC number inside the white guide; QR scanning remains as an unframed backup.
+                  Keep the card visible anywhere in the camera view. The printed PRA/UCC number is read across the full frame; QR scanning remains unframed.
                 </div>
               </>
             ) : (

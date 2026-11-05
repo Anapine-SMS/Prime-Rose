@@ -358,7 +358,8 @@ export const attendanceModule: Module = {
       const schoolLat = school?.gpsLat ?? schoolConfig.lat;
       const schoolLng = school?.gpsLng ?? schoolConfig.lng;
       const radius = schoolConfig.attendanceRadiusMeters;
-      const check = withinRadiusMeters(lat, lng, schoolLat, schoolLng, radius);
+      const accuracyMeters = num(ctx.body.accuracyMeters) ?? 0;
+      const check = withinRadiusMeters(lat, lng, schoolLat, schoolLng, radius, accuracyMeters);
       // Always geofenced — whoever is physically clocking in (self or a
       // colleague standing with them) must be on school grounds. No office
       // override; that's what the photo + radius check together replace.
@@ -412,7 +413,8 @@ export const attendanceModule: Module = {
       const target = await resolveClockTarget(ctx, ctx.body.targetUserId);
 
       const school = await prisma.school.findUnique({ where: { id: schoolId } });
-      const check = withinRadiusMeters(lat, lng, school?.gpsLat ?? schoolConfig.lat, school?.gpsLng ?? schoolConfig.lng, schoolConfig.attendanceRadiusMeters);
+      const accuracyMeters = num(ctx.body.accuracyMeters) ?? 0;
+      const check = withinRadiusMeters(lat, lng, school?.gpsLat ?? schoolConfig.lat, school?.gpsLng ?? schoolConfig.lng, schoolConfig.attendanceRadiusMeters, accuracyMeters);
       if (!check.within) {
         throw new Error(`You're too far from the school to clock out (${Math.round(check.distanceM)}m away, must be within ${schoolConfig.attendanceRadiusMeters}m).`);
       }

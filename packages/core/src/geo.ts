@@ -32,7 +32,12 @@ export function withinRadiusMeters(
   schoolLat: number,
   schoolLng: number,
   radiusMeters: number,
+  accuracyMeters = 0,
 ): { within: boolean; distanceM: number } {
   const d = distanceMeters(lat, lng, schoolLat, schoolLng);
-  return { within: d <= radiusMeters, distanceM: Math.round(d * 100) / 100 };
+  // Phone GPS readings are estimates, not exact points. Treat a point as
+  // inside when its reported accuracy circle overlaps the configured fence,
+  // with a 50 m cap so a very poor fix cannot create a huge virtual fence.
+  const gpsMargin = Number.isFinite(accuracyMeters) ? Math.min(Math.max(accuracyMeters, 0), 50) : 0;
+  return { within: d <= radiusMeters + gpsMargin, distanceM: Math.round(d * 100) / 100 };
 }
