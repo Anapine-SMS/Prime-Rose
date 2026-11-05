@@ -115,26 +115,38 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
         // position the card and does not limit where its number can be read.
         if (ocrWorker && !ocrBusy && ocrContext) {
           ocrBusy = true;
-          // Read the complete visible frame rather than a hard-coded band.
-          // Cards can be positioned anywhere in the camera view; a fixed crop
-          // silently misses the printed number when the card is off-center.
-          const ocrScale = Math.min(1, 1280 / width, 1280 / height);
-          const outWidth = Math.max(1, Math.round(width * ocrScale));
-          const outHeight = Math.max(1, Math.round(height * ocrScale));
-          ocrCanvas.width = outWidth;
-          ocrCanvas.height = outHeight;
-          ocrContext.imageSmoothingEnabled = true;
-          ocrContext.imageSmoothingQuality = "high";
-          ocrContext.drawImage(frameCanvas, 0, 0, width, height, 0, 0, outWidth, outHeight);
-          const pixels = ocrContext.getImageData(0, 0, outWidth, outHeight);
-          for (let i = 0; i < pixels.data.length; i += 4) {
-            const gray = Math.round(0.299 * pixels.data[i]! + 0.587 * pixels.data[i + 1]! + 0.114 * pixels.data[i + 2]!);
-            const contrast = Math.max(0, Math.min(255, Math.round((gray - 128) * 1.7 + 128)));
-            pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = contrast;
-          }
-          ocrContext.putImageData(pixels, 0, 0);
+          // First OCR only the framed ID band for a fast, clean read. If it
+          // misses, search the full frame so cards outside the guide remain
+          // supported. QR decoding below always uses the unmodified full frame.
+          const isId = (text: string) => admissionNumberFromText(text);
+          const runOcr = async (sx: number, sy: number, sw: number, sh: number, maxWidth: number, pageMode: import("tesseract.js").PSM) => {
+            await ocrWorker!.setParameters({ tessedit_pageseg_mode: pageMode });
+            const scale = Math.min(1, maxWidth / sw, 1280 / sh);
+            const outWidth = Math.max(1, Math.round(sw * scale));
+            const outHeight = Math.max(1, Math.round(sh * scale));
+            ocrCanvas.width = outWidth;
+            ocrCanvas.height = outHeight;
+            ocrContext.imageSmoothingEnabled = true;
+            ocrContext.imageSmoothingQuality = "high";
+            ocrContext.drawImage(frameCanvas, sx, sy, sw, sh, 0, 0, outWidth, outHeight);
+            const pixels = ocrContext.getImageData(0, 0, outWidth, outHeight);
+            for (let i = 0; i < pixels.data.length; i += 4) {
+              const gray = Math.round(0.299 * pixels.data[i]! + 0.587 * pixels.data[i + 1]! + 0.114 * pixels.data[i + 2]!);
+              const contrast = Math.max(0, Math.min(255, Math.round((gray - 128) * 1.7 + 128)));
+              pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = contrast;
+            }
+            ocrContext.putImageData(pixels, 0, 0);
+            return ocrWorker!.recognize(ocrCanvas, {}, { text: true });
+          };
           setReaderStatus("Reading admission number…");
-          void ocrWorker.recognize(ocrCanvas).then(({ data }) => {
+          const bandX = Math.floor(width * 0.1);
+          const bandY = Math.floor(height * 0.4);
+          const bandWidth = Math.max(1, Math.floor(width * 0.8));
+          const bandHeight = Math.max(1, Math.floor(height * 0.3));
+          void runOcr(bandX, bandY, bandWidth, bandHeight, 1280, "7" as import("tesseract.js").PSM).then(async (first) => {
+            if (isId(first.data.text)) return first;
+            return runOcr(0, 0, width, height, 1280, "11" as import("tesseract.js").PSM);
+          }).then(({ data }) => {
             if (!cancelled) {
               const admissionNumber = admissionNumberFromText(data.text);
               if (admissionNumber && data.confidence >= 25) {
@@ -193,7 +205,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
         const worker = await createWorker("eng", 1, { cacheMethod: "write" });
         await worker.setParameters({
           tessedit_char_whitelist: "PRAUCCV/0123456789OQDILGSBZ|\\.-",
-          tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+          tessedit_pageseg_mode: PSM.SINGLE_LINE,
           load_system_dawg: "0",
           load_freq_dawg: "0",
           load_unambig_dawg: "0",
