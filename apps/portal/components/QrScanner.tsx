@@ -36,6 +36,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
     let raf = 0;
     let lastFrameAt = 0;
     let lastQrAt = 0;
+    let qrBusy = false;
     let ocrMisses = 0;
     let ocrBusy = false;
     let numberReaderReady = false;
@@ -53,16 +54,23 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
     function observe(text: string) {
       const now = Date.now();
       if (!text) return;
-      if (pausedRef.current && !latchedText) return;
+      // The API owns the current scan until it returns. Ignore camera output
+      // during that request so stale frames cannot consume the next-card latch.
+      if (pausedRef.current) return;
       if (latchedText) {
         if (text === latchedText) {
           lastValidAt = now;
+          pendingText = "";
+          pendingHits = 0;
+          return;
         }
-        // Ignore every other ID until this card has left view. That enforces
-        // one student per presentation while keeping full-frame QR decoding.
-        pendingText = "";
-        pendingHits = 0;
-        return;
+        // A different card can replace the previous one without the camera
+        // ever seeing an empty frame. Require two matching reads of the new
+        // ID, then re-arm immediately instead of waiting for a timeout.
+        if (text === pendingText) pendingHits += 1;
+        else { pendingText = text; pendingHits = 1; }
+        if (pendingHits < 2) return;
+        latchedText = "";
       }
       if (text === pendingText) pendingHits += 1;
       else {
@@ -162,16 +170,23 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
             ocrBusy = false;
           });
         }
-        // Give the printed number first chance. Fall back to the QR after the
-        // number reader has checked more than one likely text position.
-        const qrFallbackReady = !ocrWorker || ocrMisses >= 2;
-        if (qrFallbackReady && now - lastQrAt >= 500) {
+        // Scan QR on the entire camera image immediately and independently of
+        // OCR readiness. This keeps QR recognition responsive and preserves
+        // codes placed anywhere in view; the guide is only a visual aid.
+        if (!qrBusy && now - lastQrAt >= 250) {
           lastQrAt = now;
-          // Preserve full-frame QR scanning. The guide is only a positioning
-          // aid; valid codes anywhere in the camera image remain readable.
+          qrBusy = true;
           const frame = frameContext.getImageData(0, 0, width, height);
-          const code = jsQR(frame.data, width, height, { inversionAttempts: "dontInvert" });
-          if (code?.data) observe(code.data);
+          // Yield briefly so OCR and painting do not get stuck behind repeated
+          // synchronous QR passes on high-resolution mobile camera frames.
+          window.setTimeout(() => {
+            try {
+              const code = jsQR(frame.data, width, height, { inversionAttempts: "dontInvert" });
+              if (!cancelled && code?.data) observe(code.data);
+            } finally {
+              qrBusy = false;
+            }
+          }, 0);
         }
       }
       raf = requestAnimationFrame(tick);
