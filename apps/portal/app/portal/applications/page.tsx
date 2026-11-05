@@ -147,7 +147,7 @@ export default function ApplicationsPage() {
       ) : (
         <>
           {/* Funnel */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 12, marginBottom: 18 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 130px), 1fr))", gap: 12, marginBottom: 18 }}>
             {STATUSES.map((s) => (
               <button
                 key={s}

@@ -128,7 +128,7 @@ export default function TeacherHomePage() {
         <Spinner size={28} />
       ) : (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginBottom: 20 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))", gap: 12, marginBottom: 20 }}>
             <Stat label={isManager ? "Class subjects" : "My subjects"} value={c?.classSubjects ?? 0} />
             <Stat label="Classes" value={c?.classes ?? 0} hint={isManager ? "in the school" : "I teach"} />
             <Stat label="Students" value={c?.students ?? 0} hint={isManager ? "across the school" : "across my classes"} />

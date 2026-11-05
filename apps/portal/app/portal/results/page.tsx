@@ -950,7 +950,7 @@ export default function ResultsPage() {
               <h2 style={{ fontSize: 16, margin: "0 0 10px", color: "var(--duga-primary-ink)" }}>
                 {cls.level.name} {cls.name}
               </h2>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 16 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))", gap: 16 }}>
                 {classSubjects.filter((cs) => cs.classGroup.id === classId).map((cs) => {
                   const status = submissions[cs.id] ?? { entered: 0, submitted: 0, total: cs.classGroup.students.length, allSubmitted: false };
                   const pct = status.total > 0 ? Math.round((status.entered / status.total) * 100) : 0;
@@ -1117,7 +1117,7 @@ export default function ResultsPage() {
         )
       ) : (
         <Card title={role === "TEACHER" ? "My class's results — every student, every term" : undefined}>
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(180px,1fr) minmax(180px,1fr)", gap: 10, alignItems: "end", marginBottom: 12 }}>
+          <div className="duga-form-grid" style={{ display: "grid", gap: 10, alignItems: "end", marginBottom: 12 }}>
             <Field label="Filter by class"><Select value={printClassId} onChange={(e) => setPrintClassId(e.target.value)}><option value="">All classes</option>{printClasses.map(([id, group]) => <option key={id} value={id}>{group.level.name} {group.name}</option>)}</Select></Field>
             <Field label="Filter by term"><Select value={printTermId} onChange={(e) => setPrintTermId(e.target.value)}><option value="">All terms</option>{printTerms.map(([id, term]) => <option key={id} value={id}>{term.name}</option>)}</Select></Field>
           </div>
@@ -1251,7 +1251,7 @@ export default function ResultsPage() {
               </Select>
             </Field>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10, marginTop: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 10, marginTop: 14 }}>
             {([
               ["showCognitive", "Subjects & scores table"],
               ["showPsychomotor", "Affective & psychomotor grades (when graded)"],
@@ -1330,7 +1330,7 @@ export default function ResultsPage() {
           }
         >
           <Field label="Psychomotor & affective domain" hint="Graded A (best) to E.">
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 10 }}>
               {Object.keys(detailsForm.coCurricular).map((trait) => (
                 <div key={trait} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                   <span style={{ fontSize: 13.5 }}>{trait}</span>
@@ -1347,7 +1347,7 @@ export default function ResultsPage() {
             </div>
           </Field>
           <Field label="Behavioral assessment" hint="Graded A (best) to E.">
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 10 }}>
               {Object.keys(detailsForm.psychomotor).map((trait) => (
                 <div key={trait} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                   <span style={{ fontSize: 13.5 }}>{trait}</span>
@@ -1381,7 +1381,7 @@ export default function ResultsPage() {
               <Button variant="outline" size="sm" onClick={draftPrincipalComment}>Draft</Button>
             </div>
           </Field>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 10 }}>
             <Field label="Fees owed (₦)" hint="Auto-computed from this term's invoice; override if needed.">
               <Input type="number" min={0} value={detailsForm.feesOwed} onChange={(e) => setDetailsForm({ ...detailsForm, feesOwed: e.target.value })} />
             </Field>

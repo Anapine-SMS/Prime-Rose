@@ -355,7 +355,7 @@ export default function AttendancePage() {
       )}
 
       {isParent && byChild && byChild.length > 0 && !parentChildId && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 14, marginBottom: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 14, marginBottom: 20 }}>
           {byChild.map((c) => {
             const present = c.summary.PRESENT ?? 0;
             const rate = c.total ? Math.round((present / c.total) * 100) : 0;
@@ -372,7 +372,7 @@ export default function AttendancePage() {
       )}
 
       {!isParent && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginBottom: 18 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))", gap: 12, marginBottom: 18 }}>
           {Object.entries(summary).map(([k, v]) => (
             <Card key={k}>
               <div style={{ fontWeight: 700, fontSize: 22 }}>{v}</div>

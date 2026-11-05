@@ -294,7 +294,7 @@ export default function LibraryPage() {
                 {rows.length} book{rows.length === 1 ? "" : "s"}
               </span>
             </summary>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(230px,1fr))", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 230px), 1fr))", gap: 12 }}>
               {rows.map((b) => (
                 <div key={b.id} style={{ border: "1px solid var(--duga-border)", borderRadius: 12, padding: 14 }}>
                   {b.coverUrl && (

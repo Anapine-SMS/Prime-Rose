@@ -172,7 +172,7 @@ export default function PtaPage() {
         {(data.executives ?? []).length === 0 ? (
           <EmptyState title="No executives yet" hint="Add the PTA leadership to display them to parents." />
         ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 240px), 1fr))", gap: 12 }}>
             {(data.executives ?? []).map((e) => (
               <div key={e.id} style={{ border: "1px solid var(--duga-border)", borderRadius: 12, padding: 14 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>

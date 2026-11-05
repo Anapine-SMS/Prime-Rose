@@ -982,7 +982,7 @@ export default function StudentsPage() {
             <option value="LARGE">Large</option>
           </Select>
         </Field>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 12 }}>
           <Field label="Primary color">
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <input type="color" value={theme.primary} onChange={(e) => setTheme({ ...theme, primary: e.target.value })} style={{ width: 44, height: 34, padding: 0, border: "1px solid var(--duga-border)", borderRadius: 6, background: "none" }} />
@@ -1009,7 +1009,7 @@ export default function StudentsPage() {
           </Field>
         </div>
         <Field label="Card content">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 10, marginTop: 4 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 10, marginTop: 4 }}>
             <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
               <input type="checkbox" checked={theme.showBackground} onChange={(e) => setTheme({ ...theme, showBackground: e.target.checked })} />
               Faceted background texture

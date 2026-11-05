@@ -164,7 +164,7 @@ export default function GalleryAdminPage() {
           ))}
           <span style={{ fontSize: 12.5, color: "var(--duga-muted)" }}>{visible.length} photo{visible.length === 1 ? "" : "s"}</span>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 18 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))", gap: 18 }}>
           {visible.map((g) => (
             <Card key={g.id} style={{ padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -530,7 +530,7 @@ export default function CurriculumPage() {
 
       <Modal open={!!editChunk} onClose={() => setEditChunk(null)} title="Edit curriculum section" wide>
         <div style={{ display: "grid", gap: 14 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: 10 }}>
             <Field label="Level"><Input value={editForm.levelName} onChange={(e) => setEditForm({ ...editForm, levelName: e.target.value })} placeholder="e.g. Primary 4" /></Field>
             <Field label="Subject" required><Input value={editForm.subjectName} onChange={(e) => setEditForm({ ...editForm, subjectName: e.target.value })} /></Field>
             <Field label="Term"><Input value={editForm.term} onChange={(e) => setEditForm({ ...editForm, term: e.target.value })} placeholder="e.g. FIRST" /></Field>

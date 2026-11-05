@@ -333,7 +333,7 @@ export default function MyClassPage() {
             </div>
           )}
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 14, marginBottom: 20 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: 14, marginBottom: 20 }}>
             <Stat label="Students" value={data.studentCount} />
             <Stat label="Attendance today" value={data.todayAttendanceRate !== null ? `${data.todayAttendanceRate}%` : "—"} tone="info" />
             <Stat label="Class average" value={overallAverage !== null ? `${overallAverage}%` : "—"} tone="accent" />
@@ -346,7 +346,7 @@ export default function MyClassPage() {
             </Link>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))", gap: 18 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: 18 }}>
             <Card title="Attendance rate (last 7 days)">
               <BarChart points={data.attendance} color="var(--duga-info, #0d6efd)" format={(v) => `${v}%`} />
             </Card>
@@ -362,7 +362,7 @@ export default function MyClassPage() {
 
           {data.subjects.length > 0 && (
             <Card title="Subject breakdown" style={{ marginTop: 18 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 12 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 240px), 1fr))", gap: 12 }}>
                 {data.subjects.map((s) => (
                   <div key={s.name} style={{ border: "1px solid var(--duga-border)", borderRadius: 10, padding: "10px 12px" }}>
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>{s.name}</div>
@@ -462,7 +462,7 @@ export default function MyClassPage() {
                     {Object.keys(coCurricularDraft).length > 0 && (
                       <div>
                         <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Psychomotor &amp; affective domain</div>
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(160px,1fr))", gap: 10 }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 160px), 1fr))", gap: 10 }}>
                           {Object.keys(coCurricularDraft).map((trait) => (
                             <Field key={trait} label={trait}>
                               <Select value={coCurricularDraft[trait] ?? ""} onChange={(e) => setCoCurricularDraft((t) => ({ ...t, [trait]: e.target.value }))}>
@@ -478,7 +478,7 @@ export default function MyClassPage() {
                     {Object.keys(traitsDraft).length > 0 && (
                       <div>
                         <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Behavioral grades</div>
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(160px,1fr))", gap: 10 }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 160px), 1fr))", gap: 10 }}>
                           {Object.keys(traitsDraft).map((trait) => (
                             <Field key={trait} label={trait}>
                               <Select value={traitsDraft[trait] ?? ""} onChange={(e) => setTraitsDraft((t) => ({ ...t, [trait]: e.target.value }))}>

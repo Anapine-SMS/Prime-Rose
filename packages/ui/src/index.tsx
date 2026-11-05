@@ -207,6 +207,7 @@ export function Modal({ open, onClose, title, children, footer, wide, maxWidth }
   if (!open) return null;
   return (
     <div
+      className="duga-modal-backdrop"
       onClick={onClose}
       style={{
         position: "fixed", inset: 0, background: "rgba(16,24,40,0.5)", zIndex: 1000,
@@ -215,7 +216,10 @@ export function Modal({ open, onClose, title, children, footer, wide, maxWidth }
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="duga-card"
+        className="duga-card duga-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === "string" ? title : undefined}
         style={{ width: "100%", maxWidth: maxWidth ?? (wide ? 820 : 520), maxHeight: "90vh", overflowY: "auto" }}
       >
         <div className="duga-card__header">

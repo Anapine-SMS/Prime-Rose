@@ -135,7 +135,7 @@ export default function ProfilePage() {
   return (
     <div>
       <PageHeader title="My profile" subtitle="Manage your account details." />
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 18 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 18 }}>
         <Card title="Account">
           <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 18 }}>
             {photo ? (
@@ -158,7 +158,7 @@ export default function ProfilePage() {
               <div style={{ fontSize: 13, color: "var(--duga-muted)", marginTop: 4 }}>{me.email}</div>
             </div>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div className="duga-form-grid" style={{ display: "grid", gap: 12 }}>
             <Field label="First name">
               <Input value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="First name" />
             </Field>

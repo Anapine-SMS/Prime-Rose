@@ -100,7 +100,7 @@ export default function ParentHomePage() {
           </div>
 
           {/* Children cards */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))", gap: 16 }}>
             {children.map((c) => {
               const s = c.student;
               const name = `${s.user?.lastName ?? ""}, ${s.user?.firstName ?? ""}`.trim().replace(/^,\s*/, "") || s.admissionNumber;
@@ -179,7 +179,7 @@ export default function ParentHomePage() {
                     )}
                     {(s.attendanceRecordCount ?? 0) === 0 && <div style={{ color: "var(--duga-muted)", fontSize: 12 }}>No attendance records in the last 30 days.</div>}
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    <div className="duga-form-grid" style={{ display: "grid", gap: 8 }}>
                       <Link href="/portal/results" className="duga-btn duga-btn--outline duga-btn--sm" style={{ justifyContent: "center" }}>
                         View results
                       </Link>
@@ -194,7 +194,7 @@ export default function ParentHomePage() {
           </div>
 
           {/* Supplementary invoice balances + announcements */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 16 }}>
             <Card title="Other fees (PTA, trips, etc.)">
               {openInvoices.length === 0 ? (
                 <EmptyState title="No other fees owing" hint="Core school-fee balances are shown on each child’s card above." />

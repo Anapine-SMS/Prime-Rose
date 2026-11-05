@@ -217,7 +217,7 @@ export default function HostelPage() {
                 <Button size="sm" variant="ghost" onClick={() => remove("hostel", h.id, `hostel "${h.name}"`)}>Delete</Button>
               </div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))", gap: 12 }}>
               {h.rooms.map((r) => (
                 <div key={r.id} style={{ border: "1px solid var(--duga-border)", borderRadius: 10, padding: 12 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>

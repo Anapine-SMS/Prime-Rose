@@ -502,7 +502,7 @@ export default function SuperAdminDashboard() {
           {/* -------- SCHOOLS -------- */}
           {tab === "schools" && (
             <>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginBottom: 18 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: 14, marginBottom: 18 }}>
                 <Stat label="Schools on platform" value={schools.length} />
                 <Stat label="Total students" value={schools.reduce((a, s) => a + s.stats.students, 0)} />
                 <Stat label="Collected" value={naira(schools.reduce((a, s) => a + Number(s.stats.paid), 0))} tone="success" />
@@ -707,7 +707,7 @@ export default function SuperAdminDashboard() {
 
           {/* -------- LOGS -------- */}
           {tab === "logs" && (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))", gap: 18 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: 18 }}>
               <Card title="Super admin activity">
                 {logs.activities.length === 0 ? (
                   <EmptyState title="No activity" />

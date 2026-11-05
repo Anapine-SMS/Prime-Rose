@@ -226,7 +226,7 @@ export default function SuperAdminFeatures() {
                 <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 12 }}>
                   Hidden pages disappear from the site menu and return a &quot;page not found&quot; when visited directly.
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: 10 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))", gap: 10 }}>
                   {WEB_PAGES.map((p) => {
                     const on = website.pages.includes(p.slug);
                     return (
@@ -273,7 +273,7 @@ export default function SuperAdminFeatures() {
                 <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 12 }}>
                   Sections of the public site that can be turned on or off for this school.
                 </div>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))", gap: 10 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))", gap: 10 }}>
                   {WEB_FEATURES.map((f) => {
                     const on = website.features.includes(f.id);
                     return (
@@ -327,7 +327,7 @@ export default function SuperAdminFeatures() {
                   <div style={{ fontWeight: 700, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--duga-muted)", marginBottom: 10 }}>
                     {group}
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))", gap: 10, alignItems: "start" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))", gap: 10, alignItems: "start" }}>
                     {features.map((f) => {
                       const off = disabled.has(f.id);
                       return (
@@ -401,7 +401,7 @@ export default function SuperAdminFeatures() {
                   <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 12 }}>
                     Master switches that apply to the whole school regardless of role.
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))", gap: 10, alignItems: "start" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 1fr))", gap: 10, alignItems: "start" }}>
                     {subs.map((s) => {
                       const off = disabledSubs.has(s.id);
                       return (

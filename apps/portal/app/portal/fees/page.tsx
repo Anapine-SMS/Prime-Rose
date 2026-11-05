@@ -627,7 +627,7 @@ export default function FeesPage() {
       )}
 
       {role === "PARENT" && byChild && byChild.length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 14, marginBottom: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 14, marginBottom: 20 }}>
           {byChild.map((c) => (
             <Card key={c.studentId} title={c.name}>
               {c.invoiceCount === 0 ? (
@@ -645,7 +645,7 @@ export default function FeesPage() {
       )}
 
       {summary && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginBottom: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: 14, marginBottom: 20 }}>
           <Stat label={role === "PARENT" || role === "STUDENT" ? "Other fees billed" : "Other fees billed"} value={naira(summary.total)} />
           {paymentRecordsVisible && (
             <Stat label={role === "STUDENT" || role === "PARENT" ? "Total paid" : "Collected"} value={naira(summary.paid)} tone="success" />

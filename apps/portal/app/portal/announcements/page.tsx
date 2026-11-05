@@ -228,7 +228,7 @@ export default function AnnouncementsPage() {
           <Field label="Message" required>
             <Textarea rows={5} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder="Write the announcement…" />
           </Field>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div className="duga-form-grid" style={{ display: "grid", gap: 12 }}>
             <Field label="Audience" required>
               <Select value={form.audience} onChange={(e) => setForm({ ...form, audience: e.target.value })}>
                 <option value="EVERYONE">Everyone</option>

@@ -174,7 +174,7 @@ export default function PromoteStudentsPage() {
         <div style={{ display: "grid", gap: 18 }}>
           <Card title="1. Choose sessions">
             {sessions.length < 2 && <Alert tone="warning">Add the next academic session under Classes → Sessions to promote students.</Alert>}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div className="duga-form-grid" style={{ display: "grid", gap: 12 }}>
               <Field label="From session (current)" required>
                 <Select value={fromSessionId} onChange={(e) => { setFromSessionId(e.target.value); setPlan(null); }}>
                   <option value="">Select…</option>
@@ -223,7 +223,7 @@ export default function PromoteStudentsPage() {
                           This is the highest level in {cls.section}. There&apos;s no automatic next class — students here will keep their current class assignment unless marked to repeat below. Handle graduating students separately.
                         </Alert>
                       ) : (
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
+                        <div className="duga-form-grid" style={{ display: "grid", gap: 10, marginBottom: 10 }}>
                           <Field label="Promote to level">
                             <Select value={row.targetLevelId} onChange={(e) => updateRow(cls.id, { targetLevelId: e.target.value })}>
                               {sectionLevels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}

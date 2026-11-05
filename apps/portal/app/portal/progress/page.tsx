@@ -67,7 +67,7 @@ export default function ProgressPage() {
       <PageHeader title={title} subtitle={subtitle} />
 
       {data.sections.classes && !isBursar && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginBottom: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: 14, marginBottom: 20 }}>
           {isTeacher ? (
             <>
               <Stat label="My students" value={formatNumber(data.classes.studentCount)} />
@@ -95,7 +95,7 @@ export default function ProgressPage() {
       )}
 
       {isBursar && data.fees && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginBottom: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: 14, marginBottom: 20 }}>
           <Stat label="Billed" value={naira(data.fees.summary.total)} />
           <Stat label="Collected" value={naira(data.fees.summary.paid)} />
           <Stat label="Outstanding" value={naira(data.fees.summary.balance)} />
@@ -105,7 +105,7 @@ export default function ProgressPage() {
 
       {isTeacher && data.myClasses.length > 0 && (
         <Card title="My classes" style={{ marginBottom: 18 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))", gap: 10 }}>
             {data.myClasses.map((c) => (
               <div key={c.id} style={{ border: "1px solid var(--duga-border)", borderRadius: 10, padding: "10px 12px" }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}>{c.name}</div>
@@ -121,7 +121,7 @@ export default function ProgressPage() {
           {data.subjects.length === 0 ? (
             <EmptyState title="No subject results yet" hint="Scores appear once results are published for your classes." />
           ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 10 }}>
               {data.subjects.map((s) => (
                 <div key={s.id} style={{ border: "1px solid var(--duga-border)", borderRadius: 10, padding: "10px 12px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
@@ -140,7 +140,7 @@ export default function ProgressPage() {
         </Card>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))", gap: 18 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: 18 }}>
         {data.fees && (
           <Card title="Fees collected (last 6 months)">
             <BarChart points={data.fees.series} color="var(--duga-success, #1a8754)" format={naira} />

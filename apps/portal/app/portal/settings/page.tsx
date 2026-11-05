@@ -242,11 +242,11 @@ export default function SettingsPage() {
   return (
     <div>
       <PageHeader title="School settings" subtitle="Manage school profile, academic terms, calendar and restrictions." />
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 18 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 18 }}>
         <div>
           <Card title="School profile">
             <Field label="School logos" hint="Upload each section’s logo for ID and report cards.">
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: 12 }}>
                 {(["PRIMARY", "SECONDARY"] as const).map((section) => {
                   const label = section === "PRIMARY" ? "Prime Rose" : "Unicorn Cosmopolitan";
                   const logoUrl = sectionLogos[section];
@@ -276,7 +276,7 @@ export default function SettingsPage() {
             <Field label="Email"><Input value={form.email ?? ""} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
             <Field label="Address"><Input value={form.address ?? ""} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
             <div style={{ fontSize: 13, color: "var(--duga-muted)", margin: "12px 0 8px" }}>Set the school location for staff geofenced attendance. Allow location access on staff devices.</div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div className="duga-form-grid" style={{ display: "grid", gap: 10 }}>
               <Field label="School latitude"><Input type="number" step="any" min="-90" max="90" value={form.gpsLat ?? ""} onChange={(e) => setForm({ ...form, gpsLat: e.target.value })} placeholder="e.g. 6.5244" /></Field>
               <Field label="School longitude"><Input type="number" step="any" min="-180" max="180" value={form.gpsLng ?? ""} onChange={(e) => setForm({ ...form, gpsLng: e.target.value })} placeholder="e.g. 3.3792" /></Field>
             </div>
@@ -288,7 +288,7 @@ export default function SettingsPage() {
             <div style={{ fontSize: 13.5, color: "var(--duga-ink-2)", marginBottom: 12 }}>
               Which days of the week are school days? Holidays are closed days for the whole school.
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(120px,1fr))", gap: 8, marginBottom: 14 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 120px), 1fr))", gap: 8, marginBottom: 14 }}>
               {DAYS.map((d) => (
                 <button
                   key={d.key}
@@ -607,7 +607,7 @@ export default function SettingsPage() {
         <Field label="Name (optional)">
           <Input value={termForm.name ?? ""} onChange={(e) => setTermForm({ ...termForm, name: e.target.value })} placeholder="Defaults to First/Second/Third Term" />
         </Field>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <div className="duga-form-grid" style={{ display: "grid", gap: 10 }}>
           <Field label="Start date (optional)" hint="Drives installment due dates and printed report cards.">
             <Input type="date" value={termForm.startDate ?? ""} onChange={(e) => setTermForm({ ...termForm, startDate: e.target.value })} />
           </Field>
@@ -629,7 +629,7 @@ export default function SettingsPage() {
           <Alert tone="info">
             Installment plans prorate due dates across this range, and printed report cards show it as &quot;This Term Ends On&quot; / &quot;Next Term Begins On&quot;.
           </Alert>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <div className="duga-form-grid" style={{ display: "grid", gap: 10 }}>
             <Field label="Start date">
               <Input type="date" value={datesForm.startDate} onChange={(e) => setDatesForm({ ...datesForm, startDate: e.target.value })} />
             </Field>

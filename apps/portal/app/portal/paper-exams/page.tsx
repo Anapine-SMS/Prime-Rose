@@ -483,7 +483,7 @@ export default function PaperExamsPage() {
               </Select>
             </Field>
           )}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 10 }}>
             <Field label="Title" required><Input value={examForm.title} onChange={(e) => setExamForm({ ...examForm, title: e.target.value })} placeholder="e.g. First Term Exam" /></Field>
             <Field label="Component" required hint='Must match a component your school uses, e.g. "Exam".'>
               <Input value={examForm.component} onChange={(e) => setExamForm({ ...examForm, component: e.target.value })} />

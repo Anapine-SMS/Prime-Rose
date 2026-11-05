@@ -283,7 +283,7 @@ async function openResults(c: Cbt) {
       ) : items.length === 0 ? (
         <EmptyState title="No CBT exams yet" hint="Create one using the New CBT button." />
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(340px,1fr))", gap: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 340px), 1fr))", gap: 16 }}>
           {items.map((c) => {
             const targeted = Array.isArray(c.targetStudentIds) ? (c.targetStudentIds as string[]) : [];
             return (
@@ -341,7 +341,7 @@ async function openResults(c: Cbt) {
           <Field label="Instructions (shown to students)">
             <Textarea rows={2} value={form.instruction ?? ""} onChange={(e) => setForm({ ...form, instruction: e.target.value })} />
           </Field>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))", gap: 10 }}>
             <Field label="Duration (min)">
               <Input type="number" value={form.durationMinutes ?? ""} onChange={(e) => setForm({ ...form, durationMinutes: e.target.value })} placeholder="30" />
             </Field>

@@ -153,7 +153,7 @@ export default function FamilyCornerPage() {
     </div>
 
     {loading ? <Spinner size={28} /> : filtered.length === 0 ? <EmptyState title="Nothing here yet" hint={isManager ? "Add a post to get started." : "Check back soon for new posts."} /> :
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))", gap: 16 }}>
         {filtered.map((item) => <Card key={item.id} className="classes-card">
           {item.imageUrl && <img src={item.imageUrl} alt={item.title} style={{ width: "100%", height: 150, objectFit: "cover", borderRadius: 8, marginBottom: 10 }} />}
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}><Badge tone="accent">{categoryIcon(item.category)} {categoryLabel(item.category)}</Badge>{isManager && !item.isPublished && <Badge tone="neutral">Draft</Badge>}</div>

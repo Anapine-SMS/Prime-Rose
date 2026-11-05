@@ -173,7 +173,7 @@ export default function PayrollPage() {
 
     <Modal open={!!deductStaff} onClose={() => setDeductStaff(null)} title={deductStaff ? `Deductions — ${deductStaff.firstName} ${deductStaff.lastName}` : ""}>
       <Alert tone="info">Record a one-off deduction for the selected month.</Alert>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
+      <div className="duga-form-grid" style={{ display: "grid", gap: 10, marginTop: 10 }}>
         <Field label="Month"><Input type="month" value={deductForm.month} onChange={e => setDeductForm({ ...deductForm, month: e.target.value })} /></Field>
         <Field label="Amount (₦)"><Input type="number" min={0} value={deductForm.amount} onChange={e => setDeductForm({ ...deductForm, amount: e.target.value })} /></Field>
       </div>

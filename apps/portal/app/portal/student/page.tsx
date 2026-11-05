@@ -53,7 +53,7 @@ export default function StudentHomePage() {
     <div>
       <PageHeader title="My Home" subtitle="Welcome back! Here is what is happening in your class today." />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 14, marginBottom: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: 14, marginBottom: 20 }}>
         <Stat label="My subjects" value={data.classSubjects?.length ?? 0} hint="across my class" />
         <Stat label="Assignments to do" value={dueAssignments} tone="info" hint="awaiting my work" />
         <Stat label="CBT exams" value={openTests.length} tone="warning" hint="available now" />

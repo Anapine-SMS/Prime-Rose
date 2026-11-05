@@ -284,7 +284,7 @@ function ApplicationFormEditor({ fields, onChange }: { fields: ApplicationFieldD
               <Field label="Label">
                 <Input value={f.label} onChange={(e) => set(i, { label: e.target.value })} />
               </Field>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 10 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: 10 }}>
                 <Field label="Type">
                   <Select value={f.type} onChange={(e) => set(i, { type: e.target.value as ApplicationFieldType })} disabled={f.builtin}>
                     {FIELD_TYPE_OPTIONS.map((t) => (
