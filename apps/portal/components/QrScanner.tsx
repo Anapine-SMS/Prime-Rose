@@ -24,6 +24,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraAttempt, setCameraAttempt] = useState(0);
   const [readerStatus, setReaderStatus] = useState("Starting camera and ID reader…");
   const [zoom, setZoom] = useState(1);
   const [zoomRange, setZoomRange] = useState<{ min: number; max: number; step: number } | null>(null);
@@ -136,7 +137,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
           void ocrWorker.recognize(ocrCanvas).then(({ data }) => {
             if (!cancelled) {
               const admissionNumber = admissionNumberFromText(data.text);
-              if (admissionNumber && data.confidence >= 50) {
+              if (admissionNumber && data.confidence >= 25) {
                 ocrMisses = 0;
                 // A very clear ID is enough on one pass. Fuzzier captures need
                 // a second matching frame to guard against OCR cross-reads.
@@ -244,7 +245,12 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
       const video = videoRef.current;
       if (video) {
         video.srcObject = media;
-        await video.play().catch(() => undefined);
+        try {
+          await video.play();
+        } catch (error) {
+          if (!cancelled) setCameraError(`Camera preview did not start: ${(error as Error).message}`);
+          return;
+        }
       }
       if (!numberReaderReady && !numberReaderFailed) setReaderStatus("Camera ready — preparing the printed ID reader…");
       raf = requestAnimationFrame(tick);
@@ -259,7 +265,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
       stream?.getTracks().forEach((track) => track.stop());
       if (ocrWorker) void ocrWorker.terminate();
     };
-  }, [active]);
+  }, [active, cameraAttempt]);
 
   async function updateZoom(value: number) {
     setZoom(value);
@@ -279,7 +285,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
         <div role="status" aria-live="polite" style={{ position: "absolute", left: 8, bottom: 8, margin: 0, width: "fit-content", maxWidth: "calc(100% - 16px)", borderRadius: 999, padding: "6px 10px", background: "rgba(17,24,39,0.82)", color: "#fff", fontSize: 11, textAlign: "center" }}>
           {readerStatus}
         </div>
-        {cameraError && <div style={{ position: "absolute", inset: 0, background: "rgba(17,24,39,0.92)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, fontSize: 13, textAlign: "center" }}>Camera error: {cameraError}. You can still use the admission number field below.</div>}
+        {cameraError && <div style={{ position: "absolute", inset: 0, background: "rgba(17,24,39,0.92)", color: "#fff", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, padding: 16, fontSize: 13, textAlign: "center" }}><span>Camera error: {cameraError}. You can still use the admission number field below.</span><button type="button" onClick={() => setCameraAttempt((attempt) => attempt + 1)} style={{ border: "1px solid rgba(255,255,255,.8)", background: "transparent", color: "#fff", borderRadius: 8, padding: "7px 12px", cursor: "pointer" }}>Retry camera</button></div>}
       </div>
       {zoomRange && (
         <label style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8, fontSize: 12.5, color: "var(--duga-muted)" }}>
