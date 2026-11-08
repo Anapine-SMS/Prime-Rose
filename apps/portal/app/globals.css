@@ -1900,7 +1900,16 @@ body {
 
 /* Shared page/editor layouts: zero minimum tracks allow long labels to wrap. */
 .portal-books-layout { grid-template-columns: 280px minmax(0, 1fr); }
-.portal-subject-assignment-row { grid-template-columns: auto minmax(0, 1fr) 180px; }
+.portal-subject-assignment-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding: 8px;
+  border-bottom: 1px solid var(--duga-border);
+}
+.portal-subject-assignment-row > label { min-width: 0; overflow-wrap: anywhere; }
+.portal-subject-assignment-row > label input { flex: 0 0 auto; }
+.portal-subject-assignment-row:last-child { border-bottom: 0; }
+.portal-gate-manual { display: flex; gap: 10px; margin-top: 14px; }
+.portal-gate-manual input { flex: 1; min-width: 0; font-size: 16px; }
 .portal-timetable-editor-row { grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr) auto; }
 .portal-body .duga-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .portal-body .duga-form-grid > *, .portal-body .duga-field { min-width: 0; max-width: 100%; }
@@ -1914,6 +1923,7 @@ body {
 }
 @media (max-width: 560px) {
   .portal-body .duga-form-grid, .portal-subject-assignment-row { grid-template-columns: minmax(0, 1fr); }
+  .portal-gate-manual { flex-direction: column; }
   .portal-body .duga-modal-backdrop { padding: 8px !important; }
   .portal-body .duga-modal { max-height: calc(100vh - 16px) !important; }
   .portal-body .duga-modal .duga-card__body { padding: 14px; }

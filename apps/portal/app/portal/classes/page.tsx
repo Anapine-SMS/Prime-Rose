@@ -99,7 +99,6 @@ export default function ClassesPage() {
   const [saving, setSaving] = useState(false);
   const [assignTarget, setAssignTarget] = useState<ClassGroup | null>(null);
   const [assignSection, setAssignSection] = useState<string>("");
-  const [assignClassGroupIds, setAssignClassGroupIds] = useState<string[]>([]);
   const [assignSubjectIds, setAssignSubjectIds] = useState<string[]>([]);
   const [assignTeachers, setAssignTeachers] = useState<Record<string, string>>({});
   const [shownSubjects, setShownSubjects] = useState<Record<string, boolean>>({});
@@ -136,9 +135,6 @@ export default function ClassesPage() {
   const assignableSubjects = assignTarget
     ? subjects.filter((s) => s.section.trim().toLocaleLowerCase() === assignTarget.level.section.trim().toLocaleLowerCase())
     : subjects;
-  const assignableClasses = assignTarget
-    ? classes.filter((c) => c.level.section.trim().toLocaleLowerCase() === assignTarget.level.section.trim().toLocaleLowerCase() && c.session.id === assignTarget.session.id)
-    : [];
   const teachersFor = (schoolSection: string) => teachers.filter((teacher) =>
     teacher.sections.some((sectionName) => sectionName.trim().toLocaleLowerCase() === schoolSection.trim().toLocaleLowerCase()),
   );
@@ -298,11 +294,9 @@ export default function ClassesPage() {
   async function assignSubject() {
     if (!assignTarget) return;
     if (assignSubjectIds.length === 0) return alert("Choose at least one subject");
-    if (assignClassGroupIds.length === 0) return alert("Choose at least one class");
     try {
-      await api(`classes/${assignTarget.id}/assignSubject`, { method: "POST", body: { subjectIds: assignSubjectIds, classGroupIds: assignClassGroupIds, teachers: assignTeachers } });
+      await api(`classes/${assignTarget.id}/assignSubject`, { method: "POST", body: { subjectIds: assignSubjectIds, teachers: assignTeachers } });
       setAssignTarget(null);
-      setAssignClassGroupIds([]);
       setAssignSubjectIds([]);
       setAssignTeachers({});
       load();
@@ -538,7 +532,7 @@ export default function ClassesPage() {
                                   <Button size="sm" variant={shownSubjects[c.id] ? "ghost" : "outline"} onClick={() => setShownSubjects((prev) => ({ ...prev, [c.id]: !prev[c.id] }))}>
                                     Subjects ({c.classSubjects?.length ?? 0})
                                   </Button>
-                                  <Button size="sm" variant="outline" onClick={() => { setAssignTarget(c); setAssignSection(c.level.section); setAssignClassGroupIds([c.id]); setAssignSubjectIds((c.classSubjects ?? []).map((cs) => cs.subject?.id ?? "").filter(Boolean)); setAssignTeachers(Object.fromEntries((c.classSubjects ?? []).map((cs) => [cs.subject?.id ?? "", cs.teacher?.id ?? ""]).filter(([id]) => id))); }}>Assign subject</Button>
+                                  <Button size="sm" variant="outline" onClick={() => { setAssignTarget(c); setAssignSection(c.level.section); setAssignSubjectIds((c.classSubjects ?? []).map((cs) => cs.subject?.id ?? "").filter(Boolean)); setAssignTeachers(Object.fromEntries((c.classSubjects ?? []).map((cs) => [cs.subject?.id ?? "", cs.teacher?.id ?? ""]).filter(([id]) => id))); }}>Assign subject</Button>
                                   <Button size="sm" variant="outline" onClick={() => openEditClass(c)}>Edit</Button>
                                   <Button size="sm" variant="danger" onClick={() => deleteClass(c)} title={`Delete ${c.level.name} ${c.name}`}>Delete</Button>
                                 </div>
@@ -788,21 +782,7 @@ export default function ClassesPage() {
           {subjects.length > 0 && assignableSubjects.length === 0 && <Alert tone="warning">No {assignTarget?.level.section.toLowerCase()} subjects yet — create one with the &quot;Add subject&quot; button first.</Alert>}
         </div>
         <Alert tone="info">{assignTarget?.level.section ?? "Selected"} subjects only. Teachers assigned to this section are available; assigning a subject here also adds it to the teacher&apos;s teaching subjects.</Alert>
-        <Field label="Classes to assign these subjects to" required hint="Choose one or more classes in this section and school year. Each selected subject and its teacher will be assigned to every selected class.">
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 180, overflowY: "auto", border: "1px solid var(--duga-border)", borderRadius: 8, padding: 8 }}>
-            {assignableClasses.map((c) => {
-              const checked = assignClassGroupIds.includes(c.id);
-              return (
-                <label key={c.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, cursor: "pointer" }}>
-                  <input type="checkbox" checked={checked} onChange={() => setAssignClassGroupIds((ids) => checked ? ids.filter((id) => id !== c.id) : [...ids, c.id])} />
-                  <span>{c.level.name} {c.name}</span>
-                </label>
-              );
-            })}
-            {assignableClasses.length === 0 && <span style={{ color: "var(--duga-muted)", fontSize: 13 }}>No classes found for this section and session.</span>}
-          </div>
-        </Field>
-        <Field label="Subjects" required hint="Select subjects and assign a teacher to each.">
+        <Field label="Subjects" required hint="Choose the subjects this class takes and a teacher for each.">
           <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 260, overflowY: "auto", border: "1px solid var(--duga-border)", borderRadius: 8, padding: 8 }}>
             {assignableSubjects.map((s) => {
               const checked = assignSubjectIds.includes(s.id);
@@ -833,7 +813,7 @@ export default function ClassesPage() {
         </Field>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
           <Button variant="ghost" onClick={() => setAssignTarget(null)}>Cancel</Button>
-          <Button onClick={assignSubject} disabled={assignSubjectIds.length === 0 || assignClassGroupIds.length === 0}>Assign {assignSubjectIds.length > 0 ? `${assignSubjectIds.length} subject${assignSubjectIds.length === 1 ? "" : "s"} to ${assignClassGroupIds.length} class${assignClassGroupIds.length === 1 ? "" : "es"}` : ""}</Button>
+          <Button onClick={assignSubject} disabled={assignSubjectIds.length === 0}>Save class subjects</Button>
         </div>
       </Modal>
 

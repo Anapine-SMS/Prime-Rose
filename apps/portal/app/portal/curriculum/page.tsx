@@ -1,5 +1,7 @@
 "use client";
 
+import { MAX_SCHEME_BYTES, MAX_SCHEME_MB } from "@/lib/scheme-upload";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader, Card, Select, Alert, Spinner, EmptyState, Badge, Button, Modal, Field, Input, Textarea, Tabs, Table, Icon } from "@duga/ui";
 import { api } from "@/lib/client/api";
@@ -240,8 +242,8 @@ export default function CurriculumPage() {
   async function upload(file: File | undefined) {
     if (!file) return;
     const maxSchemeUploadBytes = 20 * 1024 * 1024;
-    if (file.size > maxSchemeUploadBytes) {
-      setError("Scheme PDFs must be 20 MB or smaller.");
+    if (file.size > MAX_SCHEME_BYTES) {
+      setError(`Scheme PDFs must be ${MAX_SCHEME_MB} MB or smaller.`);
       return;
     }
     setUploading(true);
@@ -290,13 +292,13 @@ export default function CurriculumPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "complete", id: prepare.data.id }),
       });
-      const complete = await completeResponse.json().catch(() => null) as { ok?: boolean; error?: string; data?: { url: string } } | null;
+      const complete = await completeResponse.json().catch(() => null) as { ok?: boolean; error?: string; data?: { id: string; url: string } } | null;
       if (!completeResponse.ok || !complete?.ok || !complete.data?.url) {
         throw new Error(complete?.error || "Could not confirm the PDF upload. Please retry.");
       }
       const result = await api<{ chunks: number }>("scheme/ingest", {
         method: "POST",
-        body: { url: complete.data.url, title: uploadTitle || file.name, section: uploadSection },
+        body: { uploadId: complete.data.id, title: uploadTitle || file.name, section: uploadSection },
       });
       setUploadMessage(`Uploaded — found ${result.chunks} curriculum section(s).`);
       setUploadTitle("");
@@ -366,7 +368,7 @@ export default function CurriculumPage() {
                 <Input value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} placeholder="e.g. NERDC Primary Scheme of Work 2026" />
               </Field>
             </div>
-            <Field label="PDF file" hint="Up to 20 MB. Upload one complete PDF at a time.">
+            <Field label="PDF file" hint={`Up to ${MAX_SCHEME_MB} MB. Upload one complete PDF at a time.`}>
               <input ref={fileRef} type="file" accept="application/pdf" disabled={uploading} onChange={(e) => upload(e.target.files?.[0])} />
             </Field>
             {uploading && (

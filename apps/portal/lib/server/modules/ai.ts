@@ -58,6 +58,7 @@ function sleep(ms: number): Promise<void> {
 // passing user request doesn't need to fall all the way back to the lower
 // quality OpenRouter model just because Google's servers were briefly busy.
 async function generateGemini(system: string, prompt: string | ChatTurn[], temperature: number, maxTokens: number): Promise<string> {
+  if (!geminiAvailable()) throw new Error("Lesson generation requires GOOGLE_API_KEY on the server.");
   const turns: ChatTurn[] = typeof prompt === "string" ? [{ role: "user", content: prompt }] : prompt;
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },
@@ -70,9 +71,10 @@ async function generateGemini(system: string, prompt: string | ChatTurn[], tempe
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) await sleep(500 * attempt);
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent?key=${GOOGLE_API_KEY}`, {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": GOOGLE_API_KEY },
+        signal: AbortSignal.timeout(40_000),
         body,
       });
       if (!res.ok) {
@@ -89,7 +91,8 @@ async function generateGemini(system: string, prompt: string | ChatTurn[], tempe
       }
       const data = await res.json();
       const parts = data?.candidates?.[0]?.content?.parts ?? [];
-      const text = parts.map((p: { text?: string }) => p.text ?? "").join("").trim();
+      const text = parts.map((p: { text?: string; thought?: boolean }) => p.thought ? "" : p.text ?? "").join("").trim();
+      if (data?.candidates?.[0]?.finishReason === "MAX_TOKENS") throw new Error("Gemini reached its response limit. Try a narrower lesson topic.");
       if (!text) throw new Error("Gemini returned an empty reply.");
       return text;
     } catch (e) {
@@ -123,10 +126,11 @@ export async function embedTexts(texts: string[]): Promise<number[][]> {
   for (let i = 0; i < texts.length; i += 100) {
     const batch = texts.slice(i, i + 100);
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_EMBEDDING_MODEL}:batchEmbedContents?key=${GOOGLE_API_KEY}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_EMBEDDING_MODEL}:batchEmbedContents`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": GOOGLE_API_KEY },
+        signal: AbortSignal.timeout(30_000),
         body: JSON.stringify({
           requests: batch.map((text) => ({
             model: `models/${GEMINI_EMBEDDING_MODEL}`,
@@ -186,6 +190,7 @@ async function generateImageCloudflare(prompt: string): Promise<string> {
       "Content-Type": "application/json",
       Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
     },
+    signal: AbortSignal.timeout(30_000),
     body: JSON.stringify({ prompt }),
   });
   if (!res.ok) {
@@ -196,7 +201,9 @@ async function generateImageCloudflare(prompt: string): Promise<string> {
   const b64 = data?.result?.image;
   if (typeof b64 !== "string" || !b64) throw new Error("Cloudflare returned no image data");
   const buffer = Buffer.from(b64, "base64");
-  const { url } = await uploadPublicFile({ folder: "ai-images", name: `${crypto.randomUUID()}.jpg`, mime: "image/jpeg", buffer });
+  const { default: sharp } = await import("sharp");
+  const jpeg = await sharp(buffer).jpeg({ quality: 88 }).toBuffer();
+  const { url } = await uploadPublicFile({ folder: "ai-images", name: `${crypto.randomUUID()}.jpg`, mime: "image/jpeg", buffer: jpeg });
   return url;
 }
 
@@ -698,7 +705,7 @@ export const aiModule: Module = {
         // so the budget needs real headroom beyond the note's own length or
         // a long note (especially now with sub-headings) can get cut off
         // mid-sentence.
-        const reply = await generate(system, prompt, 0.7, 7000);
+        const reply = await generateGemini(system, prompt, 0.7, 7000);
         const { content, illustrations } = extractIllustrations(reply);
         return { reply: content, grounded: false, illustrations };
       }
@@ -714,7 +721,7 @@ export const aiModule: Module = {
           "than just restating it." +
           structureInstruction(false) + audienceInstruction + lengthInstruction + illustrationInstruction + formatInstruction;
         const prompt = `Textbook excerpt:\n${textbookExcerpt}\n\n---\nWrite a student-facing lesson note for Subject: ${subject}${level ? `, Level/Class: ${level}` : ""}${week ? `, Week ${week}` : ""}${topic ? `, Topic: ${topic}` : " — pick the most relevant part of the excerpt above"}.`;
-        const reply = await generate(system, prompt, 0.6, 7000);
+        const reply = await generateGemini(system, prompt, 0.6, 7000);
         const { content, illustrations } = extractIllustrations(reply);
         return { reply: content, grounded: true, illustrations, sections: textbookMatches.map((m) => ({ subjectName: m.subjectName, levelName: m.levelName, term: null })) };
       }
@@ -735,7 +742,7 @@ export const aiModule: Module = {
         (textbookExcerpt ? `\n\n---\nTextbook excerpt:\n${textbookExcerpt}` : "") +
         `\n\n---\nWrite a student-facing lesson note for Subject: ${subject}${level ? `, Level/Class: ${level}` : ""}${week ? `, Week ${week}` : ""}${topic ? `, Topic: ${topic}` : " — pick the most relevant week/topic from the excerpt above"}.`;
       // Same reasoning-overhead headroom as the ungrounded path above.
-      const reply = await generate(system, prompt, 0.6, 7000);
+      const reply = await generateGemini(system, prompt, 0.6, 7000);
       // The model sometimes ignores the strict-grounding instruction above
       // and apologizes in prose instead of the NOT_FOUND_IN_SCHEME marker —
       // catch that free-text refusal too so it never lands in a note's

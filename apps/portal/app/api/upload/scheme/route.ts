@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
+import { MAX_SCHEME_BYTES, MAX_SCHEME_MB } from "@/lib/scheme-upload";
 import { assertPermission } from "@duga/core";
 import { checkRateLimit, prisma, requireSession } from "@duga/core/server";
 import { clientErrorMessage, rejectCrossSite } from "@/lib/server/requestGuard";
@@ -7,15 +8,13 @@ import { createDirectUpload, getDirectUploadSize, removeFile } from "@/lib/serve
 
 export const runtime = "nodejs";
 
-const MAX_SCHEME_BYTES = 20 * 1024 * 1024;
-
 export async function POST(request: NextRequest) {
   const crossSite = rejectCrossSite(request);
   if (crossSite) return crossSite;
 
   try {
     const session = await requireSession();
-    assertPermission(session.user.role, "settings:manage");
+    assertPermission(session.user.role, "curriculum:manage");
     const body = await request.json();
 
     if (body?.action === "prepare") {
@@ -25,7 +24,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: false, error: "Only PDF files are allowed." }, { status: 400 });
       }
       if (!Number.isSafeInteger(size) || size < 1 || size > MAX_SCHEME_BYTES) {
-        return NextResponse.json({ ok: false, error: "Scheme PDFs must be 20 MB or smaller." }, { status: 400 });
+        return NextResponse.json({ ok: false, error: `Scheme PDFs must be ${MAX_SCHEME_MB} MB or smaller.` }, { status: 400 });
       }
 
       const rl = checkRateLimit(`upload:scheme:${session.user.id}`, 20, 5 * 60_000);
@@ -63,10 +62,11 @@ export async function POST(request: NextRequest) {
           id,
           schoolId: session.user.schoolId,
           uploadedByUserId: session.user.id,
-          purpose: { in: ["scheme-pending-r2", "scheme-pending-supabase"] },
+          purpose: { in: ["scheme", "scheme-pending-r2", "scheme-pending-supabase"] },
         },
       });
       if (!upload) return NextResponse.json({ ok: false, error: "Upload session not found. Please retry the upload." }, { status: 404 });
+      if (upload.purpose === "scheme") return NextResponse.json({ ok: true, data: { id: upload.id, url: upload.url } });
 
       const provider = upload.purpose === "scheme-pending-r2" ? "r2" : "supabase";
       let actualSize: number | null = null;
@@ -75,7 +75,10 @@ export async function POST(request: NextRequest) {
       } catch {
         actualSize = null;
       }
-      if (actualSize !== upload.size) {
+      if (actualSize === null) {
+        return NextResponse.json({ ok: false, error: "Storage could not confirm the PDF. Please try again." }, { status: 503 });
+      }
+      if (actualSize !== upload.size || actualSize > MAX_SCHEME_BYTES) {
         await removeFile(upload.key).catch(() => undefined);
         await prisma.fileUpload.delete({ where: { id: upload.id } });
         return NextResponse.json({ ok: false, error: "The PDF did not finish uploading. Please try again." }, { status: 400 });

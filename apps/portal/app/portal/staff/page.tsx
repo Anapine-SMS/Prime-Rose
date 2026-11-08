@@ -377,7 +377,7 @@ export default function StaffPage() {
             <div className="staff-subject-picker">
               <div className="staff-subject-picker__heading">
                 <span>Teaching subjects</span>
-                <small>Select one or more subjects for this teacher.</small>
+                <small>Record the subjects this teacher can teach. To assign them to a specific class, open that class in Classes.</small>
               </div>
               {subjects.length === 0 ? <Alert tone="warning">Add subjects in Classes first.</Alert> : (
                 <div className="staff-subject-picker__grid">

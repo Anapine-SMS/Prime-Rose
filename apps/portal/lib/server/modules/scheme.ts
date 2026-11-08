@@ -3,6 +3,7 @@ import { hasPermission, type Role } from "@duga/core";
 import type { Module } from ".";
 import { can, str, parentLinksWhere, resolveSection } from "../helpers";
 import { parseSchemeText } from "../schemeParser";
+import { MAX_SCHEME_BYTES } from "@/lib/scheme-upload";
 import { generate } from "./ai";
 
 // Tolerant of "JSS 1" vs "JSS1" / "Primary 4" vs "PRIMARY4" style mismatches
@@ -174,15 +175,43 @@ export const schemeModule: Module = {
     ingest: async (ctx) => {
       can(ctx, "curriculum:manage");
       const schoolId = ctx.session.user.schoolId;
-      const url = str(ctx.body.url);
+      const uploadId = str(ctx.body.uploadId);
+      const legacyUrl = str(ctx.body.url);
       const title = str(ctx.body.title) ?? "Scheme of work";
       const section = str(ctx.body.section);
-      if (!url) throw new Error("url required — upload the PDF first via /api/upload?purpose=scheme");
+      if (!uploadId && !legacyUrl) throw new Error("Upload the PDF first.");
       if (!section) throw new Error("section required");
 
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`Could not download the uploaded file (${res.status})`);
-      const buffer = Buffer.from(await res.arrayBuffer());
+      const upload = await prisma.fileUpload.findFirst({
+        where: {
+          schoolId, uploadedByUserId: ctx.session.user.id, purpose: "scheme",
+          ...(uploadId ? { id: uploadId } : { url: legacyUrl }),
+        },
+        select: { url: true, size: true },
+      });
+      if (!upload || upload.size == null || upload.size < 1 || upload.size > MAX_SCHEME_BYTES) {
+        throw new Error("Upload a PDF of up to 25 MB before parsing.");
+      }
+      const url = upload.url;
+      const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
+      if (!res.ok || !res.body) throw new Error(`Could not download the uploaded PDF (${res.status})`);
+      const reader = res.body.getReader();
+      const buffer = Buffer.alloc(upload.size);
+      let size = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (size + value.byteLength > buffer.length) throw new Error("The stored PDF exceeds its recorded upload size.");
+          buffer.set(value, size);
+          size += value.byteLength;
+        }
+      } finally {
+        await reader.cancel().catch(() => undefined);
+      }
+      if (size !== upload.size || !buffer.subarray(0, 1024).includes(Buffer.from("%PDF-"))) {
+        throw new Error("The uploaded file is incomplete or is not a PDF.");
+      }
 
       // pdfjs-dist expects browser geometry globals even when it is only
       // extracting text. Some serverless Node runtimes do not provide them,
@@ -194,33 +223,34 @@ export const schemeModule: Module = {
       pdfGlobals.Path2D ??= canvas.Path2D;
       const { PDFParse } = await import("pdf-parse");
       const pdf = new PDFParse({ data: new Uint8Array(buffer) });
-      const parsed = await pdf.getText();
-      await pdf.destroy();
+      const parsed = await pdf.getText().finally(() => pdf.destroy());
       const pagedText = parsed.pages.map((p) => `\n\n===== PAGE ${p.num} =====\n${stripNulBytes(p.text)}`).join("");
       const subjects = await prisma.subject.findMany({ where: { schoolId }, select: { name: true } });
       const rawChunks = parseSchemeText(pagedText, subjects.map((subject) => subject.name).sort((a, b) => b.length - a.length));
-      if (rawChunks.length === 0) throw new Error("Couldn't find any recognizable curriculum sections in this PDF");
+      if (rawChunks.length === 0) {
+        if (!parsed.pages.some((page) => page.text.trim())) {
+          throw new Error("This PDF has no selectable text. Upload a text PDF or run OCR on the scan first.");
+        }
+        throw new Error("No curriculum sections found. Check that the PDF has subject, class and term headings.");
+      }
 
       // Forward-fill a missing level tag from the nearest earlier chunk that
       // had one — the doc's very first subject under a level heading often
       // doesn't repeat the level name in its own header line.
       let lastLevel: string | null = null;
-      const scheme = await prisma.schemeOfWork.create({
-        data: { schoolId, section, title, fileUrl: url, uploadedByUserId: ctx.session.user.id },
+      const chunks = rawChunks.map((c) => {
+        if (c.levelName) lastLevel = c.levelName;
+        return {
+          levelName: c.levelName ?? lastLevel,
+          subjectName: c.subjectName,
+          term: c.term,
+          text: normalizeSchemeText(c.text),
+          pageStart: c.pageStart,
+          pageEnd: c.pageEnd,
+        };
       });
-      await prisma.schemeOfWorkChunk.createMany({
-        data: rawChunks.map((c) => {
-          if (c.levelName) lastLevel = c.levelName;
-          return {
-            schemeId: scheme.id,
-            levelName: c.levelName ?? lastLevel,
-            subjectName: c.subjectName,
-            term: c.term,
-            text: normalizeSchemeText(c.text).slice(0, MAX_CHUNK_CHARS),
-            pageStart: c.pageStart,
-            pageEnd: c.pageEnd,
-          };
-        }),
+      const scheme = await prisma.schemeOfWork.create({
+        data: { schoolId, section, title, fileUrl: url, uploadedByUserId: ctx.session.user.id, chunks: { createMany: { data: chunks } } },
       });
 
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "scheme.uploaded", entityType: "SchemeOfWork", entityId: scheme.id, meta: { title, section, chunks: rawChunks.length } });
@@ -471,10 +501,9 @@ export async function findSchemeChunks(schoolId: string, opts: { levelName?: str
     const subjectOk = !subject || normalize(c.subjectName).includes(subject) || subject.includes(normalize(c.subjectName));
     return levelOk && subjectOk;
   });
-  // Loosen to subject-only if the exact level tag didn't match anything —
-  // still far more useful to the AI than no curriculum context at all.
+  // Use untagged material when an exact level is unavailable.
   if (matches.length === 0 && level && subject) {
-    matches = candidates.filter((c) => normalize(c.subjectName).includes(subject) || subject.includes(normalize(c.subjectName)));
+    matches = candidates.filter((c) => !c.levelName && (normalize(c.subjectName).includes(subject) || subject.includes(normalize(c.subjectName))));
   }
   // Scope to the school's active term — without this, a recurring generic
   // label that repeats every term verbatim (e.g. "REVISION" or "MIDTERM

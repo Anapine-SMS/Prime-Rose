@@ -5,18 +5,27 @@
 import { useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
 
-function admissionNumberFromText(text: string): string | null {
-  const compact = text.toUpperCase().replace(/\s+/g, "").replace(/[|\\]/g, "/").replace(/[.-]/g, "/").replace(/PR4/g, "PRA").replace(/VCC/g, "UCC");
-  // OCR commonly confuses O/Q/D with zero and I/L with one on small prints.
-  const candidate = compact.match(/(?:PRA|UCC)\/?20[0-9OQDILGSBZ]{2}\/?[0-9OQDILGSBZ]{4}(?![0-9OQDILGSBZ])/)?.[0];
-  if (!candidate) return null;
-  const normalized = candidate.replace(/[OQD]/g, "0").replace(/[IL|]/g, "1").replace(/G/g, "6").replace(/S/g, "5").replace(/B/g, "8").replace(/Z/g, "2");
-  const parts = normalized.match(/^(PRA|UCC)\/?(20\d{2})\/?(\d{4})$/);
-  return parts ? `${parts[1]}/${parts[2]}/${parts[3]}` : null;
+function admissionNumberFromText(text: string) {
+  const candidates = new Map<string, boolean>();
+  for (const line of text.toUpperCase().split(/\r?\n/)) {
+    const compact = line.replace(/[^\S\n]/g, "").replace(/[|\\.-]/g, "/");
+    const pattern = /(?<prefix>PRA|PR4|UCC|VCC)\/?(?:(?<legacy>PRI|SEC|JSS|SSS|NUR|PREP)\/)?(?<year>[2Z][0OQD][0-9OQDILGSBZ]{2})\/?(?<serial>[0-9OQDILGSBZ]{4,6})(?![0-9OQDILGSBZ])/g;
+    for (const match of compact.matchAll(pattern)) {
+      const { prefix, legacy, year, serial } = match.groups!;
+      const normalizeDigits = (part: string) => part.replace(/[OQD]/g, "0").replace(/[IL]/g, "1").replace(/G/g, "6").replace(/S/g, "5").replace(/B/g, "8").replace(/Z/g, "2");
+      const normalizedPrefix = prefix === "PR4" ? "PRA" : prefix === "VCC" ? "UCC" : prefix;
+      const id = [normalizedPrefix, legacy, normalizeDigits(year!), normalizeDigits(serial!)].filter(Boolean).join("/");
+      candidates.set(id, (candidates.get(id) ?? false) || match[0] === id);
+    }
+  }
+  if (candidates.size !== 1) return null;
+  const [id, exact] = [...candidates][0]!;
+  return { id, exact };
 }
 
 export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 }: { active: boolean; paused?: boolean; onDecode: (text: string) => void; cooldownMs?: number }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const guideRef = useRef<HTMLDivElement>(null);
   const onDecodeRef = useRef(onDecode);
   onDecodeRef.current = onDecode;
   const cooldownRef = useRef(cooldownMs);
@@ -38,13 +47,16 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
     let lastFrameAt = 0;
     let lastQrAt = 0;
     let qrBusy = false;
-    let ocrMisses = 0;
+    let guideMisses = 0;
+    let scanVersion = 0;
+    let lastOcrTime = -1;
     let ocrBusy = false;
     let numberReaderReady = false;
     let numberReaderFailed = false;
     let ocrWorker: import("tesseract.js").Worker | null = null;
     let pendingText = "";
     let pendingHits = 0;
+    let pendingAt = 0;
     let latchedText = "";
     let lastValidAt = 0;
     const frameCanvas = document.createElement("canvas");
@@ -53,36 +65,29 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
     const ocrContext = ocrCanvas.getContext("2d", { willReadFrequently: true });
 
     function observe(text: string, requiredHits = 2) {
-      const now = Date.now();
+      const now = performance.now();
       if (!text) return;
       // The API owns the current scan until it returns. Ignore camera output
       // during that request so stale frames cannot consume the next-card latch.
       if (pausedRef.current) return;
-      if (latchedText) {
-        if (text === latchedText) {
-          lastValidAt = now;
-          pendingText = "";
-          pendingHits = 0;
-          return;
-        }
-        // A different card can replace the previous one without the camera
-        // ever seeing an empty frame. Require two matching reads of the new
-        // ID, then re-arm immediately instead of waiting for a timeout.
-        if (text === pendingText) pendingHits += 1;
-        else { pendingText = text; pendingHits = 1; }
-        if (pendingHits < 2) return;
-        latchedText = "";
+      if (text === latchedText) {
+        lastValidAt = now;
+        pendingText = "";
+        pendingHits = 0;
+        return;
       }
-      if (text === pendingText) pendingHits += 1;
+      if (text === pendingText && now - pendingAt < 2500) pendingHits += 1;
       else {
         pendingText = text;
         pendingHits = 1;
       }
-      // Require two matching reads before submitting. This filters transient
-      // OCR/QR hits from an adjacent card or a single blurry frame.
+      pendingAt = now;
       if (pendingHits >= requiredHits) {
         latchedText = text;
         lastValidAt = now;
+        scanVersion += 1;
+        pendingText = "";
+        pendingHits = 0;
         setReaderStatus("ID found — recording attendance…");
         onDecodeRef.current(text);
       }
@@ -108,64 +113,48 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
           frameCanvas.height = height;
         }
         frameContext.drawImage(video, 0, 0, width, height);
-        // The printed admission number is a single horizontal line between
-        // the student's name and QR code. Reading the whole card with sparse
-        // text detection is slow and lets the name/photo compete with the ID.
-        // Recognition covers the full image; the on-screen guide only helps
-        // position the card and does not limit where its number can be read.
-        if (ocrWorker && !ocrBusy && ocrContext) {
+        const worker = ocrWorker;
+        const guide = guideRef.current;
+        if (worker && guide && !pausedRef.current && !ocrBusy && ocrContext && video.currentTime !== lastOcrTime) {
           ocrBusy = true;
-          // First OCR only the framed ID band for a fast, clean read. If it
-          // misses, search the full frame so cards outside the guide remain
-          // supported. QR decoding below always uses the unmodified full frame.
-          const isId = (text: string) => admissionNumberFromText(text);
-          const runOcr = async (sx: number, sy: number, sw: number, sh: number, maxWidth: number, pageMode: import("tesseract.js").PSM) => {
-            await ocrWorker!.setParameters({ tessedit_pageseg_mode: pageMode });
-            const scale = Math.min(1, maxWidth / sw, 1280 / sh);
-            const outWidth = Math.max(1, Math.round(sw * scale));
-            const outHeight = Math.max(1, Math.round(sh * scale));
-            ocrCanvas.width = outWidth;
-            ocrCanvas.height = outHeight;
-            ocrContext.imageSmoothingEnabled = true;
-            ocrContext.imageSmoothingQuality = "high";
-            ocrContext.drawImage(frameCanvas, sx, sy, sw, sh, 0, 0, outWidth, outHeight);
-            const pixels = ocrContext.getImageData(0, 0, outWidth, outHeight);
-            for (let i = 0; i < pixels.data.length; i += 4) {
-              const gray = Math.round(0.299 * pixels.data[i]! + 0.587 * pixels.data[i + 1]! + 0.114 * pixels.data[i + 2]!);
-              const contrast = Math.max(0, Math.min(255, Math.round((gray - 128) * 1.7 + 128)));
-              pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = contrast;
-            }
-            ocrContext.putImageData(pixels, 0, 0);
-            return ocrWorker!.recognize(ocrCanvas, {}, { text: true });
-          };
-          setReaderStatus("Reading admission number…");
-          const bandX = Math.floor(width * 0.1);
-          const bandY = Math.floor(height * 0.4);
-          const bandWidth = Math.max(1, Math.floor(width * 0.8));
-          const bandHeight = Math.max(1, Math.floor(height * 0.3));
-          void runOcr(bandX, bandY, bandWidth, bandHeight, 1280, "7" as import("tesseract.js").PSM).then(async (first) => {
-            if (isId(first.data.text)) return first;
-            return runOcr(0, 0, width, height, 1280, "11" as import("tesseract.js").PSM);
-          }).then(({ data }) => {
-            if (!cancelled) {
-              const admissionNumber = admissionNumberFromText(data.text);
-              if (admissionNumber && data.confidence >= 25) {
-                ocrMisses = 0;
-                // A very clear ID is enough on one pass. Fuzzier captures need
-                // a second matching frame to guard against OCR cross-reads.
-                observe(admissionNumber, data.confidence >= 82 ? 1 : 2);
-              } else {
-                ocrMisses += 1;
-                if (admissionNumber) {
-                  pendingText = "";
-                  pendingHits = 0;
-                }
-                setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — hold the card in the guide…");
-              }
+          lastOcrTime = video.currentTime;
+          const version = scanVersion;
+          const preview = video.getBoundingClientRect();
+          const box = guide.getBoundingClientRect();
+          const coverScale = Math.max(preview.width / width, preview.height / height);
+          const cropLeft = (width * coverScale - preview.width) / 2;
+          const cropTop = (height * coverScale - preview.height) / 2;
+          const fullFrame = guideMisses >= 2;
+          const left = Math.max(0, (box.left - preview.left + cropLeft - 8) / coverScale);
+          const top = Math.max(0, (box.top - preview.top + cropTop - 4) / coverScale);
+          const sw = fullFrame ? width : Math.min(width - left, (box.width + 16) / coverScale);
+          const sh = fullFrame ? height : Math.min(height - top, (box.height + 8) / coverScale);
+          const outputScale = fullFrame ? Math.min(1, 960 / Math.max(sw, sh)) : Math.min(2, 760 / sw);
+          ocrCanvas.width = Math.max(1, Math.round(sw * outputScale));
+          ocrCanvas.height = Math.max(1, Math.round(sh * outputScale));
+          ocrContext.drawImage(frameCanvas, fullFrame ? 0 : left, fullFrame ? 0 : top, sw, sh, 0, 0, ocrCanvas.width, ocrCanvas.height);
+          const pixels = ocrContext.getImageData(0, 0, ocrCanvas.width, ocrCanvas.height);
+          for (let i = 0; i < pixels.data.length; i += 4) {
+            const gray = 0.299 * pixels.data[i]! + 0.587 * pixels.data[i + 1]! + 0.114 * pixels.data[i + 2]!;
+            const contrast = (gray - 128) * 1.45 + 128;
+            pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = contrast;
+          }
+          ocrContext.putImageData(pixels, 0, 0);
+          const mode = (fullFrame ? "11" : "7") as import("tesseract.js").PSM;
+          // The worker accepts Tesseract parameters alongside recognition options.
+          const options = { tessedit_pageseg_mode: mode } as Partial<import("tesseract.js").RecognizeOptions>;
+          void worker.recognize(ocrCanvas, options, { text: true }).then(({ data }) => {
+            if (cancelled || pausedRef.current || scanVersion !== version) return;
+            const candidate = admissionNumberFromText(data.text);
+            if (candidate && data.confidence >= 40) {
+              guideMisses = 0;
+              observe(candidate.id, !fullFrame && candidate.exact && data.confidence >= 82 ? 1 : 2);
+            } else {
+              guideMisses = fullFrame ? 0 : guideMisses + 1;
+              setReaderStatus("Hold the admission number inside the white guide");
             }
           }).catch(() => {
-            ocrMisses += 1;
-            if (!cancelled) setReaderStatus(ocrMisses >= 2 ? "ID not clear — checking QR backup…" : "ID not read yet — hold the card in the guide…");
+            if (!cancelled) setReaderStatus("Number reader could not read this frame");
           }).finally(() => {
             ocrBusy = false;
           });
@@ -173,16 +162,17 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
         // Scan QR on the entire camera image immediately and independently of
         // OCR readiness. This keeps QR recognition responsive and preserves
         // codes placed anywhere in view; the guide is only a visual aid.
-        if (!qrBusy && now - lastQrAt >= 400) {
+        if (!pausedRef.current && !qrBusy && now - lastQrAt >= 400) {
           lastQrAt = now;
           qrBusy = true;
+          const version = scanVersion;
           const frame = frameContext.getImageData(0, 0, width, height);
           // Yield briefly so OCR and painting do not get stuck behind repeated
           // synchronous QR passes on high-resolution mobile camera frames.
           window.setTimeout(() => {
             try {
               const code = jsQR(frame.data, width, height, { inversionAttempts: "dontInvert" });
-              if (!cancelled && code?.data) observe(code.data);
+              if (!cancelled && scanVersion === version && code?.data) observe(code.data);
             } finally {
               qrBusy = false;
             }
@@ -226,6 +216,11 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
       }
     })();
 
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError("Camera access is unavailable in this browser.");
+      return () => { cancelled = true; if (ocrWorker) void ocrWorker.terminate(); };
+    }
+
     navigator.mediaDevices.getUserMedia({
       video: {
         facingMode: { ideal: "environment" },
@@ -242,11 +237,11 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
       const track = media.getVideoTracks()[0];
       zoomTrackRef.current = track ?? null;
       if (track) {
-        const capabilities = track.getCapabilities() as MediaTrackCapabilities & { zoom?: number | { min: number; max: number; step: number }; focusMode?: string[] };
+        const capabilities = (track.getCapabilities?.() ?? {}) as MediaTrackCapabilities & { zoom?: number | { min: number; max: number; step: number }; focusMode?: string[] };
         if (capabilities.zoom && typeof capabilities.zoom === "object") {
           const range = capabilities.zoom;
           setZoomRange({ min: range.min, max: range.max, step: range.step || 0.1 });
-          const initialZoom = Math.min(range.max, Math.max(range.min, 2));
+          const initialZoom = Math.min(range.max, Math.max(range.min, (track.getSettings() as MediaTrackSettings & { zoom?: number }).zoom ?? 1));
           setZoom(initialZoom);
           void track.applyConstraints({ advanced: [{ zoom: initialZoom } as MediaTrackConstraintSet] }).catch(() => undefined);
         } else setZoomRange(null);
@@ -292,7 +287,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
       <div style={{ position: "relative", width: "100%", borderRadius: 12, overflow: "hidden", background: "#111827", aspectRatio: "4 / 3" }}>
         <video ref={videoRef} playsInline muted style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
         <div aria-hidden="true" style={{ position: "absolute", inset: 24, border: "3px solid rgba(255,255,255,0.68)", borderRadius: 12, pointerEvents: "none", boxShadow: "0 0 0 999px rgba(0,0,0,0.12)" }} />
-        <div aria-hidden="true" style={{ position: "absolute", left: "23%", top: "51%", width: "54%", height: "12%", border: "2px solid rgba(255,255,255,0.96)", borderRadius: 6, boxSizing: "border-box", pointerEvents: "none", boxShadow: "0 0 0 1px rgba(17,24,39,0.35)" }} />
+        <div ref={guideRef} aria-hidden="true" style={{ position: "absolute", left: "23%", top: "51%", width: "54%", height: "12%", border: "2px solid rgba(255,255,255,0.96)", borderRadius: 6, boxSizing: "border-box", pointerEvents: "none", boxShadow: "0 0 0 1px rgba(17,24,39,0.35)" }} />
         <div aria-hidden="true" style={{ position: "absolute", left: "23%", top: "47%", borderRadius: 999, padding: "3px 7px", background: "rgba(17,24,39,0.78)", color: "#fff", fontSize: 9, fontWeight: 700, letterSpacing: 0.4, pointerEvents: "none" }}>ID NUMBER</div>
         <div role="status" aria-live="polite" style={{ position: "absolute", left: 8, bottom: 8, margin: 0, width: "fit-content", maxWidth: "calc(100% - 16px)", borderRadius: 999, padding: "6px 10px", background: "rgba(17,24,39,0.82)", color: "#fff", fontSize: 11, textAlign: "center" }}>
           {readerStatus}

@@ -149,6 +149,8 @@ export function parseSchemeText(pagedText: string, knownSubjects: string[] = [])
       const nextTwoLines = [nextLine, normalizeHeaderLine(lines[lineIndex + 2] ?? "")].filter(Boolean).join(" ");
       const currentLevel = levelFromHeader(line);
       const currentTerm = termFromText(line);
+      if (!line || isTocLine(line)) continue;
+      if (!currentLevel && !currentTerm && isMetadataLine(line)) continue;
       // Don't interpret a numbered revision/exam row as the subject header
       // just because the next line contains the class and term.
       if (!currentLevel && !currentTerm && /^\s*\d+\s+(?:REVISION|EXAMINATION|JARABAWA)\b/i.test(line)) continue;
@@ -177,10 +179,13 @@ export function parseSchemeText(pagedText: string, knownSubjects: string[] = [])
         term = combinedTerm;
         const hasSchemeHeader = /SCHEME\s*OF\s*WORK/i.test(line) && !!levelName;
         const hasHeader = !!levelName && (!!term || hasSchemeHeader);
-        if (!hasHeader || `${line} ${nextTwoLines}`.length >= 180 || isTocLine(line)) continue;
+        const headerLength = (currentLevel && currentTerm) || hasSchemeHeader
+          ? line.length
+          : `${line} ${nextTwoLines}`.length;
+        if (!hasHeader || headerLength >= 180) continue;
 
         const inlineSubject = subjectFromHeader(line);
-        if (hasSchemeHeader) {
+        if (hasSchemeHeader && !inlineSubject) {
           const nearText = lines.slice(lineIndex + 1, lineIndex + 14).join(" ");
           subjectName = /[\u0600-\u06FF]/.test(nearText) ? "Arabic Language" : "General Studies";
         } else if (inlineSubject && !/^(for|scheme of work)$/i.test(inlineSubject)) {
