@@ -42,9 +42,18 @@ function extractGateToken(code: string): string {
 }
 
 async function findStudentByCodeOrAdmission(schoolId: string, code: string) {
-  const token = await verifyGateToken(extractGateToken(code));
-  if (token && token.schoolId === schoolId) {
-    return prisma.student.findFirst({ where: { id: token.sub, schoolId }, include: { user: { select: { firstName: true, lastName: true, status: true } } } });
+  const include = { user: { select: { firstName: true, lastName: true, status: true } } } as const;
+  if (/^(PRA|UCC)\/20\d{2}\/\d+$/i.test(code)) {
+    const student = await prisma.student.findUnique({
+      where: { schoolId_admissionNumber: { schoolId, admissionNumber: code.toUpperCase() } },
+      include,
+    });
+    if (student) return student;
+  } else {
+    const token = await verifyGateToken(extractGateToken(code));
+    if (token && token.schoolId === schoolId) {
+      return prisma.student.findFirst({ where: { id: token.sub, schoolId }, include });
+    }
   }
   // Manual fallback: staff can type the admission number when the camera
   // isn't available or the card can't be scanned. Full IDs remain the normal
@@ -52,7 +61,6 @@ async function findStudentByCodeOrAdmission(schoolId: string, code: string) {
   // while UCC uses the number without that zero (2). Resolve only within the
   // matching school prefix and reject duplicates rather than clocking the
   // wrong student when admission numbers repeat across school years.
-  const include = { user: { select: { firstName: true, lastName: true, status: true } } } as const;
   const exact = await prisma.student.findFirst({ where: { schoolId, admissionNumber: ciEquals(code) }, include });
   if (exact) return exact;
 

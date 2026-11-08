@@ -9,12 +9,12 @@ function admissionNumberFromText(text: string) {
   const candidates = new Map<string, boolean>();
   for (const line of text.toUpperCase().split(/\r?\n/)) {
     const compact = line.replace(/[^\S\n]/g, "").replace(/[|\\.-]/g, "/");
-    const pattern = /(?<prefix>PRA|PR4|UCC|VCC)\/?(?:(?<legacy>PRI|SEC|JSS|SSS|NUR|PREP)\/)?(?<year>[2Z][0OQD][0-9OQDILGSBZ]{2})\/?(?<serial>[0-9OQDILGSBZ]{4,6})(?![0-9OQDILGSBZ])/g;
+    const pattern = /(?<prefix>PRA|PR4|UCC|VCC)\/?(?:(?<legacy>PRI|SEC|JSS|SSS|NUR|PREP)\/)?(?<year>[2Z][0OQD][0-9OQDILGSBZ]{2})(?:\/(?<serial>[0-9OQDILGSBZ]{1,12})|(?<joinedSerial>[0-9OQDILGSBZ]{4,6}))(?![0-9OQDILGSBZ])/g;
     for (const match of compact.matchAll(pattern)) {
-      const { prefix, legacy, year, serial } = match.groups!;
+      const { prefix, legacy, year, serial, joinedSerial } = match.groups!;
       const normalizeDigits = (part: string) => part.replace(/[OQD]/g, "0").replace(/[IL]/g, "1").replace(/G/g, "6").replace(/S/g, "5").replace(/B/g, "8").replace(/Z/g, "2");
       const normalizedPrefix = prefix === "PR4" ? "PRA" : prefix === "VCC" ? "UCC" : prefix;
-      const id = [normalizedPrefix, legacy, normalizeDigits(year!), normalizeDigits(serial!)].filter(Boolean).join("/");
+      const id = [normalizedPrefix, legacy, normalizeDigits(year!), normalizeDigits((serial ?? joinedSerial)!)].filter(Boolean).join("/");
       candidates.set(id, (candidates.get(id) ?? false) || match[0] === id);
     }
   }
@@ -103,28 +103,20 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
           pendingHits = 0;
           setReaderStatus("Ready — place the next ID in the guide");
         }
-        // Keep pixel work bounded on high-resolution phones while retaining
-        // enough detail for small printed QR modules.
-        const scale = Math.min(1, 1280 / video.videoWidth);
-        const width = Math.round(video.videoWidth * scale);
-        const height = Math.round(video.videoHeight * scale);
-        if (frameCanvas.width !== width || frameCanvas.height !== height) {
-          frameCanvas.width = width;
-          frameCanvas.height = height;
-        }
-        frameContext.drawImage(video, 0, 0, width, height);
         const worker = ocrWorker;
         const guide = guideRef.current;
         if (worker && guide && !pausedRef.current && !ocrBusy && ocrContext && video.currentTime !== lastOcrTime) {
           ocrBusy = true;
           lastOcrTime = video.currentTime;
           const version = scanVersion;
+          const width = video.videoWidth;
+          const height = video.videoHeight;
           const preview = video.getBoundingClientRect();
           const box = guide.getBoundingClientRect();
           const coverScale = Math.max(preview.width / width, preview.height / height);
           const cropLeft = (width * coverScale - preview.width) / 2;
           const cropTop = (height * coverScale - preview.height) / 2;
-          const fullFrame = guideMisses >= 2;
+          const fullFrame = guideMisses >= 4 && pendingHits === 0;
           const left = Math.max(0, (box.left - preview.left + cropLeft - 8) / coverScale);
           const top = Math.max(0, (box.top - preview.top + cropTop - 4) / coverScale);
           const sw = fullFrame ? width : Math.min(width - left, (box.width + 16) / coverScale);
@@ -132,11 +124,24 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
           const outputScale = fullFrame ? Math.min(1, 960 / Math.max(sw, sh)) : Math.min(2, 760 / sw);
           ocrCanvas.width = Math.max(1, Math.round(sw * outputScale));
           ocrCanvas.height = Math.max(1, Math.round(sh * outputScale));
-          ocrContext.drawImage(frameCanvas, fullFrame ? 0 : left, fullFrame ? 0 : top, sw, sh, 0, 0, ocrCanvas.width, ocrCanvas.height);
+          // Crop directly from the camera's native pixels. Downsampling the
+          // whole image first loses detail on small, lightly printed numbers.
+          ocrContext.drawImage(video, fullFrame ? 0 : left, fullFrame ? 0 : top, sw, sh, 0, 0, ocrCanvas.width, ocrCanvas.height);
           const pixels = ocrContext.getImageData(0, 0, ocrCanvas.width, ocrCanvas.height);
+          const histogram = new Uint32Array(256);
           for (let i = 0; i < pixels.data.length; i += 4) {
-            const gray = 0.299 * pixels.data[i]! + 0.587 * pixels.data[i + 1]! + 0.114 * pixels.data[i + 2]!;
-            const contrast = (gray - 128) * 1.45 + 128;
+            const gray = (77 * pixels.data[i]! + 150 * pixels.data[i + 1]! + 29 * pixels.data[i + 2]!) >> 8;
+            pixels.data[i] = gray;
+            histogram[gray] = histogram[gray]! + 1;
+          }
+          // Ignore isolated dark/light pixels when stretching the contrast.
+          const tail = pixels.data.length / 400;
+          let dark = 0, light = 255, darkCount = 0, lightCount = 0;
+          while (dark < 255 && (darkCount += histogram[dark]!) < tail) dark += 1;
+          while (light > 0 && (lightCount += histogram[light]!) < tail) light -= 1;
+          const gain = Math.min(3, 255 / Math.max(1, light - dark));
+          for (let i = 0; i < pixels.data.length; i += 4) {
+            const contrast = (pixels.data[i]! - (dark + light) / 2) * gain + 128;
             pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = contrast;
           }
           ocrContext.putImageData(pixels, 0, 0);
@@ -150,6 +155,7 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
               guideMisses = 0;
               observe(candidate.id, !fullFrame && candidate.exact && data.confidence >= 82 ? 1 : 2);
             } else {
+              if (pendingHits && performance.now() - pendingAt >= 2500) pendingHits = 0;
               guideMisses = fullFrame ? 0 : guideMisses + 1;
               setReaderStatus("Hold the admission number inside the white guide");
             }
@@ -166,6 +172,14 @@ export function QrScanner({ active, paused = false, onDecode, cooldownMs = 2500 
           lastQrAt = now;
           qrBusy = true;
           const version = scanVersion;
+          const scale = Math.min(1, 1280 / video.videoWidth);
+          const width = Math.round(video.videoWidth * scale);
+          const height = Math.round(video.videoHeight * scale);
+          if (frameCanvas.width !== width || frameCanvas.height !== height) {
+            frameCanvas.width = width;
+            frameCanvas.height = height;
+          }
+          frameContext.drawImage(video, 0, 0, width, height);
           const frame = frameContext.getImageData(0, 0, width, height);
           // Yield briefly so OCR and painting do not get stuck behind repeated
           // synchronous QR passes on high-resolution mobile camera frames.
