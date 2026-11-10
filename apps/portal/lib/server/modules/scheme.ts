@@ -3,7 +3,7 @@ import { hasPermission, type Role } from "@duga/core";
 import type { Module } from ".";
 import { can, str, parentLinksWhere, resolveSection } from "../helpers";
 import { parseSchemeText } from "../schemeParser";
-import { MAX_SCHEME_BYTES } from "@/lib/scheme-upload";
+import { MAX_SCHEME_BYTES, MAX_SCHEME_MB } from "@/lib/scheme-upload";
 import { generate } from "./ai";
 
 // Tolerant of "JSS 1" vs "JSS1" / "Primary 4" vs "PRIMARY4" style mismatches
@@ -170,7 +170,7 @@ export const schemeModule: Module = {
   },
 
   actions: {
-    // Downloads the already-uploaded PDF (via /api/upload?purpose=scheme),
+    // Downloads the PDF previously sent directly to object storage,
     // extracts its text and splits it into per-subject/level/term chunks.
     ingest: async (ctx) => {
       can(ctx, "curriculum:manage");
@@ -190,7 +190,7 @@ export const schemeModule: Module = {
         select: { url: true, size: true },
       });
       if (!upload || upload.size == null || upload.size < 1 || upload.size > MAX_SCHEME_BYTES) {
-        throw new Error("Upload a PDF of up to 25 MB before parsing.");
+        throw new Error(`Upload a PDF of up to ${MAX_SCHEME_MB} MB before parsing.`);
       }
       const url = upload.url;
       const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });

@@ -124,7 +124,8 @@ export default function CurriculumPage() {
   const [docsLoading, setDocsLoading] = useState(false);
   const [uploadSection, setUploadSection] = useState("");
   const [uploadTitle, setUploadTitle] = useState("");
-  const [uploading, setUploading] = useState(false);
+  const [uploadStage, setUploadStage] = useState<"transfer" | "parse" | null>(null);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadMessage, setUploadMessage] = useState<string | null>(null);
   const [sectionBusyId, setSectionBusyId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -239,14 +240,22 @@ export default function CurriculumPage() {
     }
   }
 
-  async function upload(file: File | undefined) {
+  async function upload(file: File | null) {
     if (!file) return;
-    const maxSchemeUploadBytes = 20 * 1024 * 1024;
+    const defaultSection = uploadSection || sections[0];
+    if (!defaultSection) {
+      setError("Choose the default section before uploading the PDF.");
+      return;
+    }
+    if (!file.size) {
+      setError("Choose a PDF that contains data.");
+      return;
+    }
     if (file.size > MAX_SCHEME_BYTES) {
       setError(`Scheme PDFs must be ${MAX_SCHEME_MB} MB or smaller.`);
       return;
     }
-    setUploading(true);
+    setUploadStage("transfer");
     setError(null);
     setUploadMessage(null);
     try {
@@ -282,9 +291,11 @@ export default function CurriculumPage() {
         });
       }
       if (!storageResponse.ok) {
-        throw new Error(storageResponse.status === 0
-          ? "Storage blocked the upload. Please try again."
-          : `Storage upload failed (${storageResponse.status}). Please try again.`);
+        const rejection = await storageResponse.json().catch(() => null) as { statusCode?: string | number } | null;
+        if (storageResponse.status === 413 || Number(rejection?.statusCode) === 413) {
+          throw new Error(`File storage rejected the PDF size. Its upload limit must allow files up to ${MAX_SCHEME_MB} MB.`);
+        }
+        throw new Error(`Storage upload failed (${storageResponse.status}). Please try again.`);
       }
 
       const completeResponse = await fetch("/api/upload/scheme", {
@@ -296,18 +307,20 @@ export default function CurriculumPage() {
       if (!completeResponse.ok || !complete?.ok || !complete.data?.url) {
         throw new Error(complete?.error || "Could not confirm the PDF upload. Please retry.");
       }
+      setUploadStage("parse");
       const result = await api<{ chunks: number }>("scheme/ingest", {
         method: "POST",
-        body: { uploadId: complete.data.id, title: uploadTitle || file.name, section: uploadSection },
+        body: { uploadId: complete.data.id, title: uploadTitle || file.name, section: defaultSection },
       });
       setUploadMessage(`Uploaded — found ${result.chunks} curriculum section(s).`);
       setUploadTitle("");
+      setUploadFile(null);
       if (fileRef.current) fileRef.current.value = "";
       await Promise.all([loadDocs(), load()]);
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setUploading(false);
+      setUploadStage(null);
     }
   }
 
@@ -359,21 +372,26 @@ export default function CurriculumPage() {
             {uploadMessage && <Alert tone="success">{uploadMessage}</Alert>}
             <div className="duga-form-grid">
               <Field label="Default section" required hint="Used only when a section within the document can't be matched to one of your class levels.">
-                <Select value={uploadSection} onChange={(e) => setUploadSection(e.target.value)}>
+                <Select value={uploadSection || sections[0] || ""} disabled={!!uploadStage} onChange={(e) => setUploadSection(e.target.value)}>
                   {sections.length === 0 && <option value="">No sections configured</option>}
                   {sections.map((s) => <option key={s} value={s}>{s}</option>)}
                 </Select>
               </Field>
               <Field label="Title (optional)">
-                <Input value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} placeholder="e.g. NERDC Primary Scheme of Work 2026" />
+                <Input value={uploadTitle} disabled={!!uploadStage} onChange={(e) => setUploadTitle(e.target.value)} placeholder="e.g. NERDC Primary Scheme of Work 2026" />
               </Field>
             </div>
             <Field label="PDF file" hint={`Up to ${MAX_SCHEME_MB} MB. Upload one complete PDF at a time.`}>
-              <input ref={fileRef} type="file" accept="application/pdf" disabled={uploading} onChange={(e) => upload(e.target.files?.[0])} />
+              <input ref={fileRef} type="file" accept="application/pdf,.pdf" disabled={!!uploadStage} onChange={(e) => {
+                setError(null);
+                setUploadMessage(null);
+                setUploadFile(e.target.files?.[0] ?? null);
+              }} />
             </Field>
-            {uploading && (
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 13, color: "var(--duga-muted)" }}>
-                <Spinner size={16} /> Reading and parsing the document — large files can take a minute…
+            <Button disabled={!uploadFile || !sections.length} loading={!!uploadStage} onClick={() => upload(uploadFile)}>Upload PDF</Button>
+            {uploadStage && (
+              <div role="status" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 13, color: "var(--duga-muted)" }}>
+                <Spinner size={16} /> {uploadStage === "transfer" ? "Sending PDF to file storage…" : "Reading the uploaded PDF and extracting curriculum sections…"}
               </div>
             )}
           </Card>

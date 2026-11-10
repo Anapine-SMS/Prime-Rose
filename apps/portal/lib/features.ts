@@ -91,7 +91,7 @@ export const FEATURES: FeatureDef[] = [
     id: "games",
     label: "Educational games",
     group: "Academics",
-    resources: ["games"],
+    resources: ["games", "arcade"],
     roles: ["ADMIN", "TEACHER", "PARENT", "STUDENT"],
   },
   {

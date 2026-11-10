@@ -2440,6 +2440,47 @@ model ContentProgress {
   @@index([schoolId])
 }
 
+model ArcadeBank {
+  id           String   @id @default(cuid())
+  schoolId     String
+  classGroupId String
+  authorId     String
+  kind         String
+  seconds      Int      @default(10)
+  questions    Json
+  updatedAt    DateTime @updatedAt
+
+  @@unique([schoolId, classGroupId, authorId, kind])
+  @@index([schoolId, classGroupId, kind])
+}
+
+model ArcadeScore {
+  schoolId  String
+  studentId String
+  kind      String
+  bestScore Int    @default(0)
+
+  @@id([schoolId, studentId, kind])
+  @@index([schoolId, kind, bestScore])
+}
+
+model ArcadeChallenge {
+  id        String   @id @default(cuid())
+  schoolId  String
+  studentId String
+  kind      String
+  round     String
+  use       Int
+  step      Int      @default(0)
+  seconds   Int
+  deadline  DateTime
+  questions Json
+  failed    Boolean  @default(false)
+
+  @@unique([schoolId, studentId, kind, round, use])
+  @@index([deadline])
+}
+
 model EducationalGame {
   id                  String    @id @default(cuid())
   schoolId            String

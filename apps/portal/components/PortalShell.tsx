@@ -28,7 +28,7 @@ function BrandedShell({ children }: { children: React.ReactNode }) {
 
 function BrandMark({ sectionLogos }: { sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null } }) {
   const brand = useResolvedBrand();
-  const name = brand === "secondary" ? "Unicorn Cosmopolitan" : "Prime Rose";
+  const name = brand === "secondary" ? "Unicorn Cosmopolitan" : "Prime Rules";
   const sub = brand === "secondary" ? "College Portal" : "Academy Portal";
   const section = brand === "secondary" ? "SECONDARY" : "PRIMARY";
   const logo = sectionLogos?.[section] || (brand === "secondary" ? "/images/logo-unicorn.png" : "/images/logo-prime-rose.png");

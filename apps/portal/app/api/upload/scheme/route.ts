@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
       }
 
       const name = `${crypto.randomUUID()}.pdf`;
-      const direct = await createDirectUpload({ folder: "scheme", name, mime });
+      const direct = await createDirectUpload({ folder: "scheme", name, mime, requiredBytes: size });
       const upload = await prisma.fileUpload.create({
         data: {
           schoolId: session.user.schoolId,

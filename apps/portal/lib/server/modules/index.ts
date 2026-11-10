@@ -35,6 +35,7 @@ import { applicationFormModule } from "./applicationForm";
 import { teacherModule } from "./teacher";
 import { elearnModule } from "./elearn";
 import { gamesModule } from "./games";
+import { arcadeModule } from "./arcade";
 import { featuresModule } from "./features";
 import { progressModule } from "./progress";
 import { ptaModule } from "./pta";
@@ -78,6 +79,7 @@ export const modules: Record<string, Module> = {
   teacher: teacherModule,
   elearn: elearnModule,
   games: gamesModule,
+  arcade: arcadeModule,
   features: featuresModule,
   progress: progressModule,
   pta: ptaModule,

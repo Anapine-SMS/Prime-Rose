@@ -78,8 +78,9 @@ async function ensureR2BrowserUploadCors(): Promise<void> {
     rule.AllowedMethods?.includes("PUT") && rule.AllowedHeaders?.includes("*") &&
     allowedOrigins.every((origin) => rule.AllowedOrigins?.includes("*") || rule.AllowedOrigins?.includes(origin)),
   );
-  const mergedRules = alreadyAllowsUpload ? existingRules : [...existingRules, browserUploadRule];
-  await client.send(new PutBucketCorsCommand({ Bucket: bucket, CORSConfiguration: { CORSRules: mergedRules } }));
+  if (!alreadyAllowsUpload) {
+    await client.send(new PutBucketCorsCommand({ Bucket: bucket, CORSConfiguration: { CORSRules: [...existingRules, browserUploadRule] } }));
+  }
   _r2CorsEnsured = true;
 }
 
@@ -125,21 +126,30 @@ function supabaseAdmin(): SupabaseClient {
   return _admin;
 }
 
-async function ensureSupabaseBucket(): Promise<void> {
+async function ensureSupabaseBucket(requiredBytes?: number): Promise<void> {
   const sb = supabaseAdmin();
   const { data, error } = await sb.storage.getBucket(BUCKET);
+  const desiredLimit = requiredBytes ?? 64 * 1024 * 1024;
   if (error || !data) {
-    const created = await sb.storage.createBucket(BUCKET, { public: true, fileSizeLimit: 64 * 1024 * 1024 });
+    const created = await sb.storage.createBucket(BUCKET, { public: true, fileSizeLimit: desiredLimit });
     // Some Storage backends reject a fileSizeLimit at creation time; retry with
     // the bare minimum so the bucket still gets created.
     if (created.error) {
+      if (requiredBytes) throw new Error("Could not prepare the PDF storage bucket. Check the storage configuration and file-size limit.");
       await sb.storage.createBucket(BUCKET, { public: true });
     }
     return;
   }
   const current = typeof data.file_size_limit === "number" ? data.file_size_limit : 0;
-  if (current > 0 && current < 64 * 1024 * 1024) {
-    await sb.storage.updateBucket(BUCKET, { public: true, fileSizeLimit: 64 * 1024 * 1024 });
+  if (current > 0 && current < desiredLimit) {
+    const updated = await sb.storage.updateBucket(BUCKET, {
+      public: data.public,
+      allowedMimeTypes: data.allowed_mime_types ?? undefined,
+      fileSizeLimit: desiredLimit,
+    });
+    if (requiredBytes && updated.error) {
+      throw new Error("The storage bucket rejected this PDF size. Set the Supabase global file size limit to at least 25 MB and try again.");
+    }
   }
 }
 
@@ -221,7 +231,7 @@ export async function uploadPublicFile(opts: {
 
 // Create a short-lived direct-to-storage upload so large documents do not
 // pass through a Vercel function (which rejects request bodies above 4.5 MB).
-export async function createDirectUpload(opts: { folder: string; name: string; mime: string }): Promise<{
+export async function createDirectUpload(opts: { folder: string; name: string; mime: string; requiredBytes: number }): Promise<{
   uploadUrl: string;
   publicUrl: string;
   key: string;
@@ -240,7 +250,7 @@ export async function createDirectUpload(opts: { folder: string; name: string; m
   }
 
   const sb = supabaseAdmin();
-  await ensureSupabaseBucket();
+  await ensureSupabaseBucket(opts.requiredBytes);
   const { data, error } = await sb.storage.from(BUCKET).createSignedUploadUrl(key, { upsert: false });
   if (error) throw new Error(`Could not prepare storage upload: ${error.message}`);
   const { data: publicData } = sb.storage.from(BUCKET).getPublicUrl(key);
