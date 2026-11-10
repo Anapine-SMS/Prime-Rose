@@ -23,7 +23,7 @@
     "db:studio": "npm run studio -w @duga/db"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0",
+    "concurrently": "^9.2.5",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.26",
     "typescript": "^5.7.2"
