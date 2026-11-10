@@ -12,7 +12,7 @@
   "dependencies": {
     "@duga/core": "file:../../packages/core",
     "@duga/ui": "file:../../packages/ui",
-    "next": "^15.5.26",
+    "next": "^16.3.7",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
