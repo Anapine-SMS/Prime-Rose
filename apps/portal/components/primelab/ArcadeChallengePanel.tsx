@@ -2,17 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client/api";
-import { arcadeHelp, arcadeQuestionCount, type ArcadeGame, type ArcadePrompt } from "@/lib/arcade";
+import { arcadeHelp, arcadeQuestionCount, type ArcadeAssignment, type ArcadeGame, type ArcadePrompt } from "@/lib/arcade";
 import styles from "./PrimeLab.module.css";
 
-export default function ArcadeChallengePanel({ kind, round, use, onWin, onFail, onCancel }: {
+export default function ArcadeChallengePanel({ kind, round, use, assignments, onWin, onFail, onCancel }: {
   kind: ArcadeGame; round: string; use: number; onWin: () => void; onFail: () => void; onCancel: (message: string) => void;
+  assignments: ArcadeAssignment[];
 }) {
   const [prompt, setPrompt] = useState<ArcadePrompt>();
   const [seconds, setSeconds] = useState(0);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [started, setStarted] = useState(false);
+  const [chosen, setChosen] = useState("");
+  const total = arcadeQuestionCount(kind, use);
+  const eligible = assignments.filter((assignment) => assignment.count >= total);
+  const assignmentId = chosen || eligible[0]?.id;
   const fail = useRef(onFail);
   useEffect(() => { fail.current = onFail; }, [onFail]);
 
@@ -25,7 +30,7 @@ export default function ArcadeChallengePanel({ kind, round, use, onWin, onFail, 
     setSending(true);
     setError("");
     try {
-      const next = await api<ArcadePrompt | null>("arcade/challenge", { method: "POST", body: { kind, round, use }, loading: false });
+      const next = await api<ArcadePrompt | null>("arcade/challenge", { method: "POST", body: { kind, round, use, assignmentId }, loading: false });
       if (!next) { onCancel("This challenge was already completed."); return; }
       setStarted(true);
       show(next);
@@ -74,8 +79,13 @@ export default function ArcadeChallengePanel({ kind, round, use, onWin, onFail, 
       {expired ? <button type="button" onClick={onFail}>Time’s up · end round</button> : prompt.options.map((option, index) =>
         <button type="button" key={index} disabled={sending} onClick={() => answer(index)}>{option}</button>)}
     </> : <>
-      <p>Answer {arcadeQuestionCount(kind, use)} teacher-set questions. Each question has its own timer.</p>
-      <button type="button" disabled={sending} onClick={start}>{sending ? "Loading…" : "Start questions"}</button>
+      <p>Answer {total} teacher-set questions. Each question has its own timer.</p>
+      {eligible.length > 0 ? <label>Question assignment{" "}
+        <select value={assignmentId} disabled={sending} onChange={(event) => setChosen(event.target.value)}>
+          {eligible.map((assignment) => <option key={assignment.id} value={assignment.id}>{assignment.title} · {assignment.seconds}s per question</option>)}
+        </select>
+      </label> : <p>{assignments.length ? `None of your assignments has ${total} questions for this reward.` : "Your teacher hasn’t assigned questions for this game yet."}</p>}
+      <button type="button" disabled={sending || !assignmentId} onClick={start}>{sending ? "Loading…" : "Start questions"}</button>
     </>}
     {!expired && <button type="button" disabled={sending} onClick={() => started ? onFail() : onCancel("")}>{started ? "End round" : "Back to game"}</button>}
   </section>;

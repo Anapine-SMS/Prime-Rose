@@ -6,6 +6,7 @@ export const ARCADE_GAMES = {
 export type ArcadeGame = keyof typeof ARCADE_GAMES;
 export type ArcadeQuestion = { question: string; options: string[]; correctIndex: number };
 export type ArcadePrompt = Omit<ArcadeQuestion, "correctIndex"> & { id: string; step: number; total: number; deadline: number };
+export type ArcadeAssignment = { id: string; title: string; seconds: number; count: number };
 
 export const MAX_ARCADE_QUESTIONS = 100;
 export const GUEST_ARCADE_SECONDS = 180;

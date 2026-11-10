@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Chess, type Move, type PieceSymbol, type Square } from "chess.js";
 import { randomIndex } from "./puzzles";
 import type { RoundProps } from "./BlockGames";
+import { ChessPiece } from "./ChessPiece";
 import styles from "./PrimeLab.module.css";
 
 const PIECES = { p: ["Pawn", "♟"], n: ["Knight", "♞"], b: ["Bishop", "♝"], r: ["Rook", "♜"], q: ["Queen", "♛"], k: ["King", "♚"] };
@@ -109,7 +110,7 @@ export default function ChessGame({ onScore, onEnd, learn, paused, arcade }: Rou
           onClick={() => choose(square)}>
           {x === 0 && <small className={styles.rank}>{rank}</small>}
           {y === 7 && <small className={styles.file}>{"abcdefgh"[file]}</small>}
-          {piece && <span>{PIECES[piece.type][1]}</span>}
+          {piece && <ChessPiece type={piece.type} color={piece.color} />}
         </button>;
       }))}
     </div>

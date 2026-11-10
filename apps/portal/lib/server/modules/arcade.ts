@@ -31,6 +31,35 @@ function authorClasses(ctx: Ctx) {
   };
 }
 
+function activeRecipients(ctx: Ctx) {
+  const classes = authorClasses(ctx);
+  return {
+    schoolId: classes.schoolId,
+    status: "ACTIVE" as const,
+    ...(ctx.session.user.role === "TEACHER" ? { currentClassGroup: classes } : {}),
+  };
+}
+
+function targetIds(value: unknown) {
+  if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || !id.trim())) fail("Choose valid recipients.");
+  return [...new Set(value as string[])];
+}
+
+async function assignedBanks(ctx: Ctx, kind: string) {
+  const { schoolId, studentId, classGroupId } = student(ctx);
+  const banks = await prisma.arcadeBank.findMany({
+    where: {
+      schoolId, kind,
+      OR: [
+        { studentIds: { has: studentId } },
+        ...(classGroupId ? [{ classIds: { has: classGroupId } }, { classGroupId }] : []),
+      ],
+    },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+  });
+  return banks.sort((a, b) => Number(b.studentIds.includes(studentId)) - Number(a.studentIds.includes(studentId)));
+}
+
 function parseQuestions(value: unknown): ArcadeQuestion[] {
   if (!Array.isArray(value) || value.length > MAX_ARCADE_QUESTIONS) fail(`Use up to ${MAX_ARCADE_QUESTIONS} questions.`);
   return value.map((row: Partial<ArcadeQuestion> | null, index) => {
@@ -62,37 +91,68 @@ function prompt(record: { id: string; step: number; deadline: Date; questions: u
 export const arcadeModule: Module = {
   actions: {
     setup: async (ctx) => {
-      const classes = await prisma.classGroup.findMany({
-        where: authorClasses(ctx), select: { id: true, name: true, level: { select: { name: true } } }, orderBy: { name: "asc" },
-      });
       const user = ctx.session.user;
-      const banks = await prisma.arcadeBank.findMany({
-        where: { schoolId: user.schoolId, authorId: user.id, classGroupId: { in: classes.map((item) => item.id) } },
-        select: { classGroupId: true, kind: true, seconds: true, questions: true },
-      });
-      return { classes, banks };
+      const classScope = authorClasses(ctx);
+      const [classes, students, banks] = await Promise.all([
+        prisma.classGroup.findMany({
+          where: classScope, select: { id: true, name: true, level: { select: { name: true } } }, orderBy: { name: "asc" },
+        }),
+        prisma.student.findMany({
+          where: activeRecipients(ctx), orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
+          select: { id: true, currentClassGroupId: true, user: { select: { firstName: true, lastName: true } } },
+        }),
+        prisma.arcadeBank.findMany({
+          where: { schoolId: user.schoolId, authorId: user.id }, orderBy: { updatedAt: "desc" },
+          select: { id: true, title: true, classIds: true, studentIds: true, classGroupId: true, kind: true, seconds: true, questions: true },
+        }),
+      ]);
+      return { classes, students, banks: banks.map((bank) => ({
+        ...bank, classIds: bank.classIds.length || !bank.classGroupId ? bank.classIds : [bank.classGroupId],
+      })) };
     },
     saveBank: async (ctx) => {
-      const classGroupId = str(ctx.body.classGroupId);
       const kind = game(ctx.body.kind);
       if (kind === "tic") fail("Tic Tac Toe is free play.");
-      const group = classGroupId && await prisma.classGroup.findFirst({ where: { ...authorClasses(ctx), id: classGroupId }, select: { id: true } });
-      if (!group) fail("Choose a class you are allowed to teach.", 403);
+      const classScope = authorClasses(ctx);
+      const classIds = targetIds(ctx.body.classIds);
+      const studentIds = targetIds(ctx.body.studentIds);
+      if (!classIds.length && !studentIds.length) fail("Select at least one class or student.");
+      const [classCount, studentCount] = await Promise.all([
+        prisma.classGroup.count({ where: { ...classScope, id: { in: classIds } } }),
+        prisma.student.count({ where: { ...activeRecipients(ctx), id: { in: studentIds } } }),
+      ]);
+      if (classCount !== classIds.length || studentCount !== studentIds.length) fail("Some recipients are outside your assigned classes or school.", 403);
+      const title = str(ctx.body.title)?.trim();
+      if (!title || title.length > 120) fail("Enter a title of up to 120 characters.");
       const seconds = Number(ctx.body.seconds);
       if (!Number.isInteger(seconds) || seconds < 5 || seconds > 120) fail("Set a time of 5–120 seconds per question.");
       const questions = parseQuestions(ctx.body.questions);
+      const minimum = arcadeQuestionCount(kind, 0);
+      if (questions.length < minimum) fail(`Add at least ${minimum} questions so students can earn the first reward.`);
       const { schoolId, id: authorId } = ctx.session.user;
-      const key = { schoolId, classGroupId: group.id, authorId, kind };
-      if (!questions.length) {
-        await prisma.arcadeBank.deleteMany({ where: key });
-        return { saved: 0 };
+      const values = { classGroupId: null, classIds, studentIds, kind, title, seconds, questions };
+      const id = str(ctx.body.id);
+      if (id) {
+        const updated = await prisma.arcadeBank.updateMany({ where: { id, schoolId, authorId }, data: values });
+        if (!updated.count) fail("This assignment could not be found.", 404);
+        return { id, saved: questions.length };
       }
-      await prisma.arcadeBank.upsert({
-        where: { schoolId_classGroupId_authorId_kind: key },
-        create: { ...key, seconds, questions },
-        update: { seconds, questions },
-      });
-      return { saved: questions.length };
+      const bank = await prisma.arcadeBank.create({ data: { schoolId, authorId, ...values }, select: { id: true } });
+      return { id: bank.id, saved: questions.length };
+    },
+    removeBank: async (ctx) => {
+      authorClasses(ctx);
+      const id = str(ctx.body.id);
+      if (!id) fail("Choose a question assignment.");
+      const { schoolId, id: authorId } = ctx.session.user;
+      const result = await prisma.arcadeBank.deleteMany({ where: { id, schoolId, authorId } });
+      if (!result.count) fail("This assignment could not be found.", 404);
+      return { removed: true };
+    },
+    assignments: async (ctx) => {
+      const kind = game(ctx.query.get("kind"));
+      const banks = await assignedBanks(ctx, kind);
+      return banks.map(({ id, title, seconds, questions }) => ({ id, title, seconds, count: questionSet(questions).length }));
     },
     scores: async (ctx) => {
       can(ctx, "games:play");
@@ -137,7 +197,7 @@ export const arcadeModule: Module = {
       }).slice(0, 10);
     },
     challenge: async (ctx) => {
-      const { schoolId, studentId, classGroupId } = student(ctx);
+      const { schoolId, studentId } = student(ctx);
       const kind = game(ctx.body.kind);
       const round = str(ctx.body.round);
       const use = Number(ctx.body.use);
@@ -145,7 +205,6 @@ export const arcadeModule: Module = {
       const total = arcadeQuestionCount(kind, use);
       if (!total) fail("This game has no question rewards.");
       if (total > MAX_ARCADE_QUESTIONS) fail("You’ve used all the rewards for this round.");
-      if (!classGroupId) fail("Your class has no question bank for this game.");
       if (!checkRateLimit(`arcade:challenge:${studentId}`, 60, 60_000).allowed) fail("Try again in a minute.", 429);
       const key = { schoolId, studentId, kind, round, use };
       const previous = use ? await prisma.arcadeChallenge.findUnique({
@@ -158,13 +217,13 @@ export const arcadeModule: Module = {
         if (existing.failed || existing.deadline.getTime() < Date.now()) fail("This challenge has ended.");
         return prompt(existing);
       }
-      const banks = await prisma.arcadeBank.findMany({
-        where: { schoolId, classGroupId, kind },
-        orderBy: { updatedAt: "desc" },
-        select: { seconds: true, questions: true },
-      });
-      const bank = banks.find((entry) => questionSet(entry.questions).length >= total);
-      if (!bank) fail(`Your teacher needs at least ${total} questions for this challenge.`);
+      const assignedId = str(ctx.body.assignmentId);
+      const banks = await assignedBanks(ctx, kind);
+      if (!banks.length) fail("You have no question assignments for this game yet.");
+      const bank = assignedId ? banks.find((entry) => entry.id === assignedId) :
+        banks.find((entry) => questionSet(entry.questions).length >= total);
+      if (!bank && assignedId) fail("This question assignment is no longer available to you.", 403);
+      if (!bank || questionSet(bank.questions).length < total) fail(`This reward needs ${total} questions in your assignment.`);
       const questions = [...questionSet(bank.questions)];
       for (let i = questions.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));

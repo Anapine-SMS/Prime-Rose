@@ -13,6 +13,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
   const { game } = await searchParams;
   return <GamesClient
     student={user.role === "STUDENT"}
+    progressKey={user.student?.id}
     canManage={hasPermission(user.role, "games:manage")}
     initialGame={isArcadeGame(game) ? game : null}
   />;

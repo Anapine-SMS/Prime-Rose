@@ -97,8 +97,10 @@ function FruitFace({ tier, id }: { tier: number; id: string }) {
     <circle r="47" fill={`url(#${id})`} stroke={fruit.color} strokeWidth="3" />
     {tier >= 2 && <path d="M4 -34 Q1 -54 24 -49 Q22 -33 4 -34" fill="#4c8b45" />}
     {tier === 10 && [-25, -12, 12, 25].map((offset) => <path key={offset} d={`M${offset * 0.67} -36 Q${offset * 1.5} 0 ${offset * 0.67} 36`} fill="none" stroke="#347742" opacity=".55" strokeWidth="4" />)}
-    <ellipse cx="-13" cy="2" rx="4" ry="5" fill="#37263b" /><ellipse cx="13" cy="2" rx="4" ry="5" fill="#37263b" />
-    <path d="M-5 10 Q0 16 5 10" stroke="#37263b" strokeWidth="2.8" fill="none" strokeLinecap="round" />
+    {tier % 4 === 3 ? <path d="M-19 5q5-8 10 0m18 0q5-8 10 0" stroke="#37263b" strokeWidth="3" fill="none" strokeLinecap="round" /> :
+      <><ellipse cx="-13" cy="2" rx="4" ry="5" fill="#37263b" /><ellipse cx="13" cy="2" rx="4" ry="5" fill="#37263b" />
+      <circle cx="-12" cy="0" r="1.4" fill="#fff8dd" /><circle cx="14" cy="0" r="1.4" fill="#fff8dd" /></>}
+    <path d={tier % 3 === 1 ? "M-6 10 Q0 21 6 10 Z" : "M-5 10 Q0 16 5 10"} stroke="#37263b" strokeWidth="2.8" fill={tier % 3 === 1 ? "#b94a57" : "none"} strokeLinecap="round" />
     <ellipse cx="-22" cy="9" rx="5" ry="3" fill="#ffadad" opacity=".65" /><ellipse cx="22" cy="9" rx="5" ry="3" fill="#ffadad" opacity=".65" />
   </>;
 }
@@ -177,7 +179,13 @@ export function FruitMerge({ onScore, onEnd, learn, arcade, paused }: RoundProps
   }
 
   return <div className={styles.frame} data-game="fruit">
-    <div className={styles.stat}><span>Score</span><strong>{score}</strong><span>Next · {FRUIT[next]!.name}</span></div>
+    <div className={styles.fruitHud}>
+      <div><span>Score</span><strong>{score}</strong></div>
+      <div className={styles.nextFruit}>
+        <svg viewBox="-52 -52 104 104" aria-hidden="true"><FruitFace tier={next} id="fruit-next" /></svg>
+        <span>Next<strong>{FRUIT[next]!.name}</strong></span>
+      </div>
+    </div>
     <svg className={styles.fruitBin} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Fruit container. Ready to drop ${FRUIT[tier]!.name}.`}
       onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
       onPointerMove={(event) => {
@@ -192,6 +200,11 @@ export function FruitMerge({ onScore, onEnd, learn, arcade, paused }: RoundProps
       <line x1={limit(x)} x2={limit(x)} y1="45" y2={HEIGHT} stroke="#ae5e49" strokeDasharray="2 9" opacity=".48" />
       {display.map((item) => <g key={item.id} transform={`translate(${item.x},${item.y}) scale(${FRUIT[item.tier]!.radius / 50})`}><FruitFace tier={item.tier} id={`fruit-${item.id}`} /></g>)}
       <g transform={`translate(${limit(x)},${DROP_Y}) scale(${FRUIT[tier]!.radius / 50})`}><FruitFace tier={tier} id="fruit-preview" /></g>
+    </svg>
+    <svg className={styles.fruitSequence} viewBox="0 0 352 34" aria-label="Fruit progression">
+      {FRUIT.map((fruit, index) => <g key={fruit.name} transform={`translate(${16 + index * 32} 17) scale(${.20 + index * .006})`}>
+        <FruitFace tier={index} id={`fruit-rank-${index}`} />
+      </g>)}
     </svg>
     <div className={styles.controls}>
       <button type="button" aria-label="Aim left" onClick={() => setX(limit(x - 19))}>←</button>

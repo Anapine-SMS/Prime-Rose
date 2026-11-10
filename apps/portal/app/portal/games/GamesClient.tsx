@@ -5,8 +5,9 @@ import { Button, Modal, PageHeader } from "@duga/ui";
 import { FunGameLauncher, PrimeLabShelf, type GameKind } from "@/components/FunGames";
 import ArcadeBankEditor from "@/components/primelab/ArcadeBankEditor";
 
-export default function GamesClient({ student, canManage, initialGame }: {
+export default function GamesClient({ student, progressKey, canManage, initialGame }: {
   student: boolean;
+  progressKey?: string;
   canManage: boolean;
   initialGame: GameKind | null;
 }) {
@@ -23,7 +24,7 @@ export default function GamesClient({ student, canManage, initialGame }: {
     </Modal>
 
     <Modal open={game !== null} onClose={() => setGame(null)} title="Prime Rules Games" wide>
-      {game && <FunGameLauncher key={game} initialKind={game} freePlay student={student} onFinish={() => setGame(null)} />}
+      {game && <FunGameLauncher key={game} initialKind={game} freePlay student={student} progressKey={progressKey} onFinish={() => setGame(null)} />}
     </Modal>
   </div>;
 }

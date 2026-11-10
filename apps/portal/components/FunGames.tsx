@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BlockCombo, BlockSlide } from "./primelab/BlockGames";
-import { OneLine, Sudoku, TicTacToe, WaterSort } from "./primelab/LogicGames";
+import { Sudoku, TicTacToe, WaterSort } from "./primelab/LogicGames";
+import { OneLine } from "./primelab/OneLine";
 import { FruitMerge } from "./primelab/FruitMerge";
 import ChessGame from "./primelab/ChessGame";
 import ScrabbleGame from "./primelab/ScrabbleGame";
@@ -10,7 +11,7 @@ import RoyalTiles from "./primelab/RoyalTiles";
 import { GameCover } from "./primelab/GameCover";
 import ArcadeChallengePanel from "./primelab/ArcadeChallengePanel";
 import { api } from "@/lib/client/api";
-import { arcadeHelp, type ArcadeGame } from "@/lib/arcade";
+import { arcadeHelp, type ArcadeAssignment, type ArcadeGame } from "@/lib/arcade";
 import styles from "./primelab/PrimeLab.module.css";
 
 const GAMES = {
@@ -94,6 +95,7 @@ export function FunGameLauncher({
   freePlay = false,
   student = false,
   guestDeadline,
+  progressKey,
 }: {
   initialKind?: GameKind;
   preview?: boolean;
@@ -102,6 +104,7 @@ export function FunGameLauncher({
   freePlay?: boolean;
   student?: boolean;
   guestDeadline?: number;
+  progressKey?: string;
 }) {
   const [kind, setKind] = useState<GameKind | null>(initialKind ?? null);
   const [result, setResult] = useState<number | null>(null);
@@ -117,6 +120,8 @@ export function FunGameLauncher({
   const [notice, setNotice] = useState("");
   const [rankings, setRankings] = useState<{ name: string; score: number; you: boolean }[] | null>(null);
   const [loadingRanks, setLoadingRanks] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [assigned, setAssigned] = useState<{ kind: GameKind; entries: ArcadeAssignment[]; error?: string }>();
   const [challenge, setChallenge] = useState<{ reward: () => void; fail?: () => void } | null>(null);
   const [uses, setUses] = useState(0);
   const round = useRef("");
@@ -129,6 +134,17 @@ export function FunGameLauncher({
       setOverall(scores.overall);
     }).catch((error: Error) => setNotice(error.message));
   }, [freePlay, guestDeadline]);
+
+  useEffect(() => {
+    if (!student || !kind || !arcadeHelp(kind)) return;
+    let current = true;
+    api<ArcadeAssignment[]>("arcade/assignments", { query: { kind }, loading: false }).then((entries) => {
+      if (current) setAssigned({ kind, entries });
+    }).catch((error: Error) => {
+      if (current) setAssigned({ kind, entries: [], error: error.message });
+    });
+    return () => { current = false; };
+  }, [student, kind]);
 
   useEffect(() => () => {
     const pending = pendingScore.current;
@@ -195,6 +211,7 @@ export function FunGameLauncher({
     setChallenge(null);
     setNotice("");
     setRankings(null);
+    setMenu(false);
     setKind(next);
     setResult(null);
     setRoundKey((current) => current + 1);
@@ -210,15 +227,24 @@ export function FunGameLauncher({
 
   return <div className={styles.shell} data-arcade={kind ?? undefined} data-free-play={freePlay || undefined}>
     <div className={styles.shellHeader}>
-      {game && !guestDeadline ? <ButtonDuga variant="ghost" disabled={remaining === 0 || !!challenge} onClick={() => start(null)}>← All games</ButtonDuga> : !game && <strong>Choose a game</strong>}
+      {game && freePlay && !guestDeadline && <button type="button" className={styles.gameIcon} aria-label="Back to games"
+        onClick={() => { saveScore(); onFinish(score.current); }}>‹</button>}
+      {game && !freePlay && <ButtonDuga variant="ghost" disabled={remaining === 0 || !!challenge} onClick={() => start(null)}>← All games</ButtonDuga>}
+      {!game && <strong>Choose a game</strong>}
       {game && <strong>{game.title}</strong>}
       {remaining !== null && <span aria-label="Time remaining">{formatClock(remaining)}</span>}
-      {freePlay && kind && !guestDeadline && <ButtonDuga variant="ghost" onClick={async () => {
+      {freePlay && kind && !challenge && <button type="button" className={styles.gameIcon} aria-label="Game settings"
+        aria-expanded={menu} onClick={() => setMenu(!menu)}>⚙</button>}
+    </div>
+    {menu && kind && !challenge && <div className={styles.gameMenu}>
+      {!guestDeadline && <ButtonDuga variant="ghost" onClick={async () => {
         const url = new URL(`/play/game/${kind}`, window.location.origin).href;
         try { await navigator.clipboard.writeText(url); setNotice("Game link copied."); }
         catch { setNotice(url); }
       }}>Share game</ButtonDuga>}
-    </div>
+      {result === null && <ButtonDuga variant="ghost" onClick={() => start(kind)}>Restart</ButtonDuga>}
+      {result === null && <ButtonDuga variant="ghost" onClick={() => end(score.current)}>End round</ButtonDuga>}
+    </div>}
     {freePlay && kind && <div className={styles.scoreStrip} aria-live="off">
       <span>Current <strong>{current}</strong></span>
       <span>Your best <strong>{personal[kind] ?? 0}</strong></span>
@@ -236,6 +262,14 @@ export function FunGameLauncher({
         <li key={index}>{entry.you ? "You" : entry.name} · {entry.score.toLocaleString()}</li>)}</ol> : <p>No scores for this game yet.</p>}
     </section>}
     {notice && <p className={styles.gameNotice} role="status">{notice}</p>}
+    {student && kind && arcadeHelp(kind) && assigned?.kind === kind && !challenge && (
+      <details className={styles.assignments}>
+        <summary>Assigned questions ({assigned.entries.length})</summary>
+        {assigned.error ? <p role="alert">{assigned.error}</p> : assigned.entries.length ?
+          <ul>{assigned.entries.map((entry) => <li key={entry.id}>{entry.title} · {entry.count} questions · {entry.seconds}s each</li>)}</ul> :
+          <p>Your teacher hasn’t assigned questions for this game yet.</p>}
+      </details>
+    )}
     {result !== null ? <div className={styles.result}>
       <h3>{remaining === 0 ? "Time’s up" : "Round complete"}</h3>
       <p><strong>{result}</strong>{!freePlay && " / 100"}</p>
@@ -244,15 +278,15 @@ export function FunGameLauncher({
         <ButtonDuga onClick={() => { saveScore(); onFinish(result); }}>{guestDeadline && !remaining ? "Continue to school options" : freePlay ? "Close game" : preview ? "Close preview" : "Finish & record score"}</ButtonDuga>
       </div>
     </div> : Board ? <>
-      <div hidden={!!challenge}><Board key={roundKey} onScore={record} onEnd={end} learn={learn} arcade={freePlay} paused={!!challenge} /></div>
-      {challenge && kind && <ArcadeChallengePanel kind={kind} round={round.current} use={uses}
+      <div hidden={!!challenge}><Board key={roundKey} onScore={record} onEnd={end} learn={learn} arcade={freePlay} paused={!!challenge} progressKey={progressKey} /></div>
+      {challenge && kind && <ArcadeChallengePanel kind={kind} round={round.current} use={uses} assignments={assigned?.kind === kind ? assigned.entries : []}
         onWin={() => { setUses((value) => value + 1); setChallenge(null); challenge.reward(); }}
         onFail={() => { setChallenge(null); setNotice("The challenge ended before all answers were correct."); if (challenge.fail) challenge.fail(); else end(score.current); }}
         onCancel={(message) => { setChallenge(null); setNotice(message); }} />}
-      <div className={styles.controls} hidden={!!challenge} style={challenge ? { display: "none" } : undefined}>
+      {!freePlay && <div className={styles.controls} hidden={!!challenge} style={challenge ? { display: "none" } : undefined}>
         <ButtonDuga variant="ghost" onClick={() => start(kind)}>Restart</ButtonDuga>
         <ButtonDuga variant="ghost" onClick={() => end(score.current)}>End round</ButtonDuga>
-      </div>
+      </div>}
     </> : <PrimeLabCatalog onChoose={start} />}
   </div>;
 }

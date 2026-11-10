@@ -41,16 +41,22 @@ function canMoveBar(bars: readonly Bar[], bar: Bar, row: number, column: number)
       other.column < column + bar.length && other.column + other.length > column);
 }
 
-export function slideTurn(bars: readonly Bar[], barId: number, offset: number, upcoming: readonly Bar[]) {
-  const bar = bars.find((item) => item.id === barId);
-  if (!bar || offset === 0) return null;
+export function slideOffset(bars: readonly Bar[], bar: Bar, offset: number) {
   const direction = Math.sign(offset);
   let column = bar.column;
   for (let step = 0; step < Math.abs(offset); step++) {
     if (!canMoveBar(bars, bar, bar.row, column + direction)) break;
     column += direction;
   }
-  if (column === bar.column) return null;
+  return column - bar.column;
+}
+
+export function slideTurn(bars: readonly Bar[], barId: number, offset: number, upcoming: readonly Bar[]) {
+  const bar = bars.find((item) => item.id === barId);
+  if (!bar) return null;
+  const displacement = slideOffset(bars, bar, offset);
+  if (!displacement) return null;
+  const column = bar.column + displacement;
 
   let next = bars.map((item) => item.id === bar.id ? { ...item, column } : { ...item });
   let cleared = 0;

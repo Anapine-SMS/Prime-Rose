@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { BLOCK_SHAPES, canPlace, placeBlock, randomIndex, slideTurn, SLIDE_HEIGHT, SLIDE_WIDTH, type Bar } from "./puzzles";
+import { createPortal } from "react-dom";
+import { BLOCK_SHAPES, canPlace, placeBlock, randomIndex, slideOffset, slideTurn, SLIDE_HEIGHT, SLIDE_WIDTH, type Bar } from "./puzzles";
 import styles from "./PrimeLab.module.css";
 
 export type RoundProps = {
@@ -10,6 +11,7 @@ export type RoundProps = {
   learn?: (reward: () => void, fail?: () => void) => void;
   paused?: boolean;
   arcade?: boolean;
+  progressKey?: string;
 };
 
 const COLORS = ["#38bdf8", "#a78bfa", "#fb923c", "#4ade80", "#f472b6", "#facc15", "#818cf8"];
@@ -19,6 +21,13 @@ function makeTray() {
   return Array.from({ length: 3 }, () => ({ shape: BLOCK_SHAPES[randomIndex(BLOCK_SHAPES.length)]!, color: randomIndex(COLORS.length) + 1 }));
 }
 
+type Piece = ReturnType<typeof makeTray>[number];
+type DragPosition = { left: number; top: number; size: number; cell: number | null };
+
+function shapeSize(piece: Piece) {
+  return { rows: 1 + Math.max(...piece.shape.map(([row]) => row)), columns: 1 + Math.max(...piece.shape.map(([, column]) => column)) };
+}
+
 export function BlockCombo({ onScore, onEnd, learn, arcade }: RoundProps) {
   const [board, setBoard] = useState<number[]>(() => Array(64).fill(0));
   const [tray, setTray] = useState(() => makeTray().map((piece) => piece as (typeof piece) | null));
@@ -26,15 +35,22 @@ export function BlockCombo({ onScore, onEnd, learn, arcade }: RoundProps) {
   const [hover, setHover] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [blocked, setBlocked] = useState(false);
+  const [floating, setFloating] = useState<DragPosition | null>(null);
   const drag = useRef<{ x: number; y: number; index: number } | null>(null);
   const moved = useRef(false);
   const boardRef = useRef<HTMLDivElement>(null);
   const piece = selected === null ? null : tray[selected];
 
-  function target(x: number, y: number) {
+  function position(x: number, y: number, item: Piece, touch: boolean): DragPosition | null {
     const bounds = boardRef.current?.getBoundingClientRect();
-    if (!bounds || x < bounds.left || y < bounds.top || x >= bounds.right || y >= bounds.bottom) return null;
-    return Math.floor(8 * (y - bounds.top) / bounds.height) * 8 + Math.floor(8 * (x - bounds.left) / bounds.width);
+    if (!bounds) return null;
+    const size = bounds.width / 8;
+    const { rows, columns } = shapeSize(item);
+    const left = x - columns * size / 2;
+    const top = y - rows * size / 2 - (touch ? size * 0.95 : 0);
+    const column = Math.round((left - bounds.left) / size);
+    const row = Math.round((top - bounds.top) / size);
+    return { left, top, size, cell: row >= 0 && column >= 0 && row < 8 && column < 8 ? row * 8 + column : null };
   }
 
   function drop(slot: number, cell: number) {
@@ -84,7 +100,7 @@ export function BlockCombo({ onScore, onEnd, learn, arcade }: RoundProps) {
         onClick={() => selected !== null && drop(selected, index)} />)}
     </div>
     <div className={styles.tray}>
-      {tray.map((item, index) => item ? <button key={index} type="button" aria-label={`Piece ${index + 1}, ${item.shape.length} squares`} aria-pressed={selected === index}
+      {tray.map((item, index) => item ? <button key={index} type="button" disabled={blocked} aria-label={`Piece ${index + 1}, ${item.shape.length} squares`} aria-pressed={selected === index}
         onPointerDown={(event) => {
           drag.current = { x: event.clientX, y: event.clientY, index };
           moved.current = false;
@@ -94,23 +110,33 @@ export function BlockCombo({ onScore, onEnd, learn, arcade }: RoundProps) {
           if (!drag.current || Math.hypot(event.clientX - drag.current.x, event.clientY - drag.current.y) < 5) return;
           moved.current = true;
           setSelected(index);
-          setHover(target(event.clientX, event.clientY));
+          const next = position(event.clientX, event.clientY, item, event.pointerType === "touch");
+          setFloating(next);
+          setHover(next?.cell ?? null);
         }}
         onPointerUp={(event) => {
-          const cell = target(event.clientX, event.clientY);
-          if (drag.current && moved.current && cell !== null) drop(drag.current.index, cell);
+          const cell = position(event.clientX, event.clientY, item, event.pointerType === "touch")?.cell;
+          if (drag.current && moved.current && cell != null) drop(drag.current.index, cell);
           drag.current = null;
+          setFloating(null);
           setHover(null);
         }}
-        onPointerCancel={() => { drag.current = null; moved.current = false; setHover(null); }}
+        onLostPointerCapture={() => { drag.current = null; setFloating(null); setHover(null); }}
         onClick={() => {
           if (moved.current) { moved.current = false; return; }
           setSelected(selected === index ? null : index);
         }}>
-        <span className={styles.shape}>{item.shape.map(([row, column]) => <i key={row * 4 + column}
+        <span className={styles.shape} style={{ visibility: floating && selected === index ? "hidden" : undefined,
+          gridTemplateRows: `repeat(${shapeSize(item).rows}, 1em)`, gridTemplateColumns: `repeat(${shapeSize(item).columns}, 1em)` }}>{item.shape.map(([row, column]) => <i key={row * 4 + column}
           style={{ gridRow: row + 1, gridColumn: column + 1, backgroundColor: colorFor(item.color - 1) }} />)}</span>
       </button> : <span key={index} />)}
     </div>
+    {floating && piece && createPortal(<div className={styles.dragPiece} aria-hidden="true" style={{
+      left: floating.left, top: floating.top,
+      gridTemplateColumns: `repeat(${shapeSize(piece).columns}, ${floating.size - 1}px)`,
+      gridTemplateRows: `repeat(${shapeSize(piece).rows}, ${floating.size - 1}px)`, gap: 1,
+    }}>{piece.shape.map(([row, column]) => <i key={row * 4 + column}
+      style={{ gridRow: row + 1, gridColumn: column + 1, backgroundColor: colorFor(piece.color - 1) }} />)}</div>, document.body)}
     {blocked ? <div className={styles.controls}>
       <span>No blocks fit.</span><button type="button" onClick={earnTray}>Earn a new tray</button>
     </div> : <p className={styles.hint}>Drag a piece to the board, or tap a piece and then a square. Fill a row or column to clear it.</p>}
@@ -141,6 +167,7 @@ export function BlockSlide({ onScore, onEnd, learn, arcade }: RoundProps) {
   const [score, setScore] = useState(0);
   const [blocked, setBlocked] = useState(false);
   const [message, setMessage] = useState("");
+  const [slide, setSlide] = useState<{ id: number; pixels: number } | null>(null);
   const drag = useRef<{ x: number; id: number } | null>(null);
   const board = useRef<HTMLDivElement>(null);
   const nextId = useRef(20);
@@ -168,15 +195,29 @@ export function BlockSlide({ onScore, onEnd, learn, arcade }: RoundProps) {
     <div className={styles.slideBoard} ref={board}>
       {bars.map((bar) => <button key={bar.id} type="button" className={styles.slideBar} aria-pressed={selected === bar.id}
         aria-label={`Block, row ${bar.row + 1}, column ${bar.column + 1}, length ${bar.length}`}
-        style={{ gridRow: bar.row + 1, gridColumn: `${bar.column + 1} / span ${bar.length}`, backgroundColor: colorFor(bar.color) }}
-        onPointerDown={(event) => { drag.current = { x: event.clientX, id: bar.id }; event.currentTarget.setPointerCapture(event.pointerId); }}
+        style={{ gridRow: bar.row + 1, gridColumn: `${bar.column + 1} / span ${bar.length}`, backgroundColor: colorFor(bar.color),
+          transform: slide?.id === bar.id ? `translateX(${slide.pixels}px)` : undefined, zIndex: slide?.id === bar.id ? 1 : undefined }}
+        onPointerDown={(event) => {
+          if (blocked) return;
+          drag.current = { x: event.clientX, id: bar.id };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          if (drag.current?.id !== bar.id || !board.current) return;
+          const size = board.current.clientWidth / SLIDE_WIDTH;
+          const pixels = event.clientX - drag.current.x;
+          const minimum = slideOffset(bars, bar, -SLIDE_WIDTH) * size;
+          const maximum = slideOffset(bars, bar, SLIDE_WIDTH) * size;
+          setSlide({ id: bar.id, pixels: Math.max(minimum, Math.min(maximum, pixels)) });
+        }}
         onPointerUp={(event) => {
           if (!drag.current || !board.current) return;
           const offset = Math.round((event.clientX - drag.current.x) / (board.current.clientWidth / SLIDE_WIDTH));
           if (offset) move(bar.id, offset);
           drag.current = null;
+          setSlide(null);
         }}
-        onPointerCancel={() => { drag.current = null; }}
+        onLostPointerCapture={() => { drag.current = null; setSlide(null); }}
         onClick={() => setSelected(bar.id)}
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;

@@ -2443,15 +2443,19 @@ model ContentProgress {
 model ArcadeBank {
   id           String   @id @default(cuid())
   schoolId     String
-  classGroupId String
+  classGroupId String?
   authorId     String
   kind         String
+  title        String   @default("Game questions")
+  classIds     String[] @default([])
+  studentIds   String[] @default([])
   seconds      Int      @default(10)
   questions    Json
   updatedAt    DateTime @updatedAt
 
   @@unique([schoolId, classGroupId, authorId, kind])
   @@index([schoolId, classGroupId, kind])
+  @@index([schoolId, kind])
 }
 
 model ArcadeScore {
