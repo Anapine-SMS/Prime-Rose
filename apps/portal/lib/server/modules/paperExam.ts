@@ -165,8 +165,8 @@ export const paperExamModule: Module = {
         const question = str(q.question);
         const markingNotes = str(q.markingNotes);
         const maxScore = num(q.maxScore);
-        if (!question || !markingNotes || maxScore === undefined) {
-          throw new Error(`Question ${i + 1} needs the question text, a max score, and marking notes for the AI to grade against`);
+        if (!question || !markingNotes || maxScore === undefined || !Number.isInteger(maxScore) || maxScore <= 0 || maxScore > 2_147_483_647) {
+          throw new Error(`Question ${i + 1} needs the question text, a positive whole-number max score, and marking notes for the AI to grade against`);
         }
         return { order: i, question, maxScore, markingNotes };
       });
@@ -176,17 +176,23 @@ export const paperExamModule: Module = {
           where: { id, schoolId, ...(role === "TEACHER" ? { classSubject: { teacherId: ctx.session.user.teacher?.id } } : {}) },
         });
         if (!existing) throw new Error("Exam not found");
-        await prisma.paperExamQuestion.deleteMany({ where: { paperExamId: id } });
         const updated = await prisma.paperExam.update({
           where: { id },
-          data: { title, instructions, component, status, questions: { create: questions } },
+          data: { title, instructions, component, status, questions: { deleteMany: {}, create: questions } },
         });
         await logAudit({ schoolId, userId: ctx.session.user.id, action: "paperExam.examUpdated", entityType: "PaperExam", entityId: updated.id });
         return updated;
       }
 
       if (!classSubjectId) throw new Error("classSubjectId required");
-      const termId = str(ctx.body.termId) ?? (await prisma.term.findFirst({ where: { schoolId, status: "ACTIVE" }, select: { id: true } }))?.id;
+      const requestedTermId = str(ctx.body.termId);
+      const term = await prisma.term.findFirst({
+        where: { schoolId, ...(requestedTermId ? { id: requestedTermId } : { status: "ACTIVE" }) },
+        select: { id: true },
+      });
+      if (requestedTermId && !term) throw new Error("The selected term was not found.");
+      if (status === "PUBLISHED" && !term) throw new Error("Set an active term before publishing this exam.");
+      const termId = term?.id;
       const classSubject = await prisma.classSubject.findFirst({
         where: { id: classSubjectId, schoolId, ...(role === "TEACHER" ? { teacherId: ctx.session.user.teacher?.id } : {}) },
         select: { id: true },
@@ -234,6 +240,9 @@ export const paperExamModule: Module = {
         include: { questions: true, classSubject: { select: { classGroupId: true } } },
       });
       if (!exam) throw new Error(role === "TEACHER" ? "You can only submit scripts for your own exams" : "Exam not found");
+      if (exam.status !== "PUBLISHED") throw new Error("Publish this exam before uploading scripts.");
+      const termId = exam.termId ?? (await prisma.term.findFirst({ where: { schoolId, status: "ACTIVE" }, select: { id: true } }))?.id;
+      if (!termId) throw new Error("Set an active term before uploading exam scripts.");
       if (exam.questions.length === 0) throw new Error("This exam has no questions yet — add some under Manage Exams first");
 
       const imageUrls = Array.isArray(ctx.body.imageUrls) ? (ctx.body.imageUrls as unknown[]).filter((u): u is string => typeof u === "string" && u.length > 0) : [];
@@ -241,7 +250,7 @@ export const paperExamModule: Module = {
 
       const studentId = str(ctx.body.studentId) ?? "";
       if (!studentId) throw new Error("studentId required");
-      const roster = await prisma.student.findFirst({ where: { id: studentId, schoolId, currentClassGroupId: exam.classSubject.classGroupId } });
+      const roster = await prisma.student.findFirst({ where: { id: studentId, schoolId, currentClassGroupId: exam.classSubject.classGroupId, status: "ACTIVE" } });
       if (!roster) throw new Error("Student is not in this exam's class");
 
       const maxScore = exam.questions.reduce((a, q) => a + q.maxScore, 0);
@@ -250,7 +259,7 @@ export const paperExamModule: Module = {
           schoolId,
           studentId,
           classSubjectId: exam.classSubjectId,
-          termId: exam.termId,
+          termId,
           component: exam.component,
           maxScore,
           paperExamId: exam.id,
@@ -373,34 +382,38 @@ export const paperExamModule: Module = {
       } else {
         score = num(ctx.body.score) ?? submission.aiScore ?? null;
       }
-      if (score === null) throw new Error("A score is required to approve");
+      if (score === null || !Number.isFinite(score)) throw new Error("A valid score is required to approve");
       score = Math.max(0, Math.min(submission.maxScore, score));
-      if (!submission.termId) throw new Error("This submission has no term set — cannot write a score");
-
-      const lock = await prisma.assessmentLock.findUnique({ where: { classSubjectId_termId_component: { classSubjectId: submission.classSubjectId, termId: submission.termId, component: submission.component } } });
-      if (lock) throw new Error(`"${submission.component}" is locked for this term — ask an admin to reopen it first.`);
+      const termId = submission.termId;
+      if (!termId) throw new Error("This submission has no term set — cannot write a score");
 
       const config = await getResultConfig(schoolId, submission.classSubject.classGroup.level.section);
-      const existing = await prisma.subjectScore.findUnique({ where: { classSubjectId_studentId_termId: { classSubjectId: submission.classSubjectId, studentId: submission.studentId, termId: submission.termId } } });
-      const scores: Record<string, number> = { ...((existing?.scores as Record<string, number> | null | undefined) ?? {}), [submission.component]: score };
-      const { ca, exam, total } = computeScoreTotals(config, scores);
+      const component = config.components.find((item) => item.name.toLowerCase() === submission.component.toLowerCase());
+      if (!component) throw new Error("This exam component is missing from the results configuration.");
+      const updated = await prisma.$transaction(async (tx) => {
+        const lock = await tx.assessmentLock.findUnique({ where: { classSubjectId_termId_component: { classSubjectId: submission.classSubjectId, termId: termId, component: component.name } } });
+        if (lock) throw new Error(`"${component.name}" is locked for this term — ask an admin to reopen it first.`);
+        const existing = await tx.subjectScore.findUnique({ where: { classSubjectId_studentId_termId: { classSubjectId: submission.classSubjectId, studentId: submission.studentId, termId: termId } } });
+        const scores: Record<string, number> = { ...((existing?.scores as Record<string, number> | null | undefined) ?? {}), [component.name]: Math.min(component.max, score) };
+        const { ca, exam, total } = computeScoreTotals(config, scores);
 
-      await prisma.subjectScore.upsert({
-        where: { classSubjectId_studentId_termId: { classSubjectId: submission.classSubjectId, studentId: submission.studentId, termId: submission.termId } },
-        update: { scores: scores as never, caTotal: ca, examTotal: exam, total, enteredByTeacherId: ctx.session.user.teacher?.id },
-        create: { schoolId, classSubjectId: submission.classSubjectId, studentId: submission.studentId, termId: submission.termId, scores: scores as never, caTotal: ca, examTotal: exam, total, enteredByTeacherId: ctx.session.user.teacher?.id },
-      });
+        await tx.subjectScore.upsert({
+          where: { classSubjectId_studentId_termId: { classSubjectId: submission.classSubjectId, studentId: submission.studentId, termId: termId } },
+          update: { scores: scores as never, caTotal: ca, examTotal: exam, total, enteredByTeacherId: ctx.session.user.teacher?.id },
+          create: { schoolId, classSubjectId: submission.classSubjectId, studentId: submission.studentId, termId: termId, scores: scores as never, caTotal: ca, examTotal: exam, total, enteredByTeacherId: ctx.session.user.teacher?.id },
+        });
 
-      const updated = await prisma.paperExamSubmission.update({
-        where: { id: submission.id },
-        data: {
-          status: "APPROVED",
-          teacherScore: score,
-          reviewedByUserId: ctx.session.user.id,
-          reviewedAt: new Date(),
-          ...(newBreakdown ? { aiBreakdown: newBreakdown as never } : {}),
-        },
-      });
+        return tx.paperExamSubmission.update({
+          where: { id: submission.id },
+          data: {
+            status: "APPROVED",
+            teacherScore: score,
+            reviewedByUserId: ctx.session.user.id,
+            reviewedAt: new Date(),
+            ...(newBreakdown ? { aiBreakdown: newBreakdown as never } : {}),
+          },
+        });
+      }, { isolationLevel: "Serializable" });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "paperExam.approved", entityType: "PaperExamSubmission", entityId: submission.id, meta: { score, component: submission.component } });
       return updated;
     },

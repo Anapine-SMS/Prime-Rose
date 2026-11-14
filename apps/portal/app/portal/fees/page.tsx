@@ -237,13 +237,14 @@ export default function FeesPage() {
     void api("fees/verifyPayment", { method: "POST", body: { reference } })
       .then(async () => {
         if (cancelled) return;
+        const url = new URL(window.location.href);
+        url.searchParams.delete("reference");
+        url.searchParams.delete("trxref");
+        window.history.replaceState({}, "", url);
         setPaymentMessage("Payment confirmed. The child's school-fee balance has been updated.");
         await load();
       })
-      .catch((e) => { if (!cancelled) setError((e as Error).message); })
-      .finally(() => {
-        if (!cancelled) window.history.replaceState({}, "", `${window.location.pathname}${window.location.hash}`);
-      });
+      .catch((e) => { if (!cancelled) setError((e as Error).message); });
     return () => { cancelled = true; };
   }, [load]);
 

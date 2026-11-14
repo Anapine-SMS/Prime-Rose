@@ -130,6 +130,7 @@ interface EntryRow {
 }
 
 interface EntrySheet {
+  termId: string;
   classSubject: { id: string; subject: string; class: string };
   config: ResultConfig;
   submitted: boolean;
@@ -251,14 +252,14 @@ export default function ResultsPage() {
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
-  const skipNextAutoSave = useRef(false);
+  const lastSavedSheet = useRef<EntrySheet | null>(null);
 
   function queueScoreSave(snapshot: EntrySheet): Promise<void> {
     const save = () => api("results/saveScores", {
       method: "POST",
       loading: false,
-      body: { classSubjectId: snapshot.classSubject.id, termId: activeTermId, rows: snapshot.rows.map((row) => ({ studentId: row.studentId, scores: row.scores })) },
-    }).then(() => undefined);
+      body: { classSubjectId: snapshot.classSubject.id, termId: snapshot.termId, rows: snapshot.rows.map((row) => ({ studentId: row.studentId, scores: row.scores })) },
+    }).then(() => { lastSavedSheet.current = snapshot; });
     const next = saveQueue.current.catch(() => undefined).then(save);
     saveQueue.current = next;
     return next;
@@ -278,11 +279,24 @@ export default function ResultsPage() {
     }
   }
 
-  async function closeEntrySheet() {
-    if (role === "TEACHER" && sheet && !sheet.submitted) {
-      try { await saveDraft(sheet); } catch { return; }
+  async function changeEntrySheet(next: () => Promise<void> | void) {
+    if (sheetLoading) return;
+    setSheetLoading(true);
+    setError(null);
+    try {
+      await saveCurrentSheet();
+      await next();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSheetLoading(false);
     }
-    setSheet(null);
+  }
+
+  async function saveCurrentSheet() {
+    if (role !== "ADMIN" && sheet && sheet.rows !== lastSavedSheet.current?.rows && !sheet.submitted) {
+      await saveDraft(sheet);
+    }
   }
 
   // Everything the report sheet renderer needs for one card. The section
@@ -568,23 +582,17 @@ export default function ResultsPage() {
       setRankMsg("No active term selected. Ask an admin to set the term in Settings.");
       return;
     }
-    setSheetLoading(true);
-    setError(null);
-    setRankMsg("");
-    try {
+    await changeEntrySheet(async () => {
+      setRankMsg("");
       const data = await api<EntrySheet>("results/entrySheet", {
         method: "POST",
         body: { classSubjectId: csId, termId },
       });
-      skipNextAutoSave.current = true;
+      lastSavedSheet.current = data;
       setAutoSaveStatus("idle");
       setSheet(data);
       setConfig(data.config);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSheetLoading(false);
-    }
+    });
   }
 
   // Debounced auto-save: 1.5s after the last edit, persist every row's
@@ -592,11 +600,7 @@ export default function ResultsPage() {
   // "Submit to admin" button locks them). Skipped for the load that just
   // populated the sheet, and once it's already submitted/locked.
   useEffect(() => {
-    if (!sheet || sheet.submitted) return;
-    if (skipNextAutoSave.current) {
-      skipNextAutoSave.current = false;
-      return;
-    }
+    if (!sheet || sheet.submitted || sheet.rows === lastSavedSheet.current?.rows) return;
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     const snapshot = sheet;
     autoSaveTimer.current = setTimeout(async () => {
@@ -644,7 +648,7 @@ export default function ResultsPage() {
         await saveQueue.current.catch(() => undefined);
         await queueScoreSave(sheet);
       }
-      const res = await api<{ locked: string[]; fullyLocked: boolean }>("results/submitScores", { method: "POST", body: { classSubjectId: sheet.classSubject.id, termId: activeTermId } });
+      const res = await api<{ locked: string[]; fullyLocked: boolean }>("results/submitScores", { method: "POST", body: { classSubjectId: sheet.classSubject.id, termId: sheet.termId } });
       setSheet((s) => (s ? { ...s, submitted: res.fullyLocked, lockedComponents: [...new Set([...s.lockedComponents, ...res.locked])], rows: s.rows.map((r) => ({ ...r, submitted: res.fullyLocked })) } : s));
       setRankMsg("Locked.");
     } catch (e) {
@@ -666,7 +670,7 @@ export default function ResultsPage() {
         await saveQueue.current.catch(() => undefined);
         await queueScoreSave(sheet);
       }
-      const res = await api<{ locked: string[]; fullyLocked: boolean }>("results/submitScores", { method: "POST", body: { classSubjectId: sheet.classSubject.id, termId: activeTermId, component: name } });
+      const res = await api<{ locked: string[]; fullyLocked: boolean }>("results/submitScores", { method: "POST", body: { classSubjectId: sheet.classSubject.id, termId: sheet.termId, component: name } });
       setSheet((s) => (s ? { ...s, submitted: res.fullyLocked, lockedComponents: [...new Set([...s.lockedComponents, ...res.locked])] } : s));
       setRankMsg(`"${name}" locked.`);
     } catch (e) {
@@ -678,7 +682,7 @@ export default function ResultsPage() {
     if (!sheet) return;
     setError(null);
     try {
-      await api("results/reopenScores", { method: "POST", body: { classSubjectId: sheet.classSubject.id, termId: activeTermId, component: name } });
+      await api("results/reopenScores", { method: "POST", body: { classSubjectId: sheet.classSubject.id, termId: sheet.termId, component: name } });
       setSheet((s) => (s ? { ...s, submitted: false, lockedComponents: s.lockedComponents.filter((c) => c !== name) } : s));
       setRankMsg(`"${name}" reopened for editing.`);
     } catch (e) {
@@ -829,7 +833,7 @@ export default function ResultsPage() {
                   {autoSaveStatus === "saving" && <span style={{ fontSize: 12, color: "var(--duga-muted)" }}>Saving…</span>}
                   {autoSaveStatus === "saved" && <span style={{ fontSize: 12, color: "var(--duga-muted)" }}>Saved</span>}
                   {autoSaveStatus === "error" && <span style={{ fontSize: 12, color: "var(--duga-danger, #b91c1c)" }}>Not saved — check your connection</span>}
-                  {!sheet.submitted && <Button variant="outline" size="sm" onClick={() => { void saveDraft().catch(() => undefined); }} disabled={autoSaveStatus === "saving"}>{autoSaveStatus === "error" ? "Retry save" : "Save draft"}</Button>}
+                  {!sheet.submitted && <Button variant="outline" size="sm" onClick={() => { void saveDraft().catch(() => undefined); }} disabled={sheetLoading || autoSaveStatus === "saving"}>{autoSaveStatus === "error" ? "Retry save" : "Save draft"}</Button>}
                   <Badge tone={sheet.submitted ? "success" : "neutral"}>{sheet.submitted ? "Locked by admin" : "Open for entry"}</Badge>
                 </>
               )}
@@ -842,7 +846,7 @@ export default function ResultsPage() {
                   </Button>
                 )
               )}
-              <Button variant="outline" size="sm" onClick={() => { void closeEntrySheet(); }}>Close</Button>
+              <Button variant="outline" size="sm" disabled={sheetLoading} onClick={() => { void changeEntrySheet(() => setSheet(null)); }}>Close</Button>
             </div>
           }
           style={{ marginBottom: 24 }}
@@ -910,7 +914,7 @@ export default function ResultsPage() {
                               disabled={sheet.lockedComponents.includes(c.name) || role === "ADMIN" || r.blocked}
                               style={{ width: "100%", padding: "6px 8px", border: "1px solid var(--duga-border)", borderRadius: 8, fontSize: 14 }}
                               value={r.scores[c.name] ?? ""}
-                              onChange={(e) => setRow(r, c.name, String(e.target.valueAsNumber ?? ""))}
+                              onChange={(e) => setRow(r, c.name, e.target.value)}
                             />
                           </td>
                         ))}
@@ -932,7 +936,10 @@ export default function ResultsPage() {
       {role === "TEACHER" && (
         <div style={{ marginBottom: 20 }}>
           <Field label="Active term" hint="Entered scores are recorded against this term.">
-            <Select value={activeTermId} onChange={(e) => setActiveTermId(e.target.value)}>
+            <Select value={activeTermId} disabled={sheetLoading} onChange={(e) => {
+              const termId = e.target.value;
+              void changeEntrySheet(() => { setSheet(null); setActiveTermId(termId); });
+            }}>
               {terms.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} · {t.session.name}{t.status === "ACTIVE" ? " (active)" : ""}

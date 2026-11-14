@@ -200,10 +200,14 @@ const mean = (values: Array<number | null | undefined>): number | null => {
 // Grade for a (possibly fractional) score from the school's own scale: the
 // best band whose minimum the score reaches. Works for any band layout,
 // including gaps like 74 -> 75 where a score of 74.5 must still land in B2.
-function gradeOf(score: number | null | undefined, bands: ReportCardPdfGradeBand[]): string {
-  if (score === null || score === undefined || Number.isNaN(score)) return "";
+function gradeBandOf(score: number | null | undefined, bands: ReportCardPdfGradeBand[]): ReportCardPdfGradeBand | undefined {
+  if (score === null || score === undefined || Number.isNaN(score)) return undefined;
   const sorted = [...bands].sort((a, b) => b.min - a.min);
-  return (sorted.find((b) => score >= b.min) ?? sorted[sorted.length - 1])?.grade ?? "";
+  return sorted.find((b) => score >= b.min) ?? sorted[sorted.length - 1];
+}
+
+function gradeOf(score: number | null | undefined, bands: ReportCardPdfGradeBand[]): string {
+  return gradeBandOf(score, bands)?.grade ?? "";
 }
 
 // ---------------------------------------------------------------------------
@@ -351,6 +355,7 @@ function buildSheetHtml(
 ): string {
   const section = card.section ?? card.sheet?.section ?? config.sectionLabel;
   const brand = brandFor(section);
+  const showRemark = brand === UNICORN;
   const termNumber = termNumberOf(card);
   const shownTerms = Array.from({ length: termNumber }, (_, i) => i + 1);
   // A steady subject order on every sheet: English and Mathematics first
@@ -403,10 +408,11 @@ function buildSheetHtml(
         ${blank(esc(item.grade || gradeOf(item.total, bands)), "calc")}${blank(ordinal(item.position))}
         ${termCells}
         ${blank(fmt1(cumulative), "calc")}${blank(esc(gradeOf(cumulative, bands)), "calc")}
+        ${showRemark ? blank(esc(item.remark || gradeBandOf(item.total, bands)?.remark || "")) : ""}
       </tr>`;
     })
     .join("");
-  const colCount = 11 + shownTerms.length;
+  const colCount = 12 + shownTerms.length + Number(showRemark);
   const padRows = Array.from({ length: Math.max(0, minRows - rows.length) }, () => `<tr>${"<td></td>".repeat(colCount)}</tr>`).join("");
 
   const learner = brand.learner;
@@ -499,6 +505,7 @@ function buildSheetHtml(
           <th colspan="${shownTerms.length}" class="trm">TERM</th>
           <th rowspan="2">AVG</th>
           <th rowspan="3">CUMUL.<br>SUBJECT<br>GRADE</th>
+          ${showRemark ? '<th rowspan="3">REMARK</th>' : ""}
         </tr>
         <tr>
           <th class="cls">HIGH.</th><th class="cls">LOW.</th><th class="cls">AVG</th>

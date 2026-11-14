@@ -124,12 +124,15 @@ export default function PaperExamsPage() {
   }, [load]);
 
   useEffect(() => {
-    if (!form.classSubjectId) { setRoster([]); return; }
+    setRoster([]);
+    if (!form.classSubjectId) { setRosterLoading(false); return; }
+    let cancelled = false;
     setRosterLoading(true);
     api<{ items: RosterStudent[] }>("paperExam/roster", { query: { classSubjectId: form.classSubjectId } })
-      .then((d) => setRoster(d.items))
-      .catch((e) => setError((e as Error).message))
-      .finally(() => setRosterLoading(false));
+      .then((d) => { if (!cancelled) setRoster(d.items); })
+      .catch((e) => { if (!cancelled) setError((e as Error).message); })
+      .finally(() => { if (!cancelled) setRosterLoading(false); });
+    return () => { cancelled = true; };
   }, [form.classSubjectId]);
 
   const examsForSubject = exams.filter((e) => e.classSubjectId === form.classSubjectId && e.status === "PUBLISHED");
@@ -431,7 +434,7 @@ export default function PaperExamsPage() {
 
       <Modal open={open} onClose={() => setOpen(false)} title="Upload a student's paper exam script">
         <Field label="Subject" required>
-          <Select value={form.classSubjectId} onChange={(e) => setForm({ ...form, classSubjectId: e.target.value, paperExamId: "", studentId: "" })}>
+          <Select value={form.classSubjectId} onChange={(e) => { setRoster([]); setForm({ ...form, classSubjectId: e.target.value, paperExamId: "", studentId: "" }); }}>
             <option value="">Select a subject…</option>
             {groupClassSubjectsBySubject(options).map((g) => (
               <optgroup key={g.subject} label={g.subject}>
@@ -463,7 +466,7 @@ export default function PaperExamsPage() {
         </Field>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
           <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button loading={uploading} onClick={submit}>Upload</Button>
+          <Button loading={uploading} disabled={rosterLoading || !roster.some((s) => s.id === form.studentId)} onClick={submit}>Upload</Button>
         </div>
       </Modal>
 

@@ -56,6 +56,7 @@ export async function verifyPayment(reference: string) {
     status: string;
     reference: string;
     amount: number;
+    currency: string;
     paid_at: string | null;
     channel: string | null;
     customer: { email: string };

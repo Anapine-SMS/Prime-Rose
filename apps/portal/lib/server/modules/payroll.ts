@@ -249,30 +249,35 @@ export const payrollModule: Module = {
     recordPayment: async (ctx) => {
       await assertPayrollAccess(ctx, true);
       const schoolId = ctx.session.user.schoolId;
-      const entry = await prisma.payrollEntry.findFirst({ where: { id: ctx.id, schoolId } });
-      if (!entry) throw new Error("Payroll entry not found");
-      if (entry.status === "DRAFT") throw new Error("Publish this month's payroll before recording a payment");
-      const remaining = Number(entry.netPay) - Number(entry.paidAmount);
-      const amount = num(ctx.body.amount);
-      if (amount === undefined || amount <= 0) throw new Error("A positive amount is required");
-      if (amount > remaining) throw new Error(`Amount must not exceed what's left to pay (₦${remaining.toLocaleString()})`);
-      const payment = await prisma.payrollPayment.create({
-        data: {
-          schoolId,
-          payrollEntryId: entry.id,
-          amount,
-          method: (str(ctx.body.method) as "CASH") ?? "CASH",
-          note: str(ctx.body.note),
-          recordedByUserId: ctx.session.user.id,
-        },
+      const { updated, payment } = await prisma.$transaction(async (tx) => {
+        const entry = await tx.payrollEntry.findFirst({ where: { id: ctx.id, schoolId } });
+        if (!entry) throw new Error("Payroll entry not found");
+        if (entry.status === "DRAFT") throw new Error("Publish this month's payroll before recording a payment");
+        const remaining = entry.netPay.minus(entry.paidAmount);
+        const amount = num(ctx.body.amount);
+        if (amount === undefined || !Number.isFinite(amount) || amount <= 0) throw new Error("A positive amount is required");
+        if (remaining.lessThan(amount)) throw new Error(`Amount must not exceed what's left to pay (₦${remaining.toNumber().toLocaleString()})`);
+        const paidAmount = entry.paidAmount.plus(amount);
+        const status = paidAmount.greaterThanOrEqualTo(entry.netPay) ? "PAID" : "PARTIAL";
+        const { count } = await tx.payrollEntry.updateMany({
+          where: { id: entry.id, schoolId, status: entry.status, paidAmount: entry.paidAmount, netPay: entry.netPay },
+          data: { paidAmount, status, processedAt: status === "PAID" ? new Date() : entry.processedAt },
+        });
+        if (count !== 1) throw Object.assign(new Error("Payroll changed while recording payment. Refresh and check the balance before retrying."), { status: 409 });
+        const payment = await tx.payrollPayment.create({
+          data: {
+            schoolId,
+            payrollEntryId: entry.id,
+            amount,
+            method: (str(ctx.body.method) as "CASH") ?? "CASH",
+            note: str(ctx.body.note),
+            recordedByUserId: ctx.session.user.id,
+          },
+        });
+        const updated = await tx.payrollEntry.findUniqueOrThrow({ where: { id: entry.id } });
+        return { updated, payment };
       });
-      const paidAmount = Number(entry.paidAmount) + amount;
-      const status = paidAmount >= Number(entry.netPay) ? "PAID" : "PARTIAL";
-      const updated = await prisma.payrollEntry.update({
-        where: { id: entry.id },
-        data: { paidAmount, status, processedAt: status === "PAID" ? new Date() : entry.processedAt },
-      });
-      await logAudit({ schoolId, userId: ctx.session.user.id, action: "payroll.paymentRecorded", entityType: "PayrollEntry", entityId: entry.id, meta: { amount, status } });
+      await logAudit({ schoolId, userId: ctx.session.user.id, action: "payroll.paymentRecorded", entityType: "PayrollEntry", entityId: updated.id, meta: { amount: Number(payment.amount), status: updated.status } });
       return { entry: updated, payment };
     },
   },

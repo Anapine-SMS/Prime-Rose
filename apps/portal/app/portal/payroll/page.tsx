@@ -29,6 +29,7 @@ export default function PayrollPage() {
 
   async function load() {
     setLoading(true);
+    setError(null);
     try {
       const data = await api<{ role: string; staff: Staff[]; entries: Entry[]; deductions: Deduction[]; bursarAccess: boolean; payrollRules: { lateAfterTime: string; latePenaltyAmount: number } }>(`payroll?month=${month}`);
       setRole(data.role); setStaff(data.staff); setEntries(data.entries); setDeductions(data.deductions);
@@ -95,7 +96,7 @@ export default function PayrollPage() {
     } catch (e) { alert((e as Error).message); } finally { setPayBusy(false); }
   }
 
-  if (loading) return <Spinner size={28} />; if (error) return <Alert tone="danger">{error}</Alert>;
+
   // Reaching this page at all means the server already confirmed finance
   // access (list() gates on financeManager()) — so any role rendering here
   // (owner, or an admin/bursar the owner granted access to) can set rules.
@@ -106,13 +107,15 @@ export default function PayrollPage() {
   const hasUnpaidPublished = entries.some((e) => e.status === "PUBLISHED" && Number(e.paidAmount) === 0);
 
   return <div><PageHeader title="Payroll" subtitle="Monthly salaries, late-coming penalties, rewards and deductions." actions={
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-      <Button onClick={generate} disabled={busy}>Generate {month} payroll</Button>
+    <div style={{ display: "flex", alignItems: "flex-end", gap: 8, flexWrap: "wrap" }}>
+      <Field label="Payroll month"><Input type="month" value={month} disabled={loading || busy} onChange={(e) => { if (e.target.value) setMonth(e.target.value); }} /></Field>
+      {!loading && !error && <><Button onClick={generate} disabled={busy}>Generate {month} payroll</Button>
       {hasDraft && <Button variant="primary" onClick={publishMonth} disabled={busy}>Publish {month} draft</Button>}
       {hasDraft && <Button variant="danger" onClick={deleteDraft} disabled={busy}>Delete draft</Button>}
-      {hasUnpaidPublished && <Button variant="outline" onClick={unpublishMonth} disabled={busy}>Unpublish</Button>}
+      {hasUnpaidPublished && <Button variant="outline" onClick={unpublishMonth} disabled={busy}>Unpublish</Button>}</>}
     </div>
   } />
+    {loading ? <Spinner size={28} /> : error ? <Alert tone="danger">{error}</Alert> : <>
     {role === "OWNER" && <Card title="Bursar access" style={{ marginBottom: 16 }}><p>The bursar can manage fees and payroll only when you grant access.</p><Button variant={bursarAccess ? "outline" : "primary"} onClick={toggleBursar}>{bursarAccess ? "Remove bursar finance access" : "Grant bursar finance access"}</Button></Card>}
     {canManagePayroll && <Card title="Attendance & penalty rules" style={{ marginBottom: 16 }}>
       <p>Late days use clock-in records, and one school-wide penalty applies to all staff.</p>
@@ -196,5 +199,6 @@ export default function PayrollPage() {
         </div>
       )}
     </Modal>
+  </>}
   </div>;
 }

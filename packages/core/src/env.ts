@@ -57,10 +57,10 @@ export const schoolConfig = {
     return env("NEXT_PUBLIC_SCHOOL_ADDRESS", "53, Road 4, Omolayo Estate, Akobo, Ibadan");
   },
   get lat() {
-    return envFloat("NEXT_PUBLIC_SCHOOL_LAT", 7.427);
+    return envFloat("NEXT_PUBLIC_SCHOOL_LAT", envFloat("SCHOOL_GPS_LAT", 7.427));
   },
   get lng() {
-    return envFloat("NEXT_PUBLIC_SCHOOL_LNG", 3.947);
+    return envFloat("NEXT_PUBLIC_SCHOOL_LNG", envFloat("SCHOOL_GPS_LNG", 3.947));
   },
   get attendanceRadiusMeters() {
     return envInt("ATTENDANCE_RADIUS_METERS", 30);

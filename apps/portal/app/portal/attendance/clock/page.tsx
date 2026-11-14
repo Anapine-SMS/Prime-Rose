@@ -60,6 +60,7 @@ export default function StaffClockPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const statusRequestRef = useRef(0);
   const cameraRequestRef = useRef(0);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
 
@@ -69,7 +70,7 @@ export default function StaffClockPage() {
       return;
     }
     setLocating(true);
-    setLoc((current) => ({ ...current, error: null, supported: true }));
+    setLoc({ lat: null, lng: null, accuracyM: null, error: null, supported: true });
     const onPosition = (pos: GeolocationPosition) => {
       setLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracyM: pos.coords.accuracy, error: null, supported: true });
       setLocating(false);
@@ -130,7 +131,7 @@ export default function StaffClockPage() {
   // The initial API load renders a spinner before the <video> node exists.
   // Attach the already-open camera stream when the clocking panel is mounted.
   useEffect(() => {
-    if (!cameraStream || loading) return;
+    if (!cameraStream) return;
     const video = videoRef.current;
     if (!video) return;
     let cancelled = false;
@@ -148,29 +149,35 @@ export default function StaffClockPage() {
       video.pause();
       if (video.srcObject === cameraStream) video.srcObject = null;
     };
-  }, [cameraStream, loading]);
+  }, [cameraStream]);
 
   const load = useCallback(async () => {
+    const request = ++statusRequestRef.current;
+    setStatus(null);
     setLoading(true);
     setError(null);
+    const body = { targetUserId: targetUserId || undefined };
     try {
-      const body = { targetUserId: targetUserId || undefined };
-      const [t, s] = await Promise.all([
-        api<{ items: StaffTarget[] }>("attendance/staffClockTargets", { method: "POST", body }),
-        api<ClockStatus>("attendance/staffStatus", { method: "POST", body }),
-      ]);
-      setTargets(t.items);
-      setStatus(s);
+      const nextStatus = await api<ClockStatus>("attendance/staffStatus", { method: "POST", body, loading: false });
+      if (request === statusRequestRef.current) setStatus(nextStatus);
     } catch (e) {
-      setError((e as Error).message);
+      if (request === statusRequestRef.current) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (request === statusRequestRef.current) setLoading(false);
     }
   }, [targetUserId]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api<{ items: StaffTarget[] }>("attendance/staffClockTargets", { method: "POST", loading: false })
+      .then((data) => { if (!cancelled) setTargets(data.items); })
+      .catch((e) => { if (!cancelled) setError("Could not load other staff: " + (e as Error).message); });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     locate();
@@ -234,7 +241,7 @@ export default function StaffClockPage() {
       );
       const who = targetUserId && targetUserId !== status?.userId ? " that staff member" : "";
       setMessage(`Clocked ${kind}${who} successfully (${res.distanceMeters} m from school).`);
-      load();
+      await load();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -251,105 +258,102 @@ export default function StaffClockPage() {
       {error && <Alert tone="danger">{error}</Alert>}
       {message && <Alert tone="success">{message}</Alert>}
 
-      {loading ? (
-        <Spinner size={28} />
-      ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 18 }}>
-          <Card title="Clock in / out">
-            <div style={{ display: "grid", gap: 14 }}>
-              <Field label="Clock for">
-                <Select value={targetUserId} onChange={(e) => setTargetUserId(e.target.value)}>
-                  <option value="">Myself</option>
-                  {targets.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.firstName} {t.lastName} ({t.role.toLowerCase()})
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 18 }}>
+        <Card title="Clock in / out">
+          <div style={{ display: "grid", gap: 14 }}>
+            <Field label="Clock for">
+              <Select value={targetUserId} disabled={busy} onChange={(e) => { setStatus(null); setTargetUserId(e.target.value); }}>
+                <option value="">Myself</option>
+                {targets.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.firstName} {t.lastName} ({t.role.toLowerCase()})
+                  </option>
+                ))}
+              </Select>
+            </Field>
 
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Live camera check</div>
-                <div style={{ position: "relative", width: "100%", maxWidth: 280, aspectRatio: "1 / 1", borderRadius: 12, overflow: "hidden", background: "#111", border: "1px solid var(--duga-border)" }}>
-                  <video ref={videoRef} muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scaleX(-1)" }} />
-                  {!cameraReady && !cameraError && (
-                    <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#fff", fontSize: 12.5 }}>Starting camera…</div>
-                  )}
-                </div>
-                <canvas ref={canvasRef} style={{ display: "none" }} />
-                {cameraError && (
-                  <div style={{ marginTop: 8 }}>
-                    <div style={{ fontSize: 12.5, color: "var(--duga-danger)" }}>{cameraError}</div>
-                    <Button variant="outline" size="sm" style={{ marginTop: 6 }} onClick={startCamera}>Retry camera</Button>
-                  </div>
-                )}
-                {cameraReady && (
-                  <div style={{ marginTop: 6, fontSize: 12, color: "var(--duga-muted)" }}>
-                    A fresh photo is captured automatically the moment you clock in or out — this is never an uploaded file.
-                  </div>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Live camera check</div>
+              <div style={{ position: "relative", width: "100%", maxWidth: 280, aspectRatio: "1 / 1", borderRadius: 12, overflow: "hidden", background: "#111", border: "1px solid var(--duga-border)" }}>
+                <video ref={videoRef} autoPlay muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scaleX(-1)" }} />
+                {!cameraReady && !cameraError && (
+                  <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "#fff", fontSize: 12.5 }}>Starting camera…</div>
                 )}
               </div>
-
-              <div>
-                <Button variant="outline" onClick={locate} loading={locating}>
-                  <Icon name="attendance" size={16} /> Get my location
-                </Button>
-                {loc.lat !== null && loc.lng !== null && (
-                  <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--duga-muted)" }}>
-                    Current: {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)}{loc.accuracyM !== null ? ` (GPS accuracy ±${Math.round(loc.accuracyM)} m)` : ""}
-                  </div>
-                )}
-                {loc.error && <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--duga-danger)" }}>{loc.error}</div>}
-              </div>
-
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <Button variant="accent" onClick={() => clock("in")} loading={busy} disabled={!cameraReady || loc.lat === null}>
-                  <Icon name="check" size={16} /> Clock in
-                </Button>
-                <Button variant="danger" onClick={() => clock("out")} loading={busy} disabled={!cameraReady || loc.lat === null}>
-                  <Icon name="logout" size={16} /> Clock out
-                </Button>
-              </div>
-            </div>
-          </Card>
-
-          <Card title="Today's status">
-            <div style={{ display: "grid", gap: 10 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 13.5 }}>Geofence radius</span>
-                <Badge tone="info">{status?.radius ?? 150} m</Badge>
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 13.5 }}>School location</span>
-                <Badge tone="neutral">
-                  {status?.schoolLat.toFixed(4)}, {status?.schoolLng.toFixed(4)}
-                </Badge>
-              </div>
-              <hr style={{ border: "none", borderTop: "1px solid var(--duga-border)", margin: "4px 0" }} />
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 13.5 }}>Clock in</span>
-                <span style={{ fontWeight: 600 }}>{time(status?.today?.checkInAt ?? null)}</span>
-              </div>
-              {status?.today?.checkInDistanceM != null && (
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: 12.5, color: "var(--duga-muted)" }}>Distance at check-in</span>
-                  <Badge tone={status.today.checkInWithinRadius ? "success" : "danger"}>{status.today.checkInDistanceM} m</Badge>
+              <canvas ref={canvasRef} style={{ display: "none" }} />
+              {cameraError && (
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ fontSize: 12.5, color: "var(--duga-danger)" }}>{cameraError}</div>
+                  <Button variant="outline" size="sm" style={{ marginTop: 6 }} onClick={startCamera}>Retry camera</Button>
                 </div>
               )}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 13.5 }}>Clock out</span>
-                <span style={{ fontWeight: 600 }}>{time(status?.today?.checkOutAt ?? null)}</span>
-              </div>
-              {status?.today?.checkOutDistanceM != null && (
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: 12.5, color: "var(--duga-muted)" }}>Distance at check-out</span>
-                  <Badge tone={status.today.checkOutWithinRadius ? "success" : "danger"}>{status.today.checkOutDistanceM} m</Badge>
+              {cameraReady && (
+                <div style={{ marginTop: 6, fontSize: 12, color: "var(--duga-muted)" }}>
+                  A fresh photo is captured automatically the moment you clock in or out — this is never an uploaded file.
                 </div>
               )}
             </div>
-          </Card>
-        </div>
-      )}
+
+            <div>
+              <Button variant="outline" onClick={locate} loading={locating}>
+                <Icon name="attendance" size={16} /> Get my location
+              </Button>
+              {loc.lat !== null && loc.lng !== null && (
+                <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--duga-muted)" }}>
+                  Current: {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)}{loc.accuracyM !== null ? ` (GPS accuracy ±${Math.round(loc.accuracyM)} m)` : ""}
+                </div>
+              )}
+              {loc.error && <div style={{ marginTop: 8, fontSize: 12.5, color: "var(--duga-danger)" }}>{loc.error}</div>}
+            </div>
+
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <Button variant="accent" onClick={() => clock("in")} loading={busy} disabled={loading || !status || !cameraReady || locating || loc.lat === null}>
+                <Icon name="check" size={16} /> Clock in
+              </Button>
+              <Button variant="danger" onClick={() => clock("out")} loading={busy} disabled={loading || !status || !cameraReady || locating || loc.lat === null}>
+                <Icon name="logout" size={16} /> Clock out
+              </Button>
+            </div>
+          </div>
+        </Card>
+
+        <Card title="Today's status">
+          {loading ? <Spinner size={20} /> : !status && <Button variant="outline" onClick={load}>Retry loading status</Button>}
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 13.5 }}>Geofence radius</span>
+              <Badge tone="info">{status?.radius ?? 150} m</Badge>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 13.5 }}>School location</span>
+              <Badge tone="neutral">
+                {status?.schoolLat.toFixed(4)}, {status?.schoolLng.toFixed(4)}
+              </Badge>
+            </div>
+            <hr style={{ border: "none", borderTop: "1px solid var(--duga-border)", margin: "4px 0" }} />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 13.5 }}>Clock in</span>
+              <span style={{ fontWeight: 600 }}>{time(status?.today?.checkInAt ?? null)}</span>
+            </div>
+            {status?.today?.checkInDistanceM != null && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 12.5, color: "var(--duga-muted)" }}>Distance at check-in</span>
+                <Badge tone={status.today.checkInWithinRadius ? "success" : "danger"}>{status.today.checkInDistanceM} m</Badge>
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontSize: 13.5 }}>Clock out</span>
+              <span style={{ fontWeight: 600 }}>{time(status?.today?.checkOutAt ?? null)}</span>
+            </div>
+            {status?.today?.checkOutDistanceM != null && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 12.5, color: "var(--duga-muted)" }}>Distance at check-out</span>
+                <Badge tone={status.today.checkOutWithinRadius ? "success" : "danger"}>{status.today.checkOutDistanceM} m</Badge>
+              </div>
+            )}
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

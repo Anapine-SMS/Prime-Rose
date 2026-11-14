@@ -68,9 +68,9 @@ This guide takes the PRA monorepo online on **Vercel (free)** with **PostgreSQL 
 | `NEXT_PUBLIC_SCHOOL_SHORT_NAME` | `PRA` |
 | `PAYSTACK_SECRET_KEY` | your **test** secret key `sk_test_...` |
 | `PAYSTACK_PUBLIC_KEY` | your **test** public key `pk_test_...` |
-| `PAYSTACK_CALLBACK_URL` | `https://<portal>.vercel.app/portal/payments/callback` |
-| `SCHOOL_GPS_LAT` | school latitude |
-| `SCHOOL_GPS_LNG` | school longitude |
+| `PAYSTACK_CALLBACK_URL` | `https://<portal>.vercel.app/portal/fees` |
+| `NEXT_PUBLIC_SCHOOL_LAT` | school latitude |
+| `NEXT_PUBLIC_SCHOOL_LNG` | school longitude |
 | `ATTENDANCE_RADIUS_METERS` | `150` |
 
 - Click **Deploy**.

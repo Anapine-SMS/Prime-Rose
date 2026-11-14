@@ -1,3 +1,4 @@
+import type { Prisma } from "@duga/db";
 import { prisma, initializePayment, verifyPayment, logAudit, dispatchNotification, schoolFeeLedgerFor, renderSmsFeeReminder, type OwingChild } from "@duga/core/server";
 import { generateReference, formatNaira } from "@duga/core";
 import type { Module } from ".";
@@ -43,13 +44,13 @@ async function assertOtherFeesManager(ctx: { session: { user: { role: string; sc
 // credit that happens to reach into the exam period. Before that date,
 // nothing changes: a partial payment still opens an intermittent window
 // exactly as it always has.
-export async function recomputeFeeAccess(schoolId: string, studentId: string): Promise<{ paidThrough: Date | null; totalPaid: number; pastDueDateUnpaid: boolean }> {
-  const student = await prisma.student.findFirst({ where: { id: studentId, schoolId } });
+export async function recomputeFeeAccess(schoolId: string, studentId: string, db: Prisma.TransactionClient = prisma): Promise<{ paidThrough: Date | null; totalPaid: number; pastDueDateUnpaid: boolean }> {
+  const student = await db.student.findFirst({ where: { id: studentId, schoolId } });
   if (!student || !student.feeStartDate || Number(student.feeAmount) <= 0 || student.feeDays <= 0) {
     return { paidThrough: student?.feePaidThrough ?? null, totalPaid: 0, pastDueDateUnpaid: false };
   }
 
-  const payments = await prisma.payment.findMany({
+  const payments = await db.payment.findMany({
     where: { schoolId, studentId, status: "SUCCESS", paidAt: { gte: student.feeStartDate } },
     select: { amount: true, coversTo: true },
   });
@@ -77,7 +78,7 @@ export async function recomputeFeeAccess(schoolId: string, studentId: string): P
           ? (student.feeEndDate ?? new Date(student.feeStartDate.getTime() + student.feeDays * 86400000))
           : new Date(student.feeStartDate.getTime() + Math.floor((totalPaid / Number(student.feeAmount)) * student.feeDays) * 86400000);
 
-  await prisma.student.update({ where: { id: student.id }, data: { feePaidThrough: paidThrough } });
+  await db.student.update({ where: { id: student.id }, data: { feePaidThrough: paidThrough } });
   return { paidThrough, totalPaid, pastDueDateUnpaid };
 }
 
@@ -237,28 +238,45 @@ async function paystackConfigured(): Promise<boolean> {
   return configured;
 }
 
-function updateInvoiceFromPayments(invoiceId: string) {
-  return prisma.invoice.findUnique({ where: { id: invoiceId }, include: { payments: true } });
-}
-
-async function refreshInvoice(invoiceId: string) {
-  const invoice = await updateInvoiceFromPayments(invoiceId);
+async function refreshInvoice(invoiceId: string, db: Prisma.TransactionClient = prisma) {
+  const invoice = await db.invoice.findUnique({ where: { id: invoiceId }, include: { payments: true } });
   if (!invoice) return invoice;
   const paid = invoice.payments.filter((p) => p.status === "SUCCESS").reduce((a, p) => a + Number(p.amount), 0);
   const balance = Number(invoice.totalAmount) - paid - Number(invoice.discountAmount ?? 0);
   const status = paid <= 0 ? "UNPAID" : balance <= 0 ? (paid > Number(invoice.totalAmount) ? "OVERPAID" : "PAID") : "PARTIAL";
-  return prisma.invoice.update({ where: { id: invoiceId }, data: { paidAmount: paid, balance: Math.max(balance, 0), status } });
+  return db.invoice.update({ where: { id: invoiceId }, data: { paidAmount: paid, balance: Math.max(balance, 0), status } });
 }
 
 // Recompute one installment's paid amount / status from its successful
 // payments, flagging it OVERDUE once its due date has passed unpaid.
-async function refreshInstallment(installmentId: string) {
-  const installment = await prisma.installment.findUnique({ where: { id: installmentId }, include: { payments: true } });
+async function refreshInstallment(installmentId: string, db: Prisma.TransactionClient = prisma) {
+  const installment = await db.installment.findUnique({ where: { id: installmentId }, include: { payments: true } });
   if (!installment) return installment;
   const paid = installment.payments.filter((p) => p.status === "SUCCESS").reduce((a, p) => a + Number(p.amount), 0);
   const remaining = Number(installment.amount) - paid;
   const status = remaining <= 0 ? "PAID" : paid > 0 ? "PARTIAL" : installment.dueDate < new Date() ? "OVERDUE" : "PENDING";
-  return prisma.installment.update({ where: { id: installmentId }, data: { paidAmount: paid, status } });
+  return db.installment.update({ where: { id: installmentId }, data: { paidAmount: paid, status } });
+}
+
+async function feeTransaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await prisma.$transaction(work, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "P2034" || attempt === 2) throw error;
+    }
+  }
+}
+
+async function settlePayment(payment: { id: string }, data: Prisma.PaymentUpdateManyMutationInput) {
+  return feeTransaction(async (tx) => {
+    const { count } = await tx.payment.updateMany({ where: { id: payment.id, status: { not: "SUCCESS" } }, data });
+    const settled = await tx.payment.findUniqueOrThrow({ where: { id: payment.id } });
+    const invoice = settled.invoiceId ? await refreshInvoice(settled.invoiceId, tx) : null;
+    if (settled.installmentId) await refreshInstallment(settled.installmentId, tx);
+    const access = await recomputeFeeAccess(settled.schoolId, settled.studentId, tx);
+    return { settled, invoice, access, changed: count > 0 };
+  });
 }
 
 export const feesModule: Module = {
@@ -798,6 +816,7 @@ export const feesModule: Module = {
       if (payAmount <= 0) throw new Error(installmentRow ? "This installment is already settled" : "Invoice already settled");
       if (payAmount > remainingCap) throw new Error(installmentRow ? "Payment amount cannot exceed this installment's outstanding balance" : "Payment amount cannot exceed the outstanding balance");
       if (payAmount > Number(invoice.balance)) throw new Error("Payment amount cannot exceed the outstanding balance");
+      const configured = await paystackConfigured();
       const reference = generateReference("PYM");
 
       const payment = await prisma.payment.create({
@@ -816,13 +835,10 @@ export const feesModule: Module = {
         },
       });
 
-      if (!(await paystackConfigured())) {
+      if (!configured) {
         // Development mock: treat as success immediately and return a mock URL.
-        await prisma.payment.update({ where: { id: payment.id }, data: { status: "SUCCESS", paidAt: new Date(), gatewayRef: `MOCK-${reference}`, receiptNumber: `RCPT-${reference.slice(-6)}` } });
-        const access = await recomputeFeeAccess(schoolId, invoice.studentId);
+        const { access, invoice: updated } = await settlePayment(payment, { status: "SUCCESS", paidAt: new Date(), gatewayRef: `MOCK-${reference}`, receiptNumber: `RCPT-${reference.slice(-6)}` });
         await logAudit({ schoolId, userId: ctx.session.user.id, action: "fees.paymentMocked", entityType: "Payment", entityId: payment.id, meta: { reference, amount: payAmount, installmentId: installmentRow?.id } });
-        const updated = await refreshInvoice(invoice.id);
-        if (installmentRow) await refreshInstallment(installmentRow.id);
         if (Number(updated?.balance ?? 0) > 0 && updated) await notifyParentsOfBalance(schoolId, invoice.studentId, updated);
         const student = await prisma.student.findUnique({ where: { id: invoice.studentId }, include: { user: true } });
         if (student) {
@@ -856,25 +872,23 @@ export const feesModule: Module = {
         const linked = await prisma.studentParent.findFirst({ where: { parentId: { in: await parentIdsFor(ctx) }, studentId: payment.studentId } });
         if (!linked) throw new Error("Not your payment");
       }
-      if (payment.status === "SUCCESS") return { status: "SUCCESS", payment };
-
-      if (!(await paystackConfigured())) {
-        await prisma.payment.update({ where: { id: payment.id }, data: { status: "SUCCESS", paidAt: new Date(), receiptNumber: `RCPT-${reference.slice(-6)}` } });
-      } else {
+      let update: Prisma.PaymentUpdateManyMutationInput = { status: "SUCCESS", paidAt: new Date(), receiptNumber: "RCPT-" + reference.slice(-6) };
+      if (payment.status !== "SUCCESS" && await paystackConfigured()) {
         const data = await verifyPayment(reference);
-        if (data.status === "success") {
-          await prisma.payment.update({ where: { id: payment.id }, data: { status: "SUCCESS", paidAt: data.paid_at ? new Date(data.paid_at) : new Date(), gatewayRef: data.reference, receiptNumber: `RCPT-${reference.slice(-6)}`, method: (data.channel as "CARD") ?? "TRANSFER" } });
-        } else {
-          await prisma.payment.update({ where: { id: payment.id }, data: { status: "FAILED" } });
-          throw new Error("Payment verification failed");
+        if (data.status !== "success") {
+          if (data.status === "failed" || data.status === "abandoned") {
+            await prisma.payment.updateMany({ where: { id: payment.id, status: { not: "SUCCESS" } }, data: { status: "FAILED" } });
+          }
+          throw new Error("Paystack has not confirmed this payment yet.");
         }
+        if (data.reference !== reference || data.amount !== Math.round(Number(payment.amount) * 100) || data.currency !== "NGN") {
+          throw new Error("The verified payment does not match the expected reference, amount and currency.");
+        }
+        const method = data.channel === "card" ? "CARD" : data.channel === "ussd" ? "USSD" : data.channel === "bank_transfer" || data.channel === "bank" ? "BANK_TRANSFER" : "TRANSFER";
+        update = { ...update, paidAt: data.paid_at ? new Date(data.paid_at) : new Date(), gatewayRef: data.reference, method };
       }
-
-      // A self-service school-fee payment (see initSchoolFeePayment) never
-      // has an invoice — payment.invoiceId! used to crash on exactly that.
-      const invoice = payment.invoiceId ? await refreshInvoice(payment.invoiceId) : null;
-      if (payment.installmentId) await refreshInstallment(payment.installmentId);
-      const access = await recomputeFeeAccess(ctx.session.user.schoolId, payment.studentId);
+      const { settled, invoice, access, changed } = await settlePayment(payment, update);
+      if (!changed) return { status: "SUCCESS", payment: settled, invoice, access };
       if (invoice && Number(invoice.balance) > 0) await notifyParentsOfBalance(ctx.session.user.schoolId, payment.studentId, invoice);
       await logAudit({ schoolId: ctx.session.user.schoolId, userId: ctx.session.user.id, action: "fees.paymentVerified", entityType: "Payment", entityId: payment.id, meta: { reference } });
       const student = await prisma.student.findUnique({ where: { id: payment.studentId }, include: { user: true } });
@@ -889,7 +903,7 @@ export const feesModule: Module = {
         await dispatchNotification({ schoolId: ctx.session.user.schoolId, userId: student.userId, type: "payment", title: "Payment confirmed", body, link: "/portal/fees" });
         await notifyParentsOfPayment(ctx.session.user.schoolId, payment.studentId, `${student.user.firstName} ${student.user.lastName}`, "Payment confirmed", body);
       }
-      return { status: "SUCCESS", payment, invoice, access, schoolFeeOwing };
+      return { status: "SUCCESS", payment: settled, invoice, access, schoolFeeOwing };
     },
 
     // Student/parent self-service payment against the CORE school fee
@@ -916,6 +930,7 @@ export const feesModule: Module = {
       if (amount === undefined || amount <= 0) throw new Error("Nothing is currently owed on the school fee");
       if (amount > ledger.owing) throw new Error("Amount cannot exceed the outstanding school-fee balance");
 
+      const configured = await paystackConfigured();
       const reference = generateReference("PYM");
       const payment = await prisma.payment.create({
         data: {
@@ -931,9 +946,8 @@ export const feesModule: Module = {
         },
       });
 
-      if (!(await paystackConfigured())) {
-        await prisma.payment.update({ where: { id: payment.id }, data: { status: "SUCCESS", paidAt: new Date(), gatewayRef: `MOCK-${reference}`, receiptNumber: `RCPT-${reference.slice(-6)}` } });
-        const access = await recomputeFeeAccess(schoolId, studentId);
+      if (!configured) {
+        const { access } = await settlePayment(payment, { status: "SUCCESS", paidAt: new Date(), gatewayRef: `MOCK-${reference}`, receiptNumber: `RCPT-${reference.slice(-6)}` });
         await logAudit({ schoolId, userId: ctx.session.user.id, action: "fees.schoolFeePaymentMocked", entityType: "Payment", entityId: payment.id, meta: { reference, amount } });
         return { mock: true, reference, authorization_url: "/portal/fees", status: "SUCCESS", access };
       }
@@ -1022,31 +1036,42 @@ export const feesModule: Module = {
       }
 
       const reference = generateReference("MAN");
-      const payment = await prisma.payment.create({
-        data: {
-          schoolId,
-          // An invoice, when given, belongs to exactly one student; never
-          // accept a client-supplied student id alongside an invoice, which
-          // could misapply fee access to the wrong student.
-          studentId,
-          invoiceId: invoiceRow?.id,
-          termId: invoiceRow?.termId ?? str(ctx.body.termId),
-          amount,
-          method: (str(ctx.body.method) as "CASH" | "BANK_TRANSFER" | "POS" | "USSD" | "TRANSFER") ?? "CASH",
-          status: "SUCCESS",
-          reference,
-          gateway: "MANUAL",
-          paidAt: new Date(),
-          receiptNumber: `RCPT-${reference.slice(-6)}`,
-          recordedByUserId: ctx.session.user.id,
-          coversFrom,
-          coversTo,
-          installmentId: installmentRow?.id,
-        },
+      const { payment, invoice, installment, access } = await feeTransaction(async (tx) => {
+        if (invoiceRow) {
+          const current = await refreshInvoice(invoiceRow.id, tx);
+          if (!current || current.balance.lessThan(amount)) throw new Error("Amount must not exceed the outstanding balance on this invoice");
+        }
+        if (installmentRow) {
+          const current = await refreshInstallment(installmentRow.id, tx);
+          if (!current || current.amount.minus(current.paidAmount).lessThan(amount)) throw new Error("Amount must not exceed the outstanding balance on this installment");
+        }
+        const payment = await tx.payment.create({
+          data: {
+            schoolId,
+            // An invoice, when given, belongs to exactly one student; never
+            // accept a client-supplied student id alongside an invoice, which
+            // could misapply fee access to the wrong student.
+            studentId,
+            invoiceId: invoiceRow?.id,
+            termId: invoiceRow?.termId ?? str(ctx.body.termId),
+            amount,
+            method: (str(ctx.body.method) as "CASH" | "BANK_TRANSFER" | "POS" | "USSD" | "TRANSFER") ?? "CASH",
+            status: "SUCCESS",
+            reference,
+            gateway: "MANUAL",
+            paidAt: new Date(),
+            receiptNumber: `RCPT-${reference.slice(-6)}`,
+            recordedByUserId: ctx.session.user.id,
+            coversFrom,
+            coversTo,
+            installmentId: installmentRow?.id,
+          },
+        });
+        const invoice = payment.invoiceId ? await refreshInvoice(payment.invoiceId, tx) : null;
+        const installment = payment.installmentId ? await refreshInstallment(payment.installmentId, tx) : null;
+        const access = await recomputeFeeAccess(schoolId, studentId, tx);
+        return { payment, invoice, installment, access };
       });
-      const invoice = invoiceRow ? await refreshInvoice(invoiceRow.id) : null;
-      const installment = installmentRow ? await refreshInstallment(installmentRow.id) : null;
-      const access = await recomputeFeeAccess(schoolId, studentId);
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "fees.manualPayment", entityType: "Payment", entityId: payment.id, meta: { amount, coversTo: coversTo?.toISOString(), installmentId: installmentRow?.id } });
 
       // Confirm the amount just accepted (not just the generic "you still

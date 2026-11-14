@@ -5,6 +5,14 @@ import type { Module } from ".";
 import { can, todayUTC, isoDay, str, num, parentLinksWhere, resolveSection, sectionsOfTeacher, teacherProfileIdsForUser } from "../helpers";
 import type { Ctx } from "@/app/api/v1/[...path]/route";
 
+const staffDateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" });
+
+function staffAttendanceDate(now: Date): Date {
+  const parts = staffDateFormat.formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+  return new Date(Date.UTC(part("year"), part("month") - 1, part("day")));
+}
+
 // Resolve the staff member to clock for. When `targetUserId` is supplied the
 // caller clocks in/out on behalf of that staff member (a colleague standing
 // right there with them — not an office override, so this is still fully
@@ -367,10 +375,12 @@ export const attendanceModule: Module = {
         throw new Error(`You're too far from the school to clock in (${Math.round(check.distanceM)}m away, must be within ${radius}m).`);
       }
 
+      const now = new Date();
+      const date = staffAttendanceDate(now);
       const record = await prisma.staffAttendance.upsert({
-        where: { userId_date: { userId: target.userId, date: todayUTC() } },
+        where: { userId_date: { userId: target.userId, date } },
         update: {
-          checkInAt: new Date(),
+          checkInAt: now,
           checkInLat: lat,
           checkInLng: lng,
           checkInDistanceM: check.distanceM,
@@ -383,8 +393,8 @@ export const attendanceModule: Module = {
         create: {
           schoolId,
           userId: target.userId,
-          date: todayUTC(),
-          checkInAt: new Date(),
+          date,
+          checkInAt: now,
           checkInLat: lat,
           checkInLng: lng,
           checkInDistanceM: check.distanceM,
@@ -418,10 +428,12 @@ export const attendanceModule: Module = {
       if (!check.within) {
         throw new Error(`You're too far from the school to clock out (${Math.round(check.distanceM)}m away, must be within ${schoolConfig.attendanceRadiusMeters}m).`);
       }
+      const now = new Date();
+      const date = staffAttendanceDate(now);
       const record = await prisma.staffAttendance.upsert({
-        where: { userId_date: { userId: target.userId, date: todayUTC() } },
-        update: { checkOutAt: new Date(), checkOutLat: lat, checkOutLng: lng, checkOutDistanceM: check.distanceM, checkOutWithinRadius: check.within, checkOutPhotoUrl: photoUrl, checkOutPhotoKey: photoKey },
-        create: { schoolId, userId: target.userId, date: todayUTC(), checkOutAt: new Date(), checkOutLat: lat, checkOutLng: lng, checkOutDistanceM: check.distanceM, checkOutWithinRadius: check.within, checkOutPhotoUrl: photoUrl, checkOutPhotoKey: photoKey },
+        where: { userId_date: { userId: target.userId, date } },
+        update: { checkOutAt: now, checkOutLat: lat, checkOutLng: lng, checkOutDistanceM: check.distanceM, checkOutWithinRadius: check.within, checkOutPhotoUrl: photoUrl, checkOutPhotoKey: photoKey },
+        create: { schoolId, userId: target.userId, date, checkOutAt: now, checkOutLat: lat, checkOutLng: lng, checkOutDistanceM: check.distanceM, checkOutWithinRadius: check.within, checkOutPhotoUrl: photoUrl, checkOutPhotoKey: photoKey },
       });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "staff.clockOut", entityType: "StaffAttendance", entityId: record.id, meta: { within: check.within, distanceM: check.distanceM, targetUserId: target.userId, proxyByUserId: target.proxyByUserId } });
       return { ...record, withinRadius: check.within, distanceMeters: check.distanceM, proxyByUserId: target.proxyByUserId ?? null };
@@ -463,7 +475,7 @@ export const attendanceModule: Module = {
       can(ctx, "staff:clock");
       const target = await resolveClockTarget(ctx, ctx.body.targetUserId);
       const record = await prisma.staffAttendance.findUnique({
-        where: { userId_date: { userId: target.userId, date: todayUTC() } },
+        where: { userId_date: { userId: target.userId, date: staffAttendanceDate(new Date()) } },
       });
       const school = await prisma.school.findUnique({ where: { id: ctx.session.user.schoolId } });
       const radius = schoolConfig.attendanceRadiusMeters;

@@ -44,6 +44,9 @@ const nextConfig: NextConfig = {
   // Belt-and-braces alongside the pageshow/bfcache check in PortalShell:
   // never let a browser or intermediate proxy cache an authenticated page,
   // so a stale signed-in view can't resurface after logout.
+  async redirects() {
+    return [{ source: "/portal/payments/callback", destination: "/portal/fees", permanent: false }];
+  },
   async headers() {
     const noStore = [{ key: "Cache-Control", value: "no-store, no-cache, must-revalidate" }];
     // Deliberately no Content-Security-Policy here yet: this app embeds

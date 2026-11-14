@@ -246,12 +246,13 @@ async function submissionSummary(
   if (!ids.length) return {};
   const rows = await prisma.subjectScore.findMany({
     where: { schoolId, classSubjectId: { in: ids }, ...(termId ? { termId } : {}) },
-    select: { classSubjectId: true, submitted: true },
+    select: { classSubjectId: true, studentId: true, submitted: true },
   });
   const map: Record<string, { entered: number; submitted: number; total: number; allSubmitted: boolean }> = {};
   for (const cs of classSubjects) {
-    const scores = rows.filter((r) => r.classSubjectId === cs.id);
-    const total = cs.classGroup.students.length;
+    const roster = new Set(cs.classGroup.students.map((student) => student.id));
+    const scores = rows.filter((r) => r.classSubjectId === cs.id && roster.has(r.studentId));
+    const total = roster.size;
     const entered = scores.length;
     const submitted = scores.filter((s) => s.submitted).length;
     map[cs.id] = { entered, submitted, total, allSubmitted: total > 0 && submitted === total };
@@ -276,7 +277,7 @@ export const resultsModule: Module = {
       const teacher = ctx.session.user.teacher!;
       const classSubjects = await prisma.classSubject.findMany({
         where: { teacherId: teacher.id, ...(section ? { classGroup: { level: { section } } } : {}) },
-        include: { subject: true, classGroup: { include: { level: true, students: { include: { user: { select: { firstName: true, lastName: true, id: true } } } } } } },
+        include: { subject: true, classGroup: { include: { level: true, students: { where: { schoolId, status: "ACTIVE" }, include: { user: { select: { firstName: true, lastName: true, id: true } } } } } } },
       });
       const terms = await prisma.term.findMany({ where: { schoolId }, include: { session: true }, orderBy: [{ session: { createdAt: "desc" } }, { termNumber: "asc" }] });
       const activeTerm = terms.find((t) => t.status === "ACTIVE") ?? terms[0];
@@ -361,7 +362,7 @@ export const resultsModule: Module = {
       }),
       prisma.classSubject.findMany({
         where: { schoolId, ...(section ? { classGroup: { level: { section } } } : {}) },
-        include: { subject: true, classGroup: { include: { level: true, students: { select: { id: true } } } } },
+        include: { subject: true, classGroup: { include: { level: true, students: { where: { schoolId, status: "ACTIVE" }, select: { id: true } } } } },
       }),
     ]);
     const submissions = await submissionSummary(schoolId, classSubjects, activeTermId);
@@ -814,14 +815,14 @@ export const resultsModule: Module = {
       const classSubjectId = str(ctx.body.classSubjectId);
       const termId = str(ctx.body.termId);
       const teacher = ctx.session.user.role === "TEACHER" ? ctx.session.user.teacher : null;
-      if (!classSubjectId) throw new Error("classSubjectId required");
+      if (!classSubjectId || !termId) throw new Error("classSubjectId and termId required");
       if (teacher) {
         const own = await prisma.classSubject.findFirst({ where: { id: classSubjectId, teacherId: teacher.id } });
         if (!own) throw Object.assign(new Error("Not your subject"), { status: 403 });
       }
-      const cs = await prisma.classSubject.findUnique({
-        where: { id: classSubjectId },
-        include: { subject: true, classGroup: { include: { level: true, students: { include: { user: { select: { firstName: true, lastName: true } } } } } } },
+      const cs = await prisma.classSubject.findFirst({
+        where: { id: classSubjectId, schoolId },
+        include: { subject: true, classGroup: { include: { level: true, students: { where: { schoolId, status: "ACTIVE" }, include: { user: { select: { firstName: true, lastName: true } } } } } } },
       });
       if (!cs) throw new Error("Class subject not found");
       const [config, scores, lockedSet] = await Promise.all([
@@ -852,6 +853,7 @@ export const resultsModule: Module = {
         };
       });
       return {
+        termId,
         classSubject: { id: cs.id, subject: cs.subject.name, class: `${cs.classGroup.level.name} ${cs.classGroup.name}` },
         config,
         submitted: anySubmitted,
