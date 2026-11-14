@@ -61,6 +61,7 @@ export interface ReportCardPdfItem {
   total: number | null;
   grade: string | null;
   remark: string | null;
+  teacherRemark?: string | null;
   position: number | null;
   classAverage?: number | null;
   componentScores?: Record<string, number> | null;
@@ -329,7 +330,7 @@ const SHEET_CSS = `
 .${ROOT} .xrow .cells span{ text-align:center; font-size:9.5px; font-weight:800; color:var(--rose-dark); letter-spacing:0.2px; }
 
 .${ROOT} .watermark{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; overflow:hidden; pointer-events:none; }
-.${ROOT} .watermark div{ transform:rotate(-30deg); font-family:"Lora", Georgia, serif; font-size:72px; font-weight:700; color:#1F3A6B; opacity:0.06; white-space:nowrap; }
+.${ROOT} .watermark img{ width:112mm; height:112mm; object-fit:contain; opacity:0.08; }
 `;
 
 // ---------------------------------------------------------------------------
@@ -339,6 +340,7 @@ const SHEET_CSS = `
 const TERM_LABELS = ["1ST", "2ND", "3RD"];
 
 interface Assets {
+  watermark?: string | null;
   logo: string | null;
   photo: string | null;
   formSig: string | null;
@@ -408,7 +410,7 @@ function buildSheetHtml(
         ${blank(esc(item.grade || gradeOf(item.total, bands)), "calc")}${blank(ordinal(item.position))}
         ${termCells}
         ${blank(fmt1(cumulative), "calc")}${blank(esc(gradeOf(cumulative, bands)), "calc")}
-        ${showRemark ? blank(esc(item.remark || gradeBandOf(item.total, bands)?.remark || "")) : ""}
+        ${showRemark ? blank(esc(item.teacherRemark)) : ""}
       </tr>`;
     })
     .join("");
@@ -460,7 +462,7 @@ function buildSheetHtml(
   const termMaxCells = shownTerms.map(() => "<th>100.0</th>").join("");
 
   return `<div class="${ROOT}" style="--row-h:${rowH}px; --row-fs:${rowFs}px; --chart-h:${chartH}mm;"><div class="frame">
-    ${config.showWatermark ? `<div class="watermark"><div>${esc(brand.name)}</div></div>` : ""}
+    ${config.showWatermark && assets.watermark ? `<div class="watermark" aria-hidden="true"><img src="${assets.watermark}" alt=""></div>` : ""}
     <div class="head">
      <div class="row row1">
       ${config.showLogo && assets.logo ? `<div class="logo"><img src="${assets.logo}" alt=""></div>` : "<div></div>"}
@@ -753,15 +755,15 @@ async function buildReportCardCanvas(
   gradeBands: ReportCardPdfGradeBand[],
 ): Promise<HTMLCanvasElement> {
   const brand = brandFor(card.section ?? card.sheet?.section ?? config.sectionLabel);
-  const section = card.section ?? card.sheet?.section ?? config.sectionLabel;
   const sectionKey = brand === UNICORN ? "SECONDARY" : "PRIMARY";
-  const [logo, photo, formSig, headSig] = await Promise.all([
+  const [logo, photo, formSig, headSig, watermark] = await Promise.all([
     config.showLogo ? toDataUrl(school.sectionLogos?.[sectionKey] ?? school.logoUrl ?? brand.logo) : Promise.resolve(null),
     toDataUrl(card.student.photoUrl ?? null),
     toDataUrl(card.formMasterSignatureUrl ?? null),
     toDataUrl(card.principalSignatureUrl ?? null),
+    config.showWatermark ? toDataUrl(school.sectionLogos?.[sectionKey] ?? brand.logo).then((image) => image ?? toDataUrl(brand.logo)) : Promise.resolve(null),
   ]);
-  const html = buildSheetHtml(school, config, card, components, gradeBands, { logo, photo, formSig, headSig });
+  const html = buildSheetHtml(school, config, card, components, gradeBands, { logo, photo, formSig, headSig, watermark });
   return renderSheetCanvas(html);
 }
 

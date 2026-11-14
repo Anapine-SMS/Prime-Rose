@@ -1450,6 +1450,7 @@ model SubjectScore {
   studentId          String
   termId             String
   scores             Json
+  teacherRemark      String?
   caTotal            Int       @default(0)
   examTotal          Int       @default(0)
   total              Int       @default(0)
@@ -1815,6 +1816,7 @@ model ReportCardItem {
   total          Int?
   grade          String?
   remark         String?
+  teacherRemark  String?
   position       Int?
   // Whole-class average total for this subject/term, snapshotted at
   // collation time (the "Class Average" column on the printed sheet).

@@ -372,7 +372,7 @@ export const attendanceModule: Module = {
       // colleague standing with them) must be on school grounds. No office
       // override; that's what the photo + radius check together replace.
       if (!check.within) {
-        throw new Error(`You're too far from the school to clock in (${Math.round(check.distanceM)}m away, must be within ${radius}m).`);
+        throw new Error(`You're too far from the school to clock in (${Math.round(check.distanceM)}m away, school radius ${radius}m, GPS accuracy ±${Math.round(accuracyMeters)}m). Turn on precise location and retry.`);
       }
 
       const now = new Date();
@@ -426,7 +426,7 @@ export const attendanceModule: Module = {
       const accuracyMeters = num(ctx.body.accuracyMeters) ?? 0;
       const check = withinRadiusMeters(lat, lng, school?.gpsLat ?? schoolConfig.lat, school?.gpsLng ?? schoolConfig.lng, schoolConfig.attendanceRadiusMeters, accuracyMeters);
       if (!check.within) {
-        throw new Error(`You're too far from the school to clock out (${Math.round(check.distanceM)}m away, must be within ${schoolConfig.attendanceRadiusMeters}m).`);
+        throw new Error(`You're too far from the school to clock out (${Math.round(check.distanceM)}m away, school radius ${schoolConfig.attendanceRadiusMeters}m, GPS accuracy ±${Math.round(accuracyMeters)}m). Turn on precise location and retry.`);
       }
       const now = new Date();
       const date = staffAttendanceDate(now);

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PageHeader, Card, Badge, Table, Alert, Spinner, EmptyState, Button, Field, Select, Input, Textarea, Modal, ProgressBar, Icon } from "@duga/ui";
 import { api } from "@/lib/client/api";
+import { parseCsv } from "@/lib/client/csv";
 import { useSection } from "@/components/SectionContext";
 import {
   downloadReportCardPdf,
@@ -69,6 +70,7 @@ interface ReportCard {
     total: number | null;
     grade: string | null;
     remark?: string | null;
+    teacherRemark?: string | null;
     position?: number | null;
     classAverage?: number | null;
     componentScores?: Record<string, number> | null;
@@ -120,6 +122,7 @@ interface EntryRow {
   studentId: string;
   name: string;
   admissionNumber: string | null;
+  teacherRemark: string | null;
   scores: Record<string, number | null>;
   caTotal?: number | null;
   examTotal?: number | null;
@@ -130,6 +133,7 @@ interface EntryRow {
 }
 
 interface EntrySheet {
+  showTeacherRemarks: boolean;
   termId: string;
   classSubject: { id: string; subject: string; class: string };
   config: ResultConfig;
@@ -254,12 +258,20 @@ export default function ResultsPage() {
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const lastSavedSheet = useRef<EntrySheet | null>(null);
 
+  const scoreFileInput = useRef<HTMLInputElement>(null);
+
+  async function persistScores(snapshot: EntrySheet, rows: Array<{ studentId: string; scores: EntryRow["scores"]; teacherRemark?: string }>, patch = false) {
+    const response = await api<{ progress: SubStatus; skipped: string[] }>("results/saveScores", {
+      method: "POST", loading: false,
+      body: { classSubjectId: snapshot.classSubject.id, termId: snapshot.termId, rows, patch },
+    });
+    setSubmissions((current) => ({ ...current, [snapshot.classSubject.id]: response.progress }));
+    return response;
+  }
+
   function queueScoreSave(snapshot: EntrySheet): Promise<void> {
-    const save = () => api("results/saveScores", {
-      method: "POST",
-      loading: false,
-      body: { classSubjectId: snapshot.classSubject.id, termId: snapshot.termId, rows: snapshot.rows.map((row) => ({ studentId: row.studentId, scores: row.scores })) },
-    }).then(() => { lastSavedSheet.current = snapshot; });
+    const save = () => persistScores(snapshot, snapshot.rows.map(({ studentId, scores, teacherRemark }) => ({ studentId, scores, teacherRemark: snapshot.showTeacherRemarks ? teacherRemark ?? "" : undefined })))
+      .then(() => { lastSavedSheet.current = snapshot; });
     const next = saveQueue.current.catch(() => undefined).then(save);
     saveQueue.current = next;
     return next;
@@ -299,6 +311,76 @@ export default function ResultsPage() {
     }
   }
 
+  function scoreFileHeader(snapshot: EntrySheet) {
+    return ["Student ID", "Admission number", "Student name", ...snapshot.config.components.map((c) => c.name), ...(snapshot.showTeacherRemarks ? ["Teacher remark"] : [])];
+  }
+
+  function downloadScoreFile(snapshot: EntrySheet) {
+    const encode = (value: string | number | null | undefined) => {
+      const text = String(value ?? "");
+      const safe = typeof value === "string" && /^[\s]*[=+@-]/.test(text) ? "'" + text : text;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    };
+    const rows = [
+      ["School score sheet v1", snapshot.classSubject.id, snapshot.termId, snapshot.classSubject.subject, snapshot.classSubject.class],
+      scoreFileHeader(snapshot),
+      ...snapshot.rows.map((row) => [row.studentId, row.admissionNumber, row.name, ...snapshot.config.components.map(() => ""), ...(snapshot.showTeacherRemarks ? [""] : [])]),
+    ];
+    const url = URL.createObjectURL(new Blob(["\uFEFF", rows.map((row) => row.map(encode).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = (snapshot.classSubject.class + " - " + snapshot.classSubject.subject).replace(/[\\/:*?"<>|]/g, "-") + " - scores.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function uploadScoreFile(file: File, snapshot: EntrySheet) {
+    await changeEntrySheet(async () => {
+      if (file.size > 2_000_000) throw new Error("The score sheet must be under 2 MB.");
+      const [identity, header, ...records] = parseCsv(await file.text());
+      const expected = scoreFileHeader(snapshot);
+      if (identity?.[0] !== "School score sheet v1" || identity[1] !== snapshot.classSubject.id || identity[2] !== snapshot.termId ||
+          header?.length !== expected.length || expected.some((name, index) => header[index] !== name)) {
+        throw new Error("This CSV does not match the open class, subject, term or score columns. Download a fresh sheet.");
+      }
+      const roster = new Map(snapshot.rows.map((row) => [row.studentId, row]));
+      const seen = new Set<string>();
+      const rows = records.flatMap(([id, , , ...cells], index) => {
+        const student = id && roster.get(id);
+        if (!id || !student || seen.has(id)) throw new Error("Invalid or repeated student on CSV row " + (index + 3) + ".");
+        seen.add(id);
+        if (role === "TEACHER" && student.blocked) return [];
+        const scores: EntryRow["scores"] = {};
+        snapshot.config.components.forEach((component, column) => {
+          const cell = cells[column];
+          if (!cell || snapshot.lockedComponents.includes(component.name)) return;
+          const score = Number(cell);
+          if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(cell) || !Number.isFinite(score) || score > component.max) {
+            throw new Error(student.name + " — " + component.name + " must be between 0 and " + component.max + ".");
+          }
+          scores[component.name] = score;
+        });
+        const teacherRemark = snapshot.showTeacherRemarks ? cells[snapshot.config.components.length]?.trim() || undefined : undefined;
+        if (teacherRemark && teacherRemark.length > 500) throw new Error(student.name + " — remark must be 500 characters or fewer.");
+        return Object.keys(scores).length || teacherRemark ? [{ studentId: id, scores, teacherRemark }] : [];
+      });
+      if (!rows.length) throw new Error("There are no editable scores to upload.");
+      const result = await persistScores(snapshot, rows, true);
+      const skipped = new Set(result.skipped);
+      const updates = new Map(rows.filter((row) => !skipped.has(row.studentId)).map((row) => [row.studentId, row]));
+      const next = { ...snapshot, rows: snapshot.rows.map((row) => {
+        const changes = updates.get(row.studentId);
+        if (!changes) return row;
+        const scores = { ...row.scores, ...changes.scores };
+        const totals = computeTotals({ ...row, scores }, snapshot.config);
+        return { ...row, scores, teacherRemark: changes.teacherRemark ?? row.teacherRemark, caTotal: totals.ca, examTotal: totals.exam, total: totals.total };
+      }) };
+      lastSavedSheet.current = next;
+      setSheet(next);
+      setAutoSaveStatus("saved");
+      setRankMsg("Saved imported scores for " + updates.size + " students." + (result.skipped.length ? " Skipped " + result.skipped.length + " blocked students." : ""));
+    });
+  }
   // Everything the report sheet renderer needs for one card. The section
   // comes from the student's own class (never the admin's section filter),
   // so a Unicorn card always prints as Unicorn and a Prime Rose card as
@@ -846,11 +928,21 @@ export default function ResultsPage() {
                   </Button>
                 )
               )}
+              <Button variant="outline" size="sm" disabled={sheetLoading} onClick={() => downloadScoreFile(sheet)}>Download Excel CSV</Button>
+              {role !== "ADMIN" && !sheet.submitted && <>
+                <Button variant="outline" size="sm" disabled={sheetLoading} onClick={() => scoreFileInput.current?.click()}>Upload scores</Button>
+                <input ref={scoreFileInput} type="file" accept=".csv,text/csv" hidden onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void uploadScoreFile(file, sheet);
+                }} />
+              </>}
               <Button variant="outline" size="sm" disabled={sheetLoading} onClick={() => { void changeEntrySheet(() => setSheet(null)); }}>Close</Button>
             </div>
           }
           style={{ marginBottom: 24 }}
         >
+          {role !== "ADMIN" && !sheet.submitted && <p>Open the CSV in Excel, enter scores, and save it as CSV before uploading. Blank cells leave saved scores as they are.</p>}
           {rankMsg && <Alert tone={rankMsg.includes("Saved") || rankMsg.includes("Submitted") || rankMsg.includes("updated") ? "success" : "info"}>{rankMsg}</Alert>}
           {sheetLoading ? (
             <Spinner size={24} />
@@ -888,6 +980,7 @@ export default function ResultsPage() {
                       );
                     })}
                     <th>Total</th>
+                    {sheet.showTeacherRemarks && <th style={{ minWidth: 200 }}>Teacher remark</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -919,6 +1012,15 @@ export default function ResultsPage() {
                           </td>
                         ))}
                         <td style={{ fontWeight: 700 }}>{totals.total || "—"}</td>
+                        {sheet.showTeacherRemarks && <td>
+                          <Textarea aria-label={"Remark for " + r.name} rows={2} maxLength={500}
+                            disabled={sheet.submitted || role === "ADMIN" || (role === "TEACHER" && r.blocked)}
+                            value={r.teacherRemark ?? ""}
+                            onChange={(event) => {
+                              const teacherRemark = event.target.value;
+                              setSheet((current) => current && { ...current, rows: current.rows.map((row) => row.studentId === r.studentId ? { ...row, teacherRemark } : row) });
+                            }} />
+                        </td>}
                       </tr>
                     );
                   })}
@@ -938,7 +1040,12 @@ export default function ResultsPage() {
           <Field label="Active term" hint="Entered scores are recorded against this term.">
             <Select value={activeTermId} disabled={sheetLoading} onChange={(e) => {
               const termId = e.target.value;
-              void changeEntrySheet(() => { setSheet(null); setActiveTermId(termId); });
+              void changeEntrySheet(async () => {
+                const data = await api<{ submissions: Record<string, SubStatus> }>("results", { query: { termId }, loading: false });
+                setSheet(null);
+                setSubmissions(data.submissions);
+                setActiveTermId(termId);
+              });
             }}>
               {terms.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -969,7 +1076,7 @@ export default function ResultsPage() {
                         {cs.classGroup.level.name} {cs.classGroup.name} · {cs.classGroup.students.length} students
                       </div>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                        <Badge tone={tone}>{status.allSubmitted ? "Submitted" : `${pct}% entered`}</Badge>
+                        <Badge tone={tone}>{pct}% entered{status.allSubmitted ? " · Locked" : ""}</Badge>
                       </div>
                       <div style={{ marginBottom: 8 }}>
                         <ProgressBar pct={pct} tone={tone} />
@@ -978,9 +1085,7 @@ export default function ResultsPage() {
                         <span style={{ display: "flex", alignItems: "center", gap: 4, color: "var(--duga-muted)" }}>
                           <Icon name="check" size={13} /> {status.entered} of {status.total} entered
                         </span>
-                        {remaining > 0 && (
-                          <span style={{ color: "var(--duga-danger)", fontWeight: 600 }}>{remaining} remaining</span>
-                        )}
+                        <span style={{ fontWeight: 600 }}>{remaining} remaining</span>
                       </div>
                       <Button variant="outline" size="sm" disabled={sheetLoading} onClick={() => openSheet(cs.id)}>
                         <Icon name="assignment" size={14} /> {status.allSubmitted ? "View scores" : status.entered > 0 ? "Continue entering scores" : "Enter scores"}

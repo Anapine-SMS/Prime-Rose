@@ -64,40 +64,26 @@ export default function StaffClockPage() {
   const cameraRequestRef = useRef(0);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
 
-  const locate = useCallback(() => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLoc({ lat: null, lng: null, accuracyM: null, error: "Location isn't supported by this browser. Use a phone or allow location access in your browser.", supported: false });
-      return;
+  const currentPosition = useCallback(async () => {
+    if (!navigator.geolocation) throw new Error("This browser does not support location access.");
+    const getPosition = (enableHighAccuracy: boolean, timeout: number) => new Promise<GeolocationPosition>((resolve, reject) =>
+      navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy, timeout, maximumAge: 0 }));
+    let position: GeolocationPosition;
+    try {
+      position = await getPosition(true, 15000);
+    } catch (error) {
+      if ((error as GeolocationPositionError).code === 1) throw new Error("Allow location access for this site and try again.");
+      position = await getPosition(false, 8000).catch(() => { throw new Error("Could not get a fresh location. Turn on precise location and try again."); });
     }
-    setLocating(true);
-    setLoc({ lat: null, lng: null, accuracyM: null, error: null, supported: true });
-    const onPosition = (pos: GeolocationPosition) => {
-      setLoc({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracyM: pos.coords.accuracy, error: null, supported: true });
-      setLocating(false);
-    };
-    navigator.geolocation.getCurrentPosition(
-      onPosition,
-      (err) => {
-        // A cold GPS fix often times out indoors or on older Android phones.
-        // Retry with the most recent network/cached fix before giving up.
-        if (err.code === err.PERMISSION_DENIED) {
-          setLoc((current) => ({ ...current, error: "Location permission is blocked. Allow location access for this site, then tap Get my location again.", supported: true }));
-          setLocating(false);
-          return;
-        }
-        navigator.geolocation.getCurrentPosition(
-          onPosition,
-          (fallbackError) => {
-            setLoc((current) => ({ ...current, error: `Couldn't get your location (${fallbackError.message}). Turn on Location/GPS and tap Get my location again.`, supported: true }));
-            setLocating(false);
-          },
-          { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 },
-        );
-      },
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 },
-    );
+    return { lat: position.coords.latitude, lng: position.coords.longitude, accuracyM: position.coords.accuracy, error: null, supported: true };
   }, []);
 
+  const locate = useCallback(async () => {
+    setLocating(true);
+    try { setLoc(await currentPosition()); }
+    catch (error) { setLoc({ lat: null, lng: null, accuracyM: null, error: (error as Error).message, supported: !!navigator.geolocation }); }
+    finally { setLocating(false); }
+  }, [currentPosition]);
   // The camera starts live as soon as the page opens (like location) so a
   // fresh frame is always available the instant Clock In/Out is pressed —
   // there is deliberately no "upload a photo" fallback anywhere in this flow.
@@ -220,15 +206,12 @@ export default function StaffClockPage() {
   }
 
   async function clock(kind: "in" | "out") {
-    if (loc.lat === null || loc.lng === null) {
-      setMessage(null);
-      setError("Get your current location first (use the \"Get my location\" button).");
-      return;
-    }
     setBusy(true);
     setMessage(null);
     setError(null);
     try {
+      const position = await currentPosition();
+      setLoc(position);
       const photo = await captureAndUploadPhoto();
       if (!photo) {
         setError(cameraError ?? "Couldn't capture a live photo — check camera access and try again.");
@@ -237,7 +220,7 @@ export default function StaffClockPage() {
       const action = kind === "in" ? "staffClockIn" : "staffClockOut";
       const res = await api<{ withinRadius: boolean; distanceMeters: number; proxyByUserId: string | null }>(
         `attendance/${action}`,
-        { method: "POST", body: { lat: loc.lat, lng: loc.lng, accuracyMeters: loc.accuracyM, photoUrl: photo.url, photoKey: photo.key, targetUserId: targetUserId || undefined, deviceInfo: navigator.userAgent } },
+        { method: "POST", body: { lat: position.lat, lng: position.lng, accuracyMeters: position.accuracyM, photoUrl: photo.url, photoKey: photo.key, targetUserId: targetUserId || undefined, deviceInfo: navigator.userAgent } },
       );
       const who = targetUserId && targetUserId !== status?.userId ? " that staff member" : "";
       setMessage(`Clocked ${kind}${who} successfully (${res.distanceMeters} m from school).`);
@@ -307,10 +290,10 @@ export default function StaffClockPage() {
             </div>
 
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <Button variant="accent" onClick={() => clock("in")} loading={busy} disabled={loading || !status || !cameraReady || locating || loc.lat === null}>
+              <Button variant="accent" onClick={() => clock("in")} loading={busy} disabled={loading || !status || !cameraReady || locating}>
                 <Icon name="check" size={16} /> Clock in
               </Button>
-              <Button variant="danger" onClick={() => clock("out")} loading={busy} disabled={loading || !status || !cameraReady || locating || loc.lat === null}>
+              <Button variant="danger" onClick={() => clock("out")} loading={busy} disabled={loading || !status || !cameraReady || locating}>
                 <Icon name="logout" size={16} /> Clock out
               </Button>
             </div>
@@ -327,7 +310,7 @@ export default function StaffClockPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ fontSize: 13.5 }}>School location</span>
               <Badge tone="neutral">
-                {status?.schoolLat.toFixed(4)}, {status?.schoolLng.toFixed(4)}
+                {status ? status.schoolLat.toFixed(6) + ", " + status.schoolLng.toFixed(6) : "—"}
               </Badge>
             </div>
             <hr style={{ border: "none", borderTop: "1px solid var(--duga-border)", margin: "4px 0" }} />

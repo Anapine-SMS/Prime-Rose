@@ -246,14 +246,14 @@ async function submissionSummary(
   if (!ids.length) return {};
   const rows = await prisma.subjectScore.findMany({
     where: { schoolId, classSubjectId: { in: ids }, ...(termId ? { termId } : {}) },
-    select: { classSubjectId: true, studentId: true, submitted: true },
+    select: { classSubjectId: true, studentId: true, submitted: true, scores: true },
   });
   const map: Record<string, { entered: number; submitted: number; total: number; allSubmitted: boolean }> = {};
   for (const cs of classSubjects) {
     const roster = new Set(cs.classGroup.students.map((student) => student.id));
     const scores = rows.filter((r) => r.classSubjectId === cs.id && roster.has(r.studentId));
     const total = roster.size;
-    const entered = scores.length;
+    const entered = scores.filter((row) => Object.values((row.scores ?? {}) as Record<string, unknown>).some((value) => typeof value === "number" && Number.isFinite(value))).length;
     const submitted = scores.filter((s) => s.submitted).length;
     map[cs.id] = { entered, submitted, total, allSubmitted: total > 0 && submitted === total };
   }
@@ -280,7 +280,7 @@ export const resultsModule: Module = {
         include: { subject: true, classGroup: { include: { level: true, students: { where: { schoolId, status: "ACTIVE" }, include: { user: { select: { firstName: true, lastName: true, id: true } } } } } } },
       });
       const terms = await prisma.term.findMany({ where: { schoolId }, include: { session: true }, orderBy: [{ session: { createdAt: "desc" } }, { termNumber: "asc" }] });
-      const activeTerm = terms.find((t) => t.status === "ACTIVE") ?? terms[0];
+      const activeTerm = terms.find((t) => t.id === ctx.query.get("termId")) ?? terms.find((t) => t.status === "ACTIVE") ?? terms[0];
       const submissions = await submissionSummary(schoolId, classSubjects, activeTerm?.id);
       // Was missing entirely — a teacher's "Download PDF" / preview on this
       // page silently failed (the client guards on `!school ||
@@ -567,7 +567,7 @@ export const resultsModule: Module = {
       const teacher = ctx.session.user.role === "TEACHER" ? ctx.session.user.teacher : null;
       const classSubjectId = str(ctx.body.classSubjectId);
       const termId = str(ctx.body.termId);
-      const rows = Array.isArray(ctx.body.rows) ? (ctx.body.rows as Array<{ studentId: string; scores?: Record<string, unknown> }>) : [];
+      const rows = Array.isArray(ctx.body.rows) ? (ctx.body.rows as Array<{ studentId: string; scores?: Record<string, unknown>; teacherRemark?: unknown }>) : [];
       if (!classSubjectId || rows.length === 0 || !termId) throw new Error("classSubjectId, termId and rows required");
 
       const classSubject = await prisma.classSubject.findFirst({
@@ -605,20 +605,19 @@ export const resultsModule: Module = {
       // Fetch existing rows once so a locked component's stored value is
       // preserved (not wiped) when the caller's payload can't touch it —
       // saveScores sends a whole row per student, not a per-field patch.
-      const existing = await prisma.subjectScore.findMany({ where: { schoolId, classSubjectId, termId } });
-      const existingByStudent = new Map(existing.map((row) => [row.studentId, row]));
-
       const skipped: string[] = [];
       // Save a whole class as one transaction so a database hiccup cannot
       // leave a partly saved sheet; autosave can safely retry the full batch.
       await prisma.$transaction(async (tx) => {
+        const existing = await tx.subjectScore.findMany({ where: { schoolId, classSubjectId, termId } });
+        const existingByStudent = new Map(existing.map((row) => [row.studentId, row]));
         for (const r of rows) {
           if (blockedIds.has(r.studentId)) {
             skipped.push(r.studentId);
             continue;
           }
           const existingScores = (existingByStudent.get(r.studentId)?.scores as Record<string, number> | null | undefined) ?? {};
-          const scores: Record<string, number> = {};
+          const scores: Record<string, number> = ctx.body.patch === true ? { ...existingScores } : {};
           for (const name of compNames) {
             if (locked.has(name) && typeof existingScores[name] === "number") scores[name] = existingScores[name];
           }
@@ -630,16 +629,20 @@ export const resultsModule: Module = {
             const max = config.components.find((component) => component.name === key)?.max ?? score;
             scores[key] = Math.max(0, Math.min(score, max));
           }
+          const teacherRemark = /secondary|jss|sss|senior|junior sec/i.test(classSubject.classGroup.level.section) && typeof r.teacherRemark === "string"
+            ? r.teacherRemark.trim().slice(0, 500) || null
+            : undefined;
           const { ca, exam, total } = computeScoreTotals(config, scores);
           await tx.subjectScore.upsert({
             where: { classSubjectId_studentId_termId: { classSubjectId, studentId: r.studentId, termId } },
-            update: { scores: scores as never, caTotal: ca, examTotal: exam, total, enteredByTeacherId: teacher?.id },
-            create: { schoolId, classSubjectId, studentId: r.studentId, termId, scores: scores as never, caTotal: ca, examTotal: exam, total, enteredByTeacherId: teacher?.id },
+            update: { scores: scores as never, teacherRemark, caTotal: ca, examTotal: exam, total, enteredByTeacherId: teacher?.id },
+            create: { schoolId, classSubjectId, studentId: r.studentId, termId, scores: scores as never, teacherRemark, caTotal: ca, examTotal: exam, total, enteredByTeacherId: teacher?.id },
           });
         }
-      }, { timeout: 60_000 });
+      }, { timeout: 60_000, isolationLevel: "Serializable" });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "results.scoresEntered", entityType: "ClassSubject", entityId: classSubjectId, meta: { termId, rows: rows.length, skipped: skipped.length } });
-      return { count: rows.length - skipped.length, skipped };
+      const summary = await submissionSummary(schoolId, [{ id: classSubjectId, classGroup: { students: roster } }], termId);
+      return { count: rows.length - skipped.length, skipped, progress: summary[classSubjectId] };
     },
 
     // Admin/owner locks one assessment component — or, when `component` is
@@ -844,6 +847,7 @@ export const resultsModule: Module = {
           name: `${s.user.firstName} ${s.user.lastName}`,
           admissionNumber: s.admissionNumber,
           scores: scoresObj,
+          teacherRemark: row?.teacherRemark ?? null,
           caTotal: row?.caTotal ?? null,
           examTotal: row?.examTotal ?? null,
           total: row?.total ?? null,
@@ -854,6 +858,7 @@ export const resultsModule: Module = {
       });
       return {
         termId,
+        showTeacherRemarks: /secondary|jss|sss|senior|junior sec/i.test(cs.classGroup.level.section),
         classSubject: { id: cs.id, subject: cs.subject.name, class: `${cs.classGroup.level.name} ${cs.classGroup.name}` },
         config,
         submitted: anySubmitted,

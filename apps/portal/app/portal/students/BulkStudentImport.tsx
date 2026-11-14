@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { unzipSync } from "fflate";
+import { parseCsv } from "@/lib/client/csv";
 import { Alert, Button, Field, Modal, Select } from "@duga/ui";
 import { api } from "@/lib/client/api";
 
@@ -28,30 +29,6 @@ function classKey(value: string) {
     .replace(/^ss([123])/g, "sss$1")
     .replace(/sss(one|two|three)/g, (_, n: string) => `sss${words[n]}`)
     .replace(/ss(one|two|three)/g, (_, n: string) => `sss${words[n]}`);
-}
-
-function parseCsv(source: string): string[][] {
-  const text = source.replace(/^\uFEFF/, "");
-  const rows: string[][] = [];
-  let row: string[] = [], cell = "", quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i]!;
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (char === '"') quoted = false;
-      else cell += char;
-    } else if (char === '"') quoted = true;
-    else if (char === ",") { row.push(cell.trim()); cell = ""; }
-    else if (char === "\n" || char === "\r") {
-      if (char === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell.trim()); cell = "";
-      if (row.some(Boolean)) rows.push(row);
-      row = [];
-    } else cell += char;
-  }
-  row.push(cell.trim());
-  if (row.some(Boolean)) rows.push(row);
-  return rows;
 }
 
 const TEMPLATE = "mode,class,lastName,firstName,gender,photoFile,parentName,parentPhone,parentEmail\nENROLL,GRADE ONE,Adegoke,Israel,MALE,photos/Adegoke Israel.jpg,Jane Adegoke,08030000000,parent@example.com\nPHOTO_ONLY,NURSERY ONE,Adebiyi,Samuel,,photos/Adebiyi Samuel.jpg,,,\n";

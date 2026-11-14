@@ -30,6 +30,7 @@ interface SubjectScoreRow {
   examTotal: number;
   total: number;
   scores: unknown;
+  teacherRemark: string | null;
 }
 interface ReportCardRow {
   id: string;
@@ -274,7 +275,7 @@ export async function collateReportCards(opts: CollateOptions) {
   // Subject score matrix built from per-student SubjectScore rows, keeping
   // the full row (not just its total) so ca/exam/component breakdown can be
   // snapshotted onto the report exactly as entered, not re-derived.
-  const subjectScoreRows: Record<string, Map<string, { ca: number; exam: number; total: number; scores: unknown }>> = {};
+  const subjectScoreRows: Record<string, Map<string, { ca: number; exam: number; total: number; scores: unknown; teacherRemark: string | null }>> = {};
   const studentTotals: Record<string, number> = {};
   const studentCount: Record<string, number> = {};
   const subjectStudents: Record<string, number[]> = {};
@@ -286,10 +287,10 @@ export async function collateReportCards(opts: CollateOptions) {
     subjectStudents[key] = [];
 
     const rows = await prisma.subjectScore.findMany({ where: { classSubjectId: cs.id, termId } });
-    const byStudent = new Map<string, { ca: number; exam: number; total: number; scores: unknown }>(
-      rows.map((r: SubjectScoreRow): [string, { ca: number; exam: number; total: number; scores: unknown }] => [
+    const byStudent = new Map<string, { ca: number; exam: number; total: number; scores: unknown; teacherRemark: string | null }>(
+      rows.map((r: SubjectScoreRow): [string, { ca: number; exam: number; total: number; scores: unknown; teacherRemark: string | null }] => [
         r.studentId,
-        { ca: r.caTotal, exam: r.examTotal, total: r.total, scores: r.scores },
+        { ca: r.caTotal, exam: r.examTotal, total: r.total, scores: r.scores, teacherRemark: r.teacherRemark },
       ]),
     );
     subjectScoreRows[key] = byStudent;
@@ -410,6 +411,7 @@ export async function collateReportCards(opts: CollateOptions) {
       total: Math.round(score),
       grade,
       remark,
+      teacherRemark: row?.teacherRemark ?? null,
       position: subjPosition,
       classAverage: classAverageBySubject[subjectKey] ?? null,
       componentScores: (row?.scores as object | undefined) ?? {},
