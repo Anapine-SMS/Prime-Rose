@@ -206,6 +206,9 @@ html, body {
   display: none;
 }
 .portal-mobile-menu.open { transform: translateX(0); }
+.portal-mobile-menu a > svg { flex: 0 0 18px; }
+.portal-mobile-menu a > span { min-width: 0; line-height: 1.35; overflow-wrap: break-word; }
+.portal-mobile-menu a { min-height: 44px; }
 .portal-mobile-menu__section {
   font-size: 10px;
   text-transform: uppercase;
@@ -1937,3 +1940,25 @@ body {
   .portal-body .duga-steps-indicator .duga-step { flex-basis: 80px; }
 }
 @media (max-width: 600px) { .rc-sheet-view { padding: 6px; max-height: 72vh; } }
+
+@media (max-width: 640px) {
+  .staff-roster .duga-table, .staff-roster .duga-table tbody { display: block; width: 100%; }
+  .staff-roster .duga-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .staff-roster .duga-table tr { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--duga-border); border-radius: 10px; margin-bottom: 10px; }
+  .staff-roster .duga-table td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .staff-roster td[data-label] { display: grid; grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr); gap: 8px; }
+  .staff-roster td[data-label]::before { content: attr(data-label); font-weight: 600; }
+  .staff-roster td:first-child img { flex: 0 0 34px; }
+  .staff-roster td:first-child span { min-width: 0; }
+  .staff-roster td:last-child > div { flex-wrap: wrap; }
+  .staff-roster td:last-child .duga-btn { flex: 1 1 8rem; }
+  .portal-content :where(.duga-card__body, .duga-card__pad, .duga-card__header, .duga-table-wrap) > * { min-width: 0; }
+  .portal-content :where(.duga-card__title, .duga-page-head h1, .duga-page-head p) { overflow-wrap: break-word; }
+  .portal-content .duga-page-head__actions > div { min-width: 0; max-width: 100%; }
+  .portal-content .duga-table-wrap { width: 100%; }
+  .staff-roster td:first-child span { overflow-wrap: break-word; }
+}
+
+@media (max-width: 380px) {
+  .staff-roster td[data-label] { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}

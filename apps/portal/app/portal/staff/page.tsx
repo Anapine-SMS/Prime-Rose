@@ -208,7 +208,7 @@ export default function StaffPage() {
                     {rows.length}
                   </span>
                 </summary>
-                <div style={{ marginTop: 8 }}>
+                <div className="staff-roster" style={{ marginTop: 8 }}>
                   <Table headers={["Name", "Designation", "Email", "Staff no.", "Status", ""]}>
                     {rows.map((u) => (
                       <tr key={u.id}>
@@ -225,10 +225,10 @@ export default function StaffPage() {
                             <span>{u.firstName} {u.lastName}</span>
                           </div>
                         </td>
-                        <td>{u.teacher?.designation ?? u.admin?.designation ?? "—"}</td>
-                        <td>{u.email || "—"}</td>
-                        <td>{u.teacher?.staffNumber ?? u.admin?.staffNumber ?? "—"}</td>
-                        <td><Badge tone={u.status === "ACTIVE" ? "success" : "danger"}>{u.status}</Badge></td>
+                        <td data-label="Designation">{u.teacher?.designation ?? u.admin?.designation ?? "—"}</td>
+                        <td data-label="Email">{u.email || "—"}</td>
+                        <td data-label="Staff no.">{u.teacher?.staffNumber ?? u.admin?.staffNumber ?? "—"}</td>
+                        <td data-label="Status"><Badge tone={u.status === "ACTIVE" ? "success" : "danger"}>{u.status}</Badge></td>
                         <td>
                           <div style={{ display: "flex", gap: 6 }}>
                             {currentRole === "OWNER" && u.role !== "OWNER" && (

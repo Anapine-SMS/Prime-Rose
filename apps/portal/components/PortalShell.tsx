@@ -830,7 +830,7 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
               return (
                 <Link key={item.href} href={item.href} className={active ? "active" : ""} onClick={() => setMobileNavOpen(false)}>
                   <Icon name={item.icon} size={18} />
-                  {item.label}
+                  <span>{item.label}</span>
                 </Link>
               );
             })}
@@ -839,7 +839,7 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
         <div className="portal-mobile-menu__section">Account</div>
         <Link href="/portal/profile" className={pathname === "/portal/profile" ? "active" : ""} onClick={() => setMobileNavOpen(false)}>
           <Icon name="settings" size={18} />
-          My Profile
+          <span>My Profile</span>
         </Link>
       </div>
 
