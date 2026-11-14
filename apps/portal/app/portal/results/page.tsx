@@ -463,7 +463,7 @@ export default function ResultsPage() {
         showAttendance: true,
         showFees: true,
         showLogo: true,
-        showWatermark: false,
+        showWatermark: true,
         motto: null,
         town: null,
         state: null,
@@ -1370,7 +1370,7 @@ export default function ResultsPage() {
               ["showAttendance", "Attendance (days present)"],
               ["showFees", "Outstanding / next term's fees"],
               ["showLogo", "School logo"],
-              ["showWatermark", "Faint school-name watermark"],
+              ["showWatermark", "Faint school crest watermark"],
             ] as const).map(([key, label]) => (
               <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
                 <input

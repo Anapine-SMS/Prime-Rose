@@ -1422,7 +1422,7 @@ model ReportCardConfig {
   showAttendance  Boolean  @default(true)
   showFees        Boolean  @default(true)
   showLogo        Boolean  @default(true)
-  showWatermark   Boolean  @default(false)
+  showWatermark   Boolean  @default(true)
   motto           String?
   town            String?
   state           String?
