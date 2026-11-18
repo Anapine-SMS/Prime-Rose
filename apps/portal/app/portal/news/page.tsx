@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader, Card, Field, Input, Select, Textarea, Button, Badge, Alert, Spinner, EmptyState } from "@duga/ui";
 import { api } from "@/lib/client/api";
+import LessonEditor from "@/components/LessonEditor";
 import { ImageField } from "@/components/ImageField";
 
 interface NewsItem {
@@ -11,7 +12,7 @@ interface NewsItem {
   title: string;
   category: string;
   excerpt: string;
-  body: string[];
+  body: string[] | { html: string };
   coverUrl: string | null;
   isPublished: boolean;
   publishedAt: string | null;
@@ -64,7 +65,7 @@ export default function NewsAdminPage() {
       title: item.title,
       category: item.category,
       excerpt: item.excerpt,
-      body: Array.isArray(item.body) ? item.body.join("\n\n") : "",
+      body: Array.isArray(item.body) ? item.body.map(text => "<p>" + text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;") + "</p>").join("") : item.body.html,
       coverUrl: item.coverUrl ?? "",
       isPublished: item.isPublished,
     });
@@ -82,10 +83,7 @@ export default function NewsAdminPage() {
     setSaving(true);
     setError(null);
     try {
-      const body = form.body
-        .split(/\n\s*\n/)
-        .map((p) => p.trim())
-        .filter(Boolean);
+      const body = { html: form.body };
       const payload = {
         title: form.title,
         category: form.category,
@@ -161,8 +159,8 @@ export default function NewsAdminPage() {
           <Field label="Excerpt" hint="Short summary shown on cards.">
             <Textarea value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })} rows={2} placeholder="A one or two sentence summary..." />
           </Field>
-          <Field label="Body" hint="Separate paragraphs with a blank line.">
-            <Textarea value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} rows={10} placeholder="Full story, one paragraph per block..." />
+          <Field label="Body" hint="Format your story and insert images at the cursor. Select images to resize or remove them.">
+            <LessonEditor value={form.body} onChange={(body) => setForm(current => ({ ...current, body }))} uploadPurpose="news" />
           </Field>
           <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 16 }}>
             <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, cursor: "pointer" }}>

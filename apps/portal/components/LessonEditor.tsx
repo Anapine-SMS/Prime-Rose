@@ -152,9 +152,9 @@ export default function LessonEditor({
   return (
     <div>
       <div style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-        <Button type="button" variant="outline" size="sm" onClick={openImagePrompt}>
+        {uploadPurpose !== "news" && <Button type="button" variant="outline" size="sm" onClick={openImagePrompt}>
           ✨ Generate image here
-        </Button>
+        </Button>}
         <Button type="button" variant="outline" size="sm" loading={uploading} onClick={() => { captureCursor(); fileRef.current?.click(); }}>
           📎 Upload image here
         </Button>

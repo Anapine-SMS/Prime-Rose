@@ -44,6 +44,7 @@ export default function NewsDetail({ slug }: { slug: string }) {
             />
           )}
           <p style={{ fontSize: 18, color: "var(--duga-ink-2)", lineHeight: 1.7, fontWeight: 500 }}>{post.excerpt}</p>
+          {!Array.isArray(post.body) && post.body?.html && <div className="news-rich-content" dangerouslySetInnerHTML={{ __html: post.body.html }} />}
           {Array.isArray(post.body) &&
             post.body.map((para, i) => (
               <p key={i} style={{ marginTop: 18, color: "var(--duga-ink-2)", lineHeight: 1.85, fontSize: 15.5 }}>

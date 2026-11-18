@@ -2440,3 +2440,10 @@ textarea:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .photo-carousel img.is-active { animation: none; transform: none; }
 }
+
+.news-rich-content { line-height:1.85; overflow-wrap:break-word; }
+.news-rich-content img { max-width:100%; height:auto; }
+.news-rich-content p { margin-top:18px; }
+.news-rich-content .ql-align-center { text-align:center; }
+.news-rich-content .ql-align-right { text-align:right; }
+.news-rich-content .ql-align-justify { text-align:justify; }

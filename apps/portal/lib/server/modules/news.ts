@@ -1,3 +1,4 @@
+import { sanitizeLessonHtml } from "../sanitizeHtml";
 import { prisma, logAudit } from "@duga/core/server";
 import type { Module } from ".";
 import { can, str } from "../helpers";
@@ -34,7 +35,7 @@ export const newsModule: Module = {
     const excerpt = str(ctx.body.excerpt) ?? "";
     const body = ctx.body.body;
     if (!title) throw new Error("title is required");
-    if (!Array.isArray(body) || body.length === 0) throw new Error("body (array of paragraphs) is required");
+    if (!body || typeof body !== "object") throw new Error("body (array of paragraphs) is required");
 
     const baseSlug = slugify(str(ctx.body.slug) || title);
     let slug = baseSlug || `post-${Date.now()}`;
@@ -51,7 +52,7 @@ export const newsModule: Module = {
         title,
         category: str(ctx.body.category) ?? "Announcement",
         excerpt,
-        body: body as never,
+        body: cleanBody(body) as never,
         coverUrl: str(ctx.body.coverUrl),
         authorId: ctx.session.user.id,
         isPublished,
@@ -81,7 +82,7 @@ export const newsModule: Module = {
     }
     if (ctx.body.category !== undefined) data.category = String(ctx.body.category);
     if (ctx.body.excerpt !== undefined) data.excerpt = String(ctx.body.excerpt);
-    if (ctx.body.body !== undefined) data.body = ctx.body.body as never;
+    if (ctx.body.body !== undefined) data.body = cleanBody(ctx.body.body) as never;
     if (ctx.body.coverUrl !== undefined) data.coverUrl = ctx.body.coverUrl ? String(ctx.body.coverUrl) : null;
     if (typeof ctx.body.isPublished === "boolean") {
       data.isPublished = ctx.body.isPublished;
@@ -124,3 +125,14 @@ export const newsModule: Module = {
     },
   },
 };
+
+function cleanBody(body: unknown) {
+ if (Array.isArray(body) && body.every(p => typeof p === "string")) return body;
+ if (body && typeof body === "object" && "html" in body && typeof body.html === "string") {
+ const html = sanitizeLessonHtml(body.html) ?? "";
+ if (!html.replace(/<[^>]*>/g, "").trim() && !html.includes("<img")) throw new Error("Write some news content first.");
+ if (/src=["']data:/i.test(html)) throw new Error("Use Upload image to add compressed images.");
+ return { html };
+ }
+ throw new Error("Invalid news content");
+}

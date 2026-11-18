@@ -190,14 +190,14 @@ const COMPRESSIBLE_IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/webp"
  * Resize/re-encode photos to WebP at upload time to keep storage and
  * bandwidth down. Leaves non-image files (PDFs, EPUBs, etc.) untouched.
  */
-async function compressIfImage(mime: string, buffer: Buffer): Promise<{ mime: string; buffer: Buffer }> {
+async function compressIfImage(mime: string, buffer: Buffer, news = false): Promise<{ mime: string; buffer: Buffer }> {
   if (!COMPRESSIBLE_IMAGE_MIME.has(mime)) return { mime, buffer };
   try {
     const sharp = (await import("sharp")).default;
     const out = await sharp(buffer)
       .rotate()
-      .resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 82 })
+      .resize({ width: news ? 1440 : 1920, height: news ? 1440 : 1920, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: news ? 72 : 82 })
       .toBuffer();
     return { mime: "image/webp", buffer: out };
   } catch {
@@ -223,7 +223,7 @@ export async function uploadPublicFile(opts: {
   mime: string;
   buffer: Buffer;
 }): Promise<{ url: string; key: string; bucket: string }> {
-  const { mime, buffer } = await compressIfImage(opts.mime, opts.buffer);
+  const { mime, buffer } = await compressIfImage(opts.mime, opts.buffer, opts.folder === "news");
   const name = extForMime(mime, opts.name);
   const input = { folder: opts.folder, name, mime, buffer };
   return r2Configured() ? uploadToR2(input) : uploadToSupabase(input);

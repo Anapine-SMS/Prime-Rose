@@ -21,7 +21,7 @@ export interface SiteNewsItem {
   title: string;
   category: string;
   excerpt: string;
-  body: string[];
+  body: string[] | { html: string };
   coverUrl: string | null;
   publishedAt: string;
 }
