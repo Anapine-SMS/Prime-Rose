@@ -5,15 +5,16 @@ import { Alert, Button, Card, Field, Input, Select, Textarea } from "@duga/ui";
 import { api } from "@/lib/client/api";
 import { ARCADE_GAMES, arcadeHelp, MAX_ARCADE_QUESTIONS, type ArcadeGame, type ArcadeQuestion } from "@/lib/arcade";
 
-type Bank = { id: string; title: string; classIds: string[]; studentIds: string[]; kind: ArcadeGame; seconds: number; questions: ArcadeQuestion[] };
+type Bank = { startsAt?: string; endsAt?: string | null; subjectId?: string | null; topic?: string | null; id: string; title: string; classIds: string[]; studentIds: string[]; kind: ArcadeGame; seconds: number; questions: ArcadeQuestion[] };
 type Draft = Omit<Bank, "id"> & { id?: string };
 type Setup = {
+  subjects: { id: string; name: string }[];
   classes: { id: string; name: string; level: { name: string } }[];
   students: { id: string; currentClassGroupId: string | null; user: { firstName: string; lastName: string } }[];
   banks: Bank[];
 };
 const emptyQuestion = (): ArcadeQuestion => ({ question: "", options: ["", ""], correctIndex: 0 });
-const newDraft = (): Draft => ({ title: "", classIds: [], studentIds: [], kind: "blocks", seconds: 10, questions: [] });
+const newDraft = (): Draft => ({ title: "", classIds: [], studentIds: [], kind: "blocks", seconds: 10, questions: [], startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 2 * 86400000).toISOString() });
 const toggle = (values: string[], id: string) => values.includes(id) ? values.filter((value) => value !== id) : [...values, id];
 
 export default function ArcadeBankEditor() {
@@ -86,9 +87,12 @@ export default function ArcadeBankEditor() {
           <option value="">New assignment</option>
           {setup.banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.title} · {ARCADE_GAMES[bank.kind]}</option>)}
         </Select></Field>
+        <Field label="Subject"><Select value={draft.subjectId ?? ""} onChange={event => setDraft({ ...draft, subjectId: event.target.value })}><option value="">Choose subject</option>{setup.subjects.map(subject => <option key={subject.id} value={subject.id}>{subject.name}</option>)}</Select></Field>
+        <Field label="Topic"><Input value={draft.topic ?? ""} maxLength={200} onChange={event => setDraft({ ...draft, topic: event.target.value })} /></Field>
+        <Field label="Assignment duration"><Select value="" onChange={event => { const days = Number(event.target.value); if (days) setDraft({ ...draft, startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + days * 86400000).toISOString() }); }}><option value="">Set duration from now</option><option value="1">One day</option><option value="2">Two days</option><option value="7">One week</option></Select>{draft.endsAt && <small>Available until {new Date(draft.endsAt).toLocaleString()}</small>}</Field>
         <Field label="Assignment title"><Input value={draft.title} maxLength={120} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></Field>
         <Field label="Game"><Select value={draft.kind} onChange={(event) => setDraft({ ...draft, kind: event.target.value as ArcadeGame })}>
-          {Object.entries(ARCADE_GAMES).filter(([key]) => key !== "tic").map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {Object.entries(ARCADE_GAMES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </Select></Field>
         <Field label="Seconds per question"><Input type="number" min={5} max={120} value={draft.seconds} onChange={(event) => setDraft({ ...draft, seconds: Number(event.target.value) })} /></Field>
       </div>
@@ -141,7 +145,7 @@ export default function ArcadeBankEditor() {
       </fieldset>)}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <Button variant="outline" disabled={draft.questions.length >= MAX_ARCADE_QUESTIONS} onClick={() => setDraft({ ...draft, questions: [...draft.questions, emptyQuestion()] })}>Add question</Button>
-        <Button loading={saving} disabled={!recipientCount || !draft.title.trim() || draft.questions.length < (help?.count ?? 0)} onClick={save}>Save and assign</Button>
+        <Button loading={saving} disabled={!recipientCount || !draft.subjectId || !draft.topic?.trim() || !draft.endsAt || !draft.title.trim() || draft.questions.length < (help?.count ?? 0)} onClick={save}>Save and assign</Button>
         {draft.id && <Button variant="danger" onClick={remove}>Remove assignment</Button>}
       </div>
     </fieldset>}

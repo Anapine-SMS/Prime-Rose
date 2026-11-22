@@ -70,8 +70,7 @@ export function OneLine({ onScore, onEnd, learn, arcade, progressKey, paused }: 
   const xy = (cell: number) => [cell % SIDE - left + 0.5, Math.floor(cell / SIDE) - top + 0.5] as const;
   const [startX, startY] = xy(cells[0]!);
   const [endX, endY] = xy(path.at(-1)!);
-  const palette = ["#ffb258", "#6edcc4", "#aaa0ff", "#fa86ad", "#7bbcfb"];
-  const color = palette[Math.floor(level / 4) % palette.length];
+  const color = "#72d850";
 
   if (finishedCampaign) return <div className={styles.frame} data-game="line">
     <strong>All {ONE_LINE_LEVELS} levels solved</strong>
@@ -87,8 +86,8 @@ export function OneLine({ onScore, onEnd, learn, arcade, progressKey, paused }: 
   return <div className={styles.frame} data-game="line">
     <div className={styles.lineHud}>
       <button type="button" aria-label="Reset path" onClick={() => reset(level)}>↻</button>
-      <strong>Level {level + 1}</strong>
-      {learn ? <button type="button" disabled={complete} onClick={() => learn(() => commit(oneLineHint(cells, pathRef.current)))}>Clue</button> : <span />}
+      <strong>LEVEL {level + 1}</strong>
+      <span />
     </div>
     <div className={styles.lineBoard} style={{ gridTemplateColumns: `repeat(${width}, minmax(0, 1fr))`, maxWidth: width * 65, color }}
       onPointerDown={(event) => {
@@ -126,11 +125,12 @@ export function OneLine({ onScore, onEnd, learn, arcade, progressKey, paused }: 
       })}
       <svg className={styles.lineTrail} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
         <polyline points={path.map((cell) => xy(cell).join(",")).join(" ")} fill="none" stroke="currentColor" strokeWidth=".29" strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={startX} cy={startY} r=".27" fill="#ffe4ad" />
+        <circle cx={startX} cy={startY} r=".27" fill="#d6ffbc" />
         {path.length > 1 && <circle cx={endX} cy={endY} r=".17" fill="currentColor" />}
       </svg>
     </div>
     <div className={styles.lineFoot}>
+      {learn && <button type="button" aria-label="Earn a path hint" disabled={paused || complete} onClick={() => learn(() => commit(oneLineHint(cells, pathRef.current)))}>💡 Hint</button>}
       {complete && level < ONE_LINE_LEVELS - 1 ?
         <button type="button" onClick={() => reset(level + 1)}>Next level →</button> :
         <p className={styles.hint} role="status">{level === 0 ? "Drag one line from the starting point to fill all the squares." : `${path.length} / ${cells.length} squares`}</p>}

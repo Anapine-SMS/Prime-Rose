@@ -254,7 +254,8 @@ export const dashboardModule: Module = {
       // The real core school-fee ledger — never the (possibly null/other-
       // fees) invoice above.
       const schoolFee = (await schoolFeeLedgerFor(schoolId, [student])).get(student.id) ?? null;
-      return { role, classSubjects, assignments, live, reportCard, invoice, fee: feeInfoOf(student), schoolFee };
+      const gameScores = await prisma.arcadeScore.findMany({ where: { schoolId, studentId: student.id }, select: { kind: true, bestScore: true }, orderBy: { bestScore: "desc" } });
+      return { role, classSubjects, assignments, live, reportCard, invoice, fee: feeInfoOf(student), schoolFee, gameScores };
     }
 
     if (role === "BURSAR") {

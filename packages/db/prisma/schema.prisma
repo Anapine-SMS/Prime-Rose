@@ -2443,6 +2443,12 @@ model ContentProgress {
 }
 
 model ArcadeBank {
+  startsAt DateTime @default(now())
+  endsAt DateTime?
+  subjectId String?
+  topic String?
+  rooms ArcadeRoom[]
+  shares ArcadeShare[]
   id           String   @id @default(cuid())
   schoolId     String
   classGroupId String?
@@ -2460,6 +2466,48 @@ model ArcadeBank {
   @@index([schoolId, kind])
 }
 
+model ArcadeShare {
+  id String @id @default(cuid())
+  tokenHash String @unique
+  schoolId String
+  bankId String
+  studentId String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  bank ArcadeBank @relation(fields: [bankId], references: [id], onDelete: Cascade)
+  @@index([schoolId, studentId])
+}
+
+model ArcadeRoom {
+  id String @id @default(cuid())
+  schoolId String
+  bankId String
+  kind String
+  hostStudentId String
+  guestStudentId String?
+  guestIdentity String?
+  hostName String
+  guestName String?
+  status String @default("WAITING")
+  state Json
+  revision Int @default(0)
+  turn Int @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  bank ArcadeBank @relation(fields: [bankId], references: [id], onDelete: Cascade)
+  @@index([schoolId, guestStudentId, status])
+  @@index([hostStudentId, status])
+}
+
+model ArcadePresence {
+  schoolId String
+  studentId String
+  lastSeenAt DateTime @default(now())
+  @@id([schoolId, studentId])
+  @@index([schoolId, lastSeenAt])
+}
+
 model ArcadeScore {
   schoolId  String
   studentId String
@@ -2471,6 +2519,8 @@ model ArcadeScore {
 }
 
 model ArcadeChallenge {
+  bankId String?
+  consumedAt DateTime?
   id        String   @id @default(cuid())
   schoolId  String
   studentId String

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { RoomView, MatchAction } from "@/lib/arcade-match";
 import type { RoundProps } from "./BlockGames";
 import { CENTER, findWord, newBag, premium, scorePlay, type Placed, type Tile } from "./scrabble";
 import styles from "./PrimeLab.module.css";
@@ -25,8 +26,12 @@ function start(): Match {
   return { board: new Map(), racks: [bag.splice(0, 7), bag.splice(0, 7)], bag, scores: [0, 0], turn: 0, passes: 0, message: "Cover the star with your first word." };
 }
 
-export default function ScrabbleGame({ onScore, onEnd, learn, paused }: RoundProps) {
-  const [match, setMatch] = useState(start);
+export default function ScrabbleGame({ onScore, onEnd, learn, paused, remote }: RoundProps & { remote?: { room: RoomView; onAction: (action: MatchAction) => void } }) {
+  const [localMatch, setMatch] = useState(start);
+  const view = remote?.room.scrabble;
+  const side = remote?.room.side ?? 0;
+  const match: Match = view ? { board: new Map(view.board.map(tile => [tile.cell, tile])), bag: Array.from({ length: view.bagCount }, () => ({ letter: "?", points: 0 })), racks: side === 0 ? [view.rack, []] : [[], view.rack], scores: view.scores, turn: side, passes: 0, message: view.message } : localMatch;
+  useEffect(() => { setPending([]); setSelected(null); setHint([]); }, [remote?.room.revision]);
   const [mode, setMode] = useState("computer");
   const [pending, setPending] = useState<Placed[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
@@ -35,13 +40,15 @@ export default function ScrabbleGame({ onScore, onEnd, learn, paused }: RoundPro
   const [notice, setNotice] = useState("");
   const [hint, setHint] = useState<number[]>([]);
   const drag = useRef<number | null>(null);
-  const thinking = mode === "computer" && match.turn === 1;
+  const thinking = remote ? remote.room.turn !== side : mode === "computer" && match.turn === 1;
 
   useEffect(() => {
     lexicon().then(setWords).catch(() => setNotice("Could not load the English word list."));
   }, []);
 
   function finishTurn(played: readonly Placed[], points: number, message: string, exchange = false) {
+    if (paused || thinking) return;
+    if (remote) { remote.onAction(played.length ? { type: "word", tiles: played.map(tile => ({ cell: tile.cell, rack: tile.rack!, letter: tile.letter })) } : { type: exchange ? "swap" : "pass" }); return; }
     const board = new Map(match.board);
     for (const tile of played) board.set(tile.cell, tile);
     const bag = [...match.bag];
@@ -71,7 +78,7 @@ export default function ScrabbleGame({ onScore, onEnd, learn, paused }: RoundPro
   }
 
   useEffect(() => {
-    if (!thinking || !words || paused) return;
+    if (!thinking || !words || paused || remote) return;
     const timer = window.setTimeout(() => {
       const play = findWord(match.board, match.racks[1], words.dictionary, words.short);
       if (play) finishTurn(play.placed, play.score, `Computer played ${play.words.join(", ")} for ${play.score} points.`);
@@ -81,7 +88,7 @@ export default function ScrabbleGame({ onScore, onEnd, learn, paused }: RoundPro
   });
 
   function place(cell: number, index = selected) {
-    if (thinking || match.board.has(cell)) return;
+    if (paused || thinking || match.board.has(cell)) return;
     if (pending.some((tile) => tile.cell === cell)) {
       setPending(pending.filter((tile) => tile.cell !== cell));
       return;
@@ -102,10 +109,10 @@ export default function ScrabbleGame({ onScore, onEnd, learn, paused }: RoundPro
 
   return <div className={styles.frame} data-game="scrabble">
     <div className={styles.scrabbleScore}>
-      <strong>{mode === "computer" ? "You" : "Player 1"} <b>{match.scores[0]}</b></strong>
-      <strong>{mode === "computer" ? "Computer" : "Player 2"} <b>{match.scores[1]}</b></strong>
+      <strong>{remote ? remote.room.hostName : mode === "computer" ? "You" : "Player 1"} <b>{match.scores[0]}</b></strong>
+      <strong>{remote ? remote.room.guestName ?? "Friend" : mode === "computer" ? "Computer" : "Player 2"} <b>{match.scores[1]}</b></strong>
     </div>
-    <p className={styles.hint} role="status">{thinking ? "Computer is thinking…" : notice || match.message}</p>
+    <p className={styles.hint} role="status">{thinking ? remote ? "Waiting for the other player…" : "Computer is thinking…" : notice || match.message}</p>
     <div className={styles.scrabbleBoard}>
       {Array.from({ length: 225 }, (_, cell) => {
         const tile = match.board.get(cell) ?? pending.find((item) => item.cell === cell);
@@ -118,7 +125,7 @@ export default function ScrabbleGame({ onScore, onEnd, learn, paused }: RoundPro
     </div>
     <div className={styles.scrabbleRack} aria-label="Your letter tiles">
       {match.racks[match.turn].map((tile, index) => <button type="button" key={index}
-        disabled={thinking || pending.some((item) => item.rack === index)} aria-pressed={selected === index}
+        disabled={paused || thinking || pending.some((item) => item.rack === index)} aria-pressed={selected === index}
         aria-label={`${tile.letter === "?" ? "Blank" : tile.letter}, ${tile.points} points`}
         onClick={() => setSelected(selected === index ? null : index)}
         onPointerDown={(event) => { drag.current = index; event.currentTarget.setPointerCapture(event.pointerId); }}
@@ -143,8 +150,8 @@ export default function ScrabbleGame({ onScore, onEnd, learn, paused }: RoundPro
         setNotice(move ? `Try ${move.words[0]} on the highlighted squares.` : "No word found from this rack. Try swapping.");
       })}>Earn a word hint</button>}
     </div>
-    <div className={styles.controls}><label>Opponent{" "}<select value={mode} onChange={(event) => {
+    {!remote && <div className={styles.controls}><label>Opponent{" "}<select value={mode} onChange={(event) => {
       setMode(event.target.value); setMatch(start()); setPending([]); setSelected(null); setHint([]); setNotice(""); onScore(0);
-    }}><option value="computer">Computer</option><option value="two">Local two-player</option></select></label><span>{match.bag.length} tiles left</span></div>
+    }}><option value="computer">Computer</option><option value="two">Local two-player</option></select></label><span>{match.bag.length} tiles left</span></div>}
   </div>;
 }

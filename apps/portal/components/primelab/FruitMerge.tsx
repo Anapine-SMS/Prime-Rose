@@ -110,8 +110,13 @@ export function FruitMerge({ onScore, onEnd, learn, arcade, paused }: RoundProps
   const [next, setNext] = useState(() => randomIndex(4));
   const [x, setX] = useState(WIDTH / 2);
   const [score, setScore] = useState(0);
+  const [best, setBest] = useState(0);
+  const [combo, setCombo] = useState(0);
+  useEffect(() => { try { setBest(Number(localStorage.getItem("fruit-device-best")) || 0); } catch {} }, []);
+  useEffect(() => { if (score > best) { setBest(score); try { localStorage.setItem("fruit-device-best", String(score)); } catch {} } }, [score, best]);
   const [display, setDisplay] = useState<Fruit[]>([]);
   const [blocked, setBlocked] = useState(false);
+  const [bombReady, setBombReady] = useState(false);
   const fruits = useRef<Fruit[]>([]);
   const lastDrop = useRef(-Infinity);
   const nextId = useRef(1);
@@ -138,6 +143,7 @@ export function FruitMerge({ onScore, onEnd, learn, arcade, paused }: RoundProps
         if (points) {
           total.current += points;
           setScore(total.current);
+          setCombo(points);
           callbacks.current.onScore(callbacks.current.arcade ? total.current : Math.min(100, Math.round(total.current / 20)));
         }
         const danger = fruits.current.some((item) => item.age > 1 && item.y - FRUIT[item.tier]!.radius < 48 && Math.abs(item.vy) < 30);
@@ -180,20 +186,38 @@ export function FruitMerge({ onScore, onEnd, learn, arcade, paused }: RoundProps
 
   return <div className={styles.frame} data-game="fruit">
     <div className={styles.fruitHud}>
-      <div><span>Score</span><strong>{score}</strong></div>
+      <div><span>Score<strong>{score}</strong></span><span>All-time<strong>{best}</strong></span></div>
       <div className={styles.nextFruit}>
         <svg viewBox="-52 -52 104 104" aria-hidden="true"><FruitFace tier={next} id="fruit-next" /></svg>
         <span>Next<strong>{FRUIT[next]!.name}</strong></span>
       </div>
     </div>
+    <div className={styles.controls}>
+      {learn && <><button type="button" disabled={paused || blocked || bombReady} onClick={() => learn(() => { setTier(next); setNext(tier); })}>⇄ Earn swap</button><button type="button" disabled={paused || bombReady || !display.length} onClick={() => learn(() => setBombReady(true))}>💣 Earn bomb</button></>}
+      {combo > 0 && <span role="status">+{combo}</span>}
+    </div>
     <svg className={styles.fruitBin} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Fruit container. Ready to drop ${FRUIT[tier]!.name}.`}
       onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
       onPointerMove={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
-        setX(limit((event.clientX - rect.left) * WIDTH / rect.width));
+        if (!bombReady) setX(limit((event.clientX - rect.left) * WIDTH / rect.width));
       }}
       onPointerUp={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
+        if (paused) return;
+        if (bombReady) {
+          const targetX = (event.clientX - rect.left) * WIDTH / rect.width;
+          const targetY = (event.clientY - rect.top) * HEIGHT / rect.height;
+          const closest = [...fruits.current].sort((a, b) => Math.hypot(a.x - targetX, a.y - targetY) - Math.hypot(b.x - targetX, b.y - targetY))[0];
+          if (!closest) return;
+          const victims = [...fruits.current].sort((a, b) => Math.hypot(a.x - closest.x, a.y - closest.y) - Math.hypot(b.x - closest.x, b.y - closest.y)).slice(0, 2);
+          fruits.current = fruits.current.filter(item => !victims.includes(item));
+          waiting.current = false;
+          setBlocked(false);
+          setBombReady(false);
+          setDisplay([...fruits.current]);
+          return;
+        }
         drop((event.clientX - rect.left) * WIDTH / rect.width);
       }}>
       <line x1="0" x2={WIDTH} y1="48" y2="48" stroke="#ae5e49" strokeDasharray="5 6" opacity=".4" />
@@ -208,17 +232,13 @@ export function FruitMerge({ onScore, onEnd, learn, arcade, paused }: RoundProps
     </svg>
     <div className={styles.controls}>
       <button type="button" aria-label="Aim left" onClick={() => setX(limit(x - 19))}>←</button>
-      <button type="button" disabled={blocked} onClick={() => drop(x)}>Drop {FRUIT[tier]!.name}</button>
+      <button type="button" disabled={blocked || paused || bombReady} onClick={() => drop(x)}>Drop {FRUIT[tier]!.name}</button>
       <button type="button" aria-label="Aim right" onClick={() => setX(limit(x + 19))}>→</button>
     </div>
-    {blocked ? <div className={styles.controls}>
-      <span>The container is full.</span><button type="button" onClick={() => learn?.(() => {
-        const remove = [...fruits.current].sort((a, b) => a.y - FRUIT[a.tier]!.radius - (b.y - FRUIT[b.tier]!.radius)).slice(0, 2);
-        fruits.current = fruits.current.filter((item) => !remove.includes(item));
-        waiting.current = false;
-        setBlocked(false);
-        setDisplay([...fruits.current]);
-      }, () => onEnd(arcade ? total.current : Math.min(100, Math.round(total.current / 20))))}>Earn space for two fruits</button>
-    </div> : <p className={styles.hint}>Drop matching fruits together to grow them. Keep the pile below the line.</p>}
+    <div className={styles.controls}>
+      {blocked && <span>The container is full. Earn a bomb above to clear some space.</span>}
+    </div>
+    {bombReady && <p className={styles.hint} role="status">Bomb earned! Tap the fruits you want to clear.</p>}
+    {!blocked && !bombReady && <p className={styles.hint}>Drop matching fruits together to grow them. Keep the pile below the line.</p>}
   </div>;
 }

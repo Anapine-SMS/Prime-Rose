@@ -30,8 +30,9 @@ function replay(history: readonly string[]) {
   return game;
 }
 
-export default function ChessGame({ onScore, onEnd, learn, paused, arcade }: RoundProps) {
-  const [history, setHistory] = useState<string[]>([]);
+export default function ChessGame({ onScore, onEnd, learn, paused, arcade, remote }: RoundProps & { remote?: { history: string[]; side: 0 | 1; onMove: (move: { type: "move"; from: string; to: string; promotion?: string }) => void; onUndo: () => void } }) {
+  const [localHistory, setHistory] = useState<string[]>([]);
+  const history = remote?.history ?? localHistory;
   const [mode, setMode] = useState("computer");
   const [selected, setSelected] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<Move[] | null>(null);
@@ -40,9 +41,10 @@ export default function ChessGame({ onScore, onEnd, learn, paused, arcade }: Rou
   const game = useMemo(() => replay(history), [history]);
   const possible = selected ? game.moves({ square: selected, verbose: true }) : [];
   const finished = game.isGameOver();
-  const thinking = !finished && mode === "computer" && game.turn() === "b";
+  const thinking = remote ? (game.turn() === "w" ? 0 : 1) !== remote.side : !finished && mode === "computer" && game.turn() === "b";
 
   function apply(move: Move) {
+    if (remote) { remote.onMove({ type: "move", from: move.from, to: move.to, promotion: move.promotion }); setSelected(null); setPromotion(null); setHint(null); return; }
     const next = replay([...history, move.san]);
     setHistory([...history, move.san]);
     setSelected(null);
@@ -57,7 +59,7 @@ export default function ChessGame({ onScore, onEnd, learn, paused, arcade }: Rou
   }
 
   useEffect(() => {
-    if (!thinking || paused) return;
+    if (!thinking || paused || remote) return;
     const timer = window.setTimeout(() => {
       const position = replay(history);
       const moves = position.moves({ verbose: true });
@@ -70,7 +72,7 @@ export default function ChessGame({ onScore, onEnd, learn, paused, arcade }: Rou
   });
 
   function choose(square: Square) {
-    if (finished || thinking || promotion) return;
+    if (paused || finished || thinking || promotion) return;
     const choices = possible.filter((move) => move.to === square);
     if (choices.length > 1) setPromotion(choices);
     else if (choices[0]) apply(choices[0]);
@@ -95,10 +97,10 @@ export default function ChessGame({ onScore, onEnd, learn, paused, arcade }: Rou
   const board = game.board();
   const view = flipped ? [...board].reverse().map((row) => [...row].reverse()) : board;
   return <div className={styles.frame} data-game="chess">
-    <div className={styles.controls}><label>Opponent{" "}
+    {!remote && <div className={styles.controls}><label>Opponent{" "}
       <select value={mode} onChange={(event) => { setMode(event.target.value); reset([]); }}>
         <option value="computer">Beginner computer</option><option value="two">Local two-player</option>
-      </select></label></div>
+      </select></label></div>}
     <div className={styles.chessBoard}>
       {view.flatMap((row, y) => row.map((piece, x) => {
         const file = flipped ? 7 - x : x, rank = flipped ? y + 1 : 8 - y;
@@ -120,11 +122,15 @@ export default function ChessGame({ onScore, onEnd, learn, paused, arcade }: Rou
         if (move) apply(move);
       }}>{PIECES[piece][0]}</button>)}
     </div>}
-    <p className={styles.hint} role="status">{thinking ? "Computer is thinking…" :
+    <p className={styles.hint} role="status">{thinking ? remote ? "Waiting for the other player…" : "Computer is thinking…" :
       `${game.turn() === "w" ? "White" : "Black"} to move${game.inCheck() ? " · check" : ""}`}</p>
     <div className={styles.controls}>
-      <button type="button" disabled={!history.length} onClick={() => reset(history.slice(0, -Math.min(history.length, mode === "computer" && !thinking ? 2 : 1)))}>Undo</button>
-      {(learn || !arcade) && <button type="button" disabled={thinking || finished} onClick={() => learn ? learn(suggest) : suggest()}>{learn ? "Earn a move hint" : "Hint"}</button>}
+      <button type="button" disabled={!history.length || paused || thinking || (arcade && !learn)} onClick={() => {
+        if (remote) { remote.onUndo(); return; }
+        const undo = () => reset(history.slice(0, -Math.min(history.length, mode === "computer" && !thinking ? 2 : 1)));
+        if (learn) learn(undo); else if (!arcade) undo();
+      }}>{learn ? "Earn undo" : "Undo"}</button>
+      {(learn || !arcade) && <button type="button" disabled={paused || thinking || finished} onClick={() => learn ? learn(suggest) : suggest()}>{learn ? "Earn a move hint" : "Hint"}</button>}
       <button type="button" onClick={() => setFlipped(!flipped)}>Flip board</button>
     </div>
   </div>;

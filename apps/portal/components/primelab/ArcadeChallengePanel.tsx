@@ -5,10 +5,11 @@ import { api } from "@/lib/client/api";
 import { arcadeHelp, arcadeQuestionCount, type ArcadeAssignment, type ArcadeGame, type ArcadePrompt } from "@/lib/arcade";
 import styles from "./PrimeLab.module.css";
 
-export default function ArcadeChallengePanel({ kind, round, use, assignments, onWin, onFail, onCancel }: {
-  kind: ArcadeGame; round: string; use: number; onWin: () => void; onFail: () => void; onCancel: (message: string) => void;
-  assignments: ArcadeAssignment[];
+export default function ArcadeChallengePanel({ kind, round, use, assignments, onWin, onFail, onCancel, request, localOnly }: {
+  kind: ArcadeGame; round: string; use: number; onWin: (proof?: string) => void; onFail: () => void; onCancel: (message: string) => void;
+  assignments: ArcadeAssignment[]; localOnly?: boolean; request?: (action: "start" | "answer", body: Record<string, unknown>) => Promise<unknown>;
 }) {
+  const offline = useRef<{ questions: NonNullable<ArcadeAssignment["offlineQuestions"]>; step: number; seconds: number } | null>(null);
   const [prompt, setPrompt] = useState<ArcadePrompt>();
   const [seconds, setSeconds] = useState(0);
   const [sending, setSending] = useState(false);
@@ -16,7 +17,7 @@ export default function ArcadeChallengePanel({ kind, round, use, assignments, on
   const [started, setStarted] = useState(false);
   const [chosen, setChosen] = useState("");
   const total = arcadeQuestionCount(kind, use);
-  const eligible = assignments.filter((assignment) => assignment.count >= total);
+  const eligible = assignments.filter((assignment) => assignment.count > 0);
   const assignmentId = chosen || eligible[0]?.id;
   const fail = useRef(onFail);
   useEffect(() => { fail.current = onFail; }, [onFail]);
@@ -30,7 +31,16 @@ export default function ArcadeChallengePanel({ kind, round, use, assignments, on
     setSending(true);
     setError("");
     try {
-      const next = await api<ArcadePrompt | null>("arcade/challenge", { method: "POST", body: { kind, round, use, assignmentId }, loading: false });
+      const assignment = eligible.find(entry => entry.id === assignmentId);
+      if ((localOnly || !navigator.onLine) && !request && assignment?.offlineQuestions) {
+        const questions = [...assignment.offlineQuestions];
+        for (let i = questions.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [questions[i], questions[j]] = [questions[j]!, questions[i]!]; }
+        offline.current = { questions: Array.from({ length: total }, (_, i) => questions[i % questions.length]!), step: 0, seconds: assignment.seconds };
+        setStarted(true);
+        show({ id: "offline", step: 0, total, deadline: Date.now() + assignment.seconds * 1000, question: questions[0]!.question, options: questions[0]!.options });
+        return;
+      }
+      const next = request ? await request("start", { assignmentId }) as ArcadePrompt | null : await api<ArcadePrompt | null>("arcade/challenge", { method: "POST", body: { kind, round, use, assignmentId }, loading: false });
       if (!next) { onCancel("This challenge was already completed."); return; }
       setStarted(true);
       show(next);
@@ -53,12 +63,22 @@ export default function ArcadeChallengePanel({ kind, round, use, assignments, on
     setSending(true);
     setError("");
     try {
-      const result = await api<{ correct: boolean; next: ArcadePrompt | null }>("arcade/answer", {
+      const local = offline.current;
+      if (local) {
+        const question = local.questions[local.step];
+        if (!question || Date.now() > prompt.deadline || choice !== question.correctIndex) { onFail(); return; }
+        local.step++;
+        const next = local.questions[local.step];
+        if (!next) onWin();
+        else show({ id: "offline", step: local.step, total: local.questions.length, deadline: Date.now() + local.seconds * 1000, question: next.question, options: next.options });
+        return;
+      }
+      const result = request ? await request("answer", { id: prompt.id, step: prompt.step, choice }) as { correct: boolean; next: ArcadePrompt | null } : await api<{ correct: boolean; next: ArcadePrompt | null }>("arcade/answer", {
         method: "POST", body: { id: prompt.id, step: prompt.step, choice }, loading: false,
       });
       if (!result.correct) onFail();
       else if (result.next) show(result.next);
-      else onWin();
+      else onWin(prompt.id);
     } catch (err) {
       setError((err as Error).message);
     } finally {

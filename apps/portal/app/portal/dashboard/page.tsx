@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Card, Stat, Badge, Table, PageHeader, Icon, EmptyState, Alert, Spinner } from "@duga/ui";
+import { ARCADE_GAMES, isArcadeGame } from "@/lib/arcade";
 import { api } from "@/lib/client/api";
 import { useSection } from "@/components/SectionContext";
 import { groupClassSubjectsBySubject } from "@/lib/client/classSubjectOptions";
@@ -17,6 +18,7 @@ interface InvoiceLike {
 
 interface DashboardData {
   role: string;
+  gameScores?: Array<{ kind: string; bestScore: number }>;
   counts?: { studentCount: number; staffCount: number; staff?: { teaching: number; admin: number; bursar: number; security: number; total: number }; classCount: number; applications: number; unpaid: number; owing?: number; unpaidOtherFees?: number; today: number };
   // The core school-fee ledger (set per student via "Set school fees") —
   // never an Invoice, which is the separate "other fees" system (PTA levy
@@ -69,6 +71,9 @@ export default function DashboardPage() {
 
   useEffect(() => {
     load();
+    const refresh = () => load();
+    window.addEventListener("arcade-scores-synced", refresh);
+    return () => window.removeEventListener("arcade-scores-synced", refresh);
   }, [section]);
 
   if (error) return <Alert tone="danger">{error}</Alert>;
@@ -282,6 +287,10 @@ export default function DashboardPage() {
 
       {data.role === "STUDENT" ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 18 }}>
+          <Card title="My game high scores">
+            {data.gameScores?.length ? <Table headers={["Game", "Best score"]}>{data.gameScores.map(entry => <tr key={entry.kind}><td>{isArcadeGame(entry.kind) ? ARCADE_GAMES[entry.kind] : entry.kind}</td><td>{entry.bestScore.toLocaleString()}</td></tr>)}</Table> : <p>Your scores appear here after you play an assigned game and reconnect.</p>}
+            <Link href="/portal/games">Open my games</Link>
+          </Card>
           <Card title="My subjects">
             {data.classSubjects?.length ? (
               <Table headers={["Subject", "Teacher"]}>

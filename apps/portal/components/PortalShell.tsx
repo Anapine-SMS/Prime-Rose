@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { hasPermission, type Permission, type Role } from "@duga/core";
 import { Icon, Avatar } from "@duga/ui";
+import { syncGameScores } from "@/lib/client/arcade-offline";
 import { api, getActiveSection } from "@/lib/client/api";
 import { siteHomeUrl } from "@/lib/client/site";
 import { SectionProvider, useSection } from "@/components/SectionContext";
@@ -537,6 +538,15 @@ function SectionSwitcher({ role }: { role?: string }) {
 }
 
 export function PortalShell({ user, children }: { user: ShellUser; children: React.ReactNode }) {
+  useEffect(() => {
+    if (user.role !== "STUDENT") return;
+    const sync = () => { void syncGameScores().catch(() => {}); };
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("focus", sync);
+    const timer = window.setInterval(sync, 30000);
+    return () => { window.removeEventListener("online", sync); window.removeEventListener("focus", sync); window.clearInterval(timer); };
+  }, [user.id, user.role]);
   const pathname = usePathname();
   const router = useRouter();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
