@@ -732,7 +732,14 @@ export const resultsModule: Module = {
       const classSubjectId = str(ctx.body.classSubjectId);
       const termId = str(ctx.body.termId);
       if (!classSubjectId || !termId) throw new Error("classSubjectId and termId required");
-      const result = await prisma.subjectScore.deleteMany({ where: { schoolId, classSubjectId, termId } });
+      const result = await prisma.$transaction(async tx => {
+        const where = { schoolId, classSubjectId, termId };
+        const scores = await tx.subjectScore.deleteMany({ where });
+        const ca = await tx.caScore.deleteMany({ where });
+        const exams = await tx.examScore.deleteMany({ where });
+        await tx.assessmentLock.deleteMany({ where });
+        return { count: scores.count + ca.count + exams.count };
+      });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "results.scoresDeleted", entityType: "ClassSubject", entityId: classSubjectId, meta: { termId, count: result.count } });
       return { count: result.count };
     },
