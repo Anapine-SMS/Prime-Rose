@@ -1,3 +1,4 @@
+import { CURRENT_ROSTER } from "@/lib/student-roster";
 import { prisma, getDefaultGradingScale, getResultConfig } from "@duga/core/server";
 import type { Module } from ".";
 import { can, str, resolveSection, teacherProfileIdsForUser } from "../helpers";
@@ -28,7 +29,7 @@ export const teacherModule: Module = {
       where,
       include: {
         subject: true,
-        classGroup: { include: { level: true, _count: { select: { students: true } } } },
+        classGroup: { include: { level: true, _count: { select: { students: { where: CURRENT_ROSTER } } } } },
         teacher: { include: { user: { select: { firstName: true, lastName: true } } } },
         _count: { select: { lessonNotes: true, assignments: true, tests: true } },
       },
@@ -51,7 +52,7 @@ export const teacherModule: Module = {
           role === "OWNER" || role === "ADMIN"
             ? { schoolId, ...(section ? { level: { section } } : {}) }
             : { classSubjects: { some: { teacherId: teacher!.id, ...(section ? { classGroup: { level: { section } } } : {}) } } },
-        include: { level: true, session: true, _count: { select: { students: true, classSubjects: true } } },
+        include: { level: true, session: true, _count: { select: { students: { where: CURRENT_ROSTER }, classSubjects: true } } },
         orderBy: { createdAt: "asc" },
         take: 100,
       });
@@ -77,7 +78,7 @@ export const teacherModule: Module = {
                 ...(teacherIds.length ? [{ classSubjects: { some: { teacherId: { in: teacherIds } } } }] : []),
               ],
             },
-        include: { level: true, _count: { select: { students: true } } },
+        include: { level: true, _count: { select: { students: { where: CURRENT_ROSTER } } } },
         orderBy: [{ level: { order: "asc" } }, { name: "asc" }],
         take: 100,
       });
@@ -113,7 +114,7 @@ export const teacherModule: Module = {
       if (!classGroup) throw new Error("Class not found");
 
       const students = await prisma.student.findMany({
-        where: { schoolId, currentClassGroupId: classGroupId, status: "ACTIVE" },
+        where: { schoolId, currentClassGroupId: classGroupId, ...CURRENT_ROSTER },
         include: { user: { select: { firstName: true, lastName: true } } },
         orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
       });
@@ -162,9 +163,9 @@ export const teacherModule: Module = {
           (async () => {
             if (tId) {
               const ids = await taughtClassIds(tId, true);
-              return prisma.student.count({ where: { schoolId, currentClassGroupId: { in: ids }, status: "ACTIVE" } });
+              return prisma.student.count({ where: { schoolId, currentClassGroupId: { in: ids }, ...CURRENT_ROSTER } });
             }
-            return prisma.student.count({ where: { schoolId, status: "ACTIVE" } });
+            return prisma.student.count({ where: { schoolId, ...CURRENT_ROSTER } });
           })(),
           prisma.lessonNote.count({ where: { schoolId, ...(tId ? { teacherId: tId } : {}) } }),
           prisma.assignment.count({ where: { schoolId, ...(tId ? { teacherId: tId } : {}) } }),
@@ -215,7 +216,7 @@ export const teacherModule: Module = {
 
       const formClasses = await prisma.classGroup.findMany({
         where: { schoolId, formTeacherId: teacher.id },
-        include: { level: true, _count: { select: { students: true } } },
+        include: { level: true, _count: { select: { students: { where: CURRENT_ROSTER } } } },
         orderBy: { createdAt: "asc" },
       });
       if (formClasses.length === 0) throw new Error("You are not a class teacher for any class");
@@ -225,7 +226,7 @@ export const teacherModule: Module = {
 
       const [roster, classSubjects] = await Promise.all([
         prisma.student.findMany({
-          where: { schoolId, currentClassGroupId: selected.id, status: "ACTIVE" },
+          where: { schoolId, currentClassGroupId: selected.id, ...CURRENT_ROSTER },
           include: { user: { select: { firstName: true, lastName: true } } },
         orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
         }),

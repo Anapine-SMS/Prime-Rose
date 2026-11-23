@@ -29,7 +29,7 @@ interface Student {
   dateOfBirth: string | null;
   photoUrl: string | null;
   user: { firstName: string; lastName: string; email: string | null; phone: string | null; status: string };
-  classGroup: { level: { name: string; section: string }; name: string } | null;
+  classGroup: { id: string; session?: { name: string }; level: { name: string; section: string }; name: string } | null;
   parentLinks?: Array<{ isPrimary: boolean; relation: string; parent: { user: { firstName: string; lastName: string; email: string | null; phone: string | null } } }>;
   fee?: FeeInfo;
   // The core school-fee ledger set via "Set school fees" — paid/owing here
@@ -85,7 +85,7 @@ export default function StudentsPage() {
   const [theme, setTheme] = useState<IdCardConfig>(DEFAULT_ID_CARD_CONFIG);
   const [themeSaving, setThemeSaving] = useState(false);
   // Drill-down navigation: overview -> a configured school section (or unassigned) -> classes -> students.
-  type View = { name: "overview" } | { name: "category"; section: string } | { name: "class"; section: string; className: string };
+  type View = { name: "overview" } | { name: "category"; section: string } | { name: "class"; section: string; className: string; classId: string };
   const [view, setView] = useState<View>({ name: "overview" });
   const unassignedStudents = items.filter((s) => !s.classGroup);
   const sectionNames = [
@@ -105,12 +105,15 @@ export default function StudentsPage() {
     : [];
   const byClass = new Map<string, Student[]>();
   for (const s of sectionItems) {
-    const key = s.classGroup ? `${s.classGroup.level.name} ${s.classGroup.name}` : "Unassigned";
+    const key = s.classGroup?.id ?? "Unassigned";
     const arr = byClass.get(key) ?? [];
     arr.push(s);
     byClass.set(key, arr);
   }
-  const classGroups = [...byClass.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  const classGroups = [...byClass.entries()].sort(([, a], [, b]) => {
+    const label = (rows: Student[]) => rows[0]?.classGroup ? `${rows[0].classGroup.level.name} ${rows[0].classGroup.name}` : "Unassigned";
+    return label(a).localeCompare(label(b), undefined, { numeric: true, sensitivity: "base" });
+  });
   // The class drill-down keeps the full student list in `items`, so resolve the
   // clicked class's students directly instead of reusing `byClass` (which is
   // only built while viewing the section category and would be empty here).
@@ -118,8 +121,8 @@ export default function StudentsPage() {
     view.name === "class"
       ? items.filter((item) => {
           if (view.section === "UNASSIGNED") return !item.classGroup && "Unassigned" === view.className;
-          const key = item.classGroup ? `${item.classGroup.level.name} ${item.classGroup.name}` : null;
-          return key === view.className && sameSection(item.classGroup?.level.section, view.section);
+          const key = item.classGroup?.id ?? null;
+          return key === view.classId && sameSection(item.classGroup?.level.section, view.section);
         }).sort((a, b) => a.user.lastName.localeCompare(b.user.lastName, undefined, { sensitivity: "base" }) || a.user.firstName.localeCompare(b.user.firstName, undefined, { sensitivity: "base" }))
       : [];
 
@@ -142,7 +145,10 @@ export default function StudentsPage() {
   }, [search, section]);
 
   useEffect(() => {
-    load();
+    void load();
+    const refresh = () => { void load(); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
   }, [load]);
 
   // When a global section is active, auto-open that section's group.
@@ -571,17 +577,20 @@ export default function StudentsPage() {
               <EmptyState title={`No ${view.section === "UNASSIGNED" ? "unassigned" : view.section.toLowerCase()} classes yet`} hint="Enroll students into classes to see them grouped here." />
             ) : (
               <div className="classes-drill">
-                {classGroups.map(([className, classStudents], index) => (
-                  <button key={className} type="button" className={`classes-drill-card${index % 2 ? " classes-drill-card--primary" : ""}`} onClick={() => setView({ name: "class", section: view.section, className })}>
+                {classGroups.map(([classId, classStudents], index) => {
+                  const group = classStudents[0]?.classGroup;
+                  const className = group ? `${group.level.name} ${group.name}` : "Unassigned";
+                  return (
+                  <button key={classId} type="button" className={`classes-drill-card${index % 2 ? " classes-drill-card--primary" : ""}`} onClick={() => setView({ name: "class", section: view.section, className, classId })}>
                     <div className="classes-drill-card__icon"><Icon name="classes" size={20} /></div>
                     <div className="classes-drill-card__title">{className}</div>
-                    <div className="classes-drill-card__sub">Click to view the students in this class</div>
+                    <div className="classes-drill-card__sub">{group?.session?.name && `${group.session.name} · `}Click to view the students in this class</div>
                     <div className="classes-drill-card__foot">
-                      <Badge tone={index % 2 ? "info" : "accent"}>{classStudents.length} student{classStudents.length === 1 ? "" : "s"}</Badge>
+                      <Badge tone={index % 2 ? "info" : "accent"}>{classStudents.length} {search.trim() ? "matching " : ""}student{classStudents.length === 1 ? "" : "s"}</Badge>
                       <span className="classes-drill-card__manage">View students →</span>
                     </div>
                   </button>
-                ))}
+                ); })}
               </div>
             )}
           </div>

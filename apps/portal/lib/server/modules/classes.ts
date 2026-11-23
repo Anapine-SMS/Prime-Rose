@@ -1,3 +1,4 @@
+import { CURRENT_ROSTER } from "@/lib/student-roster";
 import { prisma } from "@duga/core/server";
 import { logAudit } from "@duga/core/server";
 import type { Module } from ".";
@@ -57,7 +58,7 @@ export const classesModule: Module = {
           session: true,
           formTeacher: { include: { user: { select: { firstName: true, lastName: true } } } },
           classSubjects: { include: { subject: { select: { id: true, name: true, section: true } }, teacher: { include: { user: { select: { firstName: true, lastName: true } } } } } },
-          _count: { select: { students: true } },
+          _count: { select: { students: { where: CURRENT_ROSTER } } },
         },
         orderBy: [{ level: { name: "asc" } }, { name: "asc" }],
       }),
@@ -105,7 +106,7 @@ export const classesModule: Module = {
         session: true,
         formTeacher: { include: { user: { select: { firstName: true, lastName: true } } } },
         classSubjects: { include: { subject: true, teacher: { include: { user: { select: { firstName: true, lastName: true } } } } } },
-        students: { include: { user: { select: { firstName: true, lastName: true, status: true } } }, orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }] },
+        students: { where: CURRENT_ROSTER, include: { user: { select: { firstName: true, lastName: true, status: true } } }, orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }] },
         timetableEntries: { include: { subject: true, teacher: { include: { user: { select: { firstName: true, lastName: true } } } } } },
       },
     });

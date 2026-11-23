@@ -173,7 +173,10 @@ export default function ClassesPage() {
   }, [section]);
 
   useEffect(() => {
-    load();
+    void load();
+    const refresh = () => { void load(); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
   }, [load]);
 
   // Teachers no longer have a "Classes" feature — this is the whole-school

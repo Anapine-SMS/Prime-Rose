@@ -1,3 +1,4 @@
+import { CURRENT_ROSTER, currentRosterWhere } from "@/lib/student-roster";
 import { prisma } from "@duga/core/server";
 import type { Module } from ".";
 import { financeManager, staffBreakdown } from "../helpers";
@@ -32,7 +33,7 @@ export const reportsModule: Module = {
     });
 
     const [studentCount, staff, termCount, classCount] = await Promise.all([
-      prisma.student.count({ where: { schoolId } }),
+      prisma.student.count({ where: currentRosterWhere(schoolId) }),
       staffBreakdown(schoolId),
       prisma.term.count({ where: { schoolId } }),
       prisma.classGroup.count({ where: { schoolId } }),
@@ -58,7 +59,7 @@ export const reportsModule: Module = {
       const schoolId = ctx.session.user.schoolId;
       const classGroups = await prisma.classGroup.findMany({
         where: { schoolId },
-        include: { level: true, _count: { select: { students: true } } },
+        include: { level: true, _count: { select: { students: { where: CURRENT_ROSTER } } } },
       });
       const invoices = await prisma.invoice.findMany({
         where: { schoolId },

@@ -1,3 +1,4 @@
+import { currentRosterWhere } from "@/lib/student-roster";
 import bcrypt from "bcryptjs";
 import { prisma, signGateToken, schoolFeeLedgerFor } from "@duga/core/server";
 import { blockText, hasPermission, normalizeSiteBlocks } from "@duga/core";
@@ -131,9 +132,8 @@ export const studentsModule: Module = {
     const section = await resolveSection(ctx);
     const students = await prisma.student.findMany({
       where: {
-        schoolId,
-        status: archived ? "WITHDRAWN" : { not: "WITHDRAWN" },
-        ...(section ? { section } : {}),
+        ...currentRosterWhere(schoolId, section),
+        ...(archived ? { status: "WITHDRAWN" as const } : {}),
         ...(level ? { classGroup: { levelId: level } } : {}),
         ...(search
           ? {
@@ -147,11 +147,10 @@ export const studentsModule: Module = {
       },
       include: {
         user: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, status: true } },
-        classGroup: { include: { level: true } },
+        classGroup: { include: { level: true, session: { select: { name: true } } } },
         parentLinks: { orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }], include: { parent: { include: { user: { select: { firstName: true, lastName: true, email: true, phone: true } } } } } },
       },
       orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
-      take: 300,
     });
 
     // Real ₦ owing/partial status and scholarship flag, alongside the
@@ -351,8 +350,9 @@ export const studentsModule: Module = {
     if (!existing) throw new Error("Student not found");
     // The destination class group must belong to the caller's school.
     if (data.currentClassGroupId) {
-      const cg = await prisma.classGroup.findFirst({ where: { id: String(data.currentClassGroupId), schoolId } });
+      const cg = await prisma.classGroup.findFirst({ where: { id: String(data.currentClassGroupId), schoolId }, include: { level: { select: { section: true } } } });
       if (!cg) throw new Error("Class not found");
+      data.section = cg.level.section;
     }
     // Changing the plan must not silently grant free access. A later payment
     // calculates and grants the appropriate number of days.
@@ -575,10 +575,11 @@ export const studentsModule: Module = {
       if (!classGroupId) throw new Error("classGroupId required");
       const student = await prisma.student.findFirst({ where: { id: ctx.id, schoolId } });
       if (!student) throw new Error("Student not found");
-      const cg = await prisma.classGroup.findFirst({ where: { id: classGroupId, schoolId } });
+      const cg = await prisma.classGroup.findFirst({ where: { id: classGroupId, schoolId }, include: { level: { select: { section: true } } } });
       if (!cg) throw new Error("Class not found");
-      await prisma.student.update({ where: { id: ctx.id }, data: { currentClassGroupId: classGroupId } });
-      await prisma.placementHistory.create({
+      await prisma.$transaction(async tx => {
+      await tx.student.update({ where: { id: ctx.id }, data: { currentClassGroupId: classGroupId, section: cg.level.section } });
+      await tx.placementHistory.create({
         data: {
           schoolId,
           studentId: ctx.id!,
@@ -587,6 +588,7 @@ export const studentsModule: Module = {
           changedBy: ctx.session.user.id,
           reason,
         },
+      });
       });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "student.promoted", entityType: "Student", entityId: ctx.id, meta: { classGroupId } });
       return { ok: true };

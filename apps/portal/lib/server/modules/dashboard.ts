@@ -1,3 +1,4 @@
+import { CURRENT_ROSTER, currentRosterWhere } from "@/lib/student-roster";
 import { prisma, schoolFeeLedgerFor } from "@duga/core/server";
 import type { Module } from ".";
 import { subfeatureEnabled } from "../features";
@@ -25,7 +26,7 @@ export const dashboardModule: Module = {
       const finance = financeOn;
       const attendanceWhere = { schoolId, ...(section ? { student: { section } } : {}) };
       const [studentCount, staff, classCount, feeStudents, applications, unpaidOtherFees, today, attendanceTotal, attendancePresent, averageResult] = await Promise.all([
-        prisma.student.count({ where: studentWhere }),
+        prisma.student.count({ where: currentRosterWhere(schoolId, section) }),
         staffBreakdown(schoolId, section),
         prisma.classGroup.count({ where: classWhere }),
         // The real "collected/owing" figure is the core school-fee ledger
@@ -102,7 +103,7 @@ export const dashboardModule: Module = {
         classTeacherOf = await Promise.all(
           formClasses.map(async (cg) => {
             const [studentCount, attendanceRows, avgResult] = await Promise.all([
-              prisma.student.count({ where: { schoolId, status: "ACTIVE", currentClassGroupId: cg.id } }),
+              prisma.student.count({ where: { schoolId, ...CURRENT_ROSTER, currentClassGroupId: cg.id } }),
               prisma.studentAttendance.findMany({ where: { schoolId, date: { gte: monthAgo }, classGroupId: cg.id }, select: { status: true } }),
               prisma.reportCard.aggregate({ where: { schoolId, isPublished: true, classGroupId: cg.id }, _avg: { average: true } }),
             ]);

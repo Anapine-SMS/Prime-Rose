@@ -147,7 +147,7 @@ export const promotionModule: Module = {
 
           await tx.student.updateMany({
             where: { id: { in: students.map((s) => s.id) } },
-            data: { currentClassGroupId: classGroup.id },
+            data: { currentClassGroupId: classGroup.id, section: levels.find(level => level.id === move.targetLevelId)!.section },
           });
           await tx.placementHistory.createMany({
             data: students.map((s) => ({
