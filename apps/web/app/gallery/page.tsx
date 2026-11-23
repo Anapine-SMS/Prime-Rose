@@ -5,7 +5,7 @@ import { assertSitePage } from "@/lib/site-gate";
 
 export const metadata: Metadata = {
   title: "Gallery",
-  description: "Photos of campus life, events and students at Prime Rose and Unicorn Cosmopolitan Academy, Akobo, Ibadan.",
+  description: "Photos of campus life, events and students at Prime Rose Academy and Unicorn Cosmopolitan College, Akobo, Ibadan.",
 };
 
 // Every word and photo on this page comes from the portal's Website content

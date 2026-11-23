@@ -50,11 +50,11 @@ export default function SuperAdminLoginPage() {
         <div className="login-card">
           <div className="login-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="Prime Rose & Unicorn Cosmopolitan Academy home">
-              <img src="/images/logo.png" alt="Prime Rose & Unicorn Cosmopolitan Academy logo" />
+            <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="Prime Rose Academy & Unicorn Cosmopolitan College home">
+              <img src="/images/logo.png" alt="Prime Rose Academy & Unicorn Cosmopolitan College logo" />
             </Link>
             <h1>Platform Admin Console</h1>
-            <p>Prime Rose & Unicorn Cosmopolitan Academy — super admin</p>
+            <p>Prime Rose Academy & Unicorn Cosmopolitan College — super admin</p>
           </div>
           <form onSubmit={submit} autoComplete="off">
             <label className="duga-field__label">Username</label>

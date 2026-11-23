@@ -268,8 +268,8 @@ export const classesModule: Module = {
       can(ctx, "classes:manage");
       const schoolId = ctx.session.user.schoolId;
       const raw = ctx.body.subjectIds ?? (ctx.body.subjectId ? [ctx.body.subjectId] : []);
-      const subjectIds: string[] = (Array.isArray(raw) ? raw.map((s: unknown) => str(s)) : [str(raw)]).filter((s): s is string => !!s);
-      if (subjectIds.length === 0) throw new Error("subjectIds required");
+      const subjectIds: string[] = [...new Set((Array.isArray(raw) ? raw.map((s: unknown) => str(s)) : [str(raw)]).filter((s): s is string => !!s))];
+      if (subjectIds.length === 0 && ctx.body.replace !== true) throw new Error("subjectIds required");
       if (Array.isArray(ctx.body.classGroupIds) && ctx.body.classGroupIds.some((id) => id !== ctx.id)) {
         throw new Error("Assign subjects from the individual class card");
       }
@@ -306,6 +306,13 @@ export const classesModule: Module = {
       }));
       const assigned = await prisma.$transaction(async (tx) => {
         const records = [];
+        if (ctx.body.replace === true) {
+          const removing = await tx.classSubject.findMany({ where: { schoolId, classGroupId: targetClass.id, subjectId: { notIn: subjectIds } }, include: { _count: true } });
+          if (removing.some(row => Object.values(row._count).some(count => count > 0))) {
+            throw new Error("A subject you unchecked already has academic records. Remove or reassign those records explicitly before unassigning it; no class assignments were changed.");
+          }
+          await tx.classSubject.deleteMany({ where: { schoolId, classGroupId: targetClass.id, subjectId: { notIn: subjectIds } } });
+        }
         for (const { subjectId, teacher } of assignments) {
           if (teacher) {
             const profile = await tx.teacher.findUniqueOrThrow({ where: { id: teacher.id }, select: { subjectIds: true } });
@@ -484,8 +491,10 @@ export const classesModule: Module = {
       const schoolId = ctx.session.user.schoolId;
       const subjectId = str(ctx.body.subjectId);
       if (!subjectId) throw new Error("subjectId required");
-      const cs = await prisma.classSubject.findFirst({ where: { classGroupId: ctx.id, subjectId, schoolId } });
+      const cs = await prisma.classSubject.findFirst({ where: { classGroupId: ctx.id, subjectId, schoolId }, include: { _count: true, classGroup: { select: { level: { select: { section: true } } } } } });
       if (!cs) throw new Error("Subject is not assigned to this class");
+      if (ctx.session.user.role === "ADMIN" && ctx.session.user.admin && !(await sectionsOfAdmin(ctx.session.user.admin.id, schoolId)).includes(cs.classGroup.level.section)) throw new Error("This class is outside your school-section access");
+      if (Object.values(cs._count).some(count => count > 0)) throw new Error("This subject has academic records. Reassign or remove those records explicitly before unassigning it.");
       await prisma.classSubject.delete({ where: { id: cs.id } });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "classSubject.unassigned", entityType: "ClassSubject", entityId: cs.id });
       return { ok: true };

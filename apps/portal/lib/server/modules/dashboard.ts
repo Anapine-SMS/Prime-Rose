@@ -229,7 +229,7 @@ export const dashboardModule: Module = {
       const classGroupId = student.currentClassGroupId;
       const [classSubjects, assignmentCandidates, live, reportCard, invoice] = await Promise.all([
         prisma.classSubject.findMany({
-          where: { classGroupId: classGroupId ?? "none" },
+          where: { schoolId, classGroupId: classGroupId ?? "none" },
           include: { subject: true, teacher: { include: { user: { select: { firstName: true, lastName: true } } } } },
         }),
         prisma.assignment.findMany({

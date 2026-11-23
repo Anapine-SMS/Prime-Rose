@@ -293,9 +293,9 @@ export default function ClassesPage() {
 
   async function assignSubject() {
     if (!assignTarget) return;
-    if (assignSubjectIds.length === 0) return alert("Choose at least one subject");
+
     try {
-      await api(`classes/${assignTarget.id}/assignSubject`, { method: "POST", body: { subjectIds: assignSubjectIds, teachers: assignTeachers } });
+      await api(`classes/${assignTarget.id}/assignSubject`, { method: "POST", body: { subjectIds: assignSubjectIds, teachers: assignTeachers, replace: true } });
       setAssignTarget(null);
       setAssignSubjectIds([]);
       setAssignTeachers({});
@@ -781,7 +781,7 @@ export default function ClassesPage() {
           {subjects.length === 0 && <Alert tone="warning">No subjects yet — create one with the &quot;Add subject&quot; button first.</Alert>}
           {subjects.length > 0 && assignableSubjects.length === 0 && <Alert tone="warning">No {assignTarget?.level.section.toLowerCase()} subjects yet — create one with the &quot;Add subject&quot; button first.</Alert>}
         </div>
-        <Alert tone="info">{assignTarget?.level.section ?? "Selected"} subjects only. Teachers assigned to this section are available; assigning a subject here also adds it to the teacher&apos;s teaching subjects.</Alert>
+        <Alert tone="info">{assignTarget?.level.section ?? "Selected"} subjects only. Teachers assigned to this section are available; each teacher selection applies only to this subject in this class. Unchecked subjects are removed from this class when you save.</Alert>
         <Field label="Subjects" required hint="Choose the subjects this class takes and a teacher for each.">
           <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 260, overflowY: "auto", border: "1px solid var(--duga-border)", borderRadius: 8, padding: 8 }}>
             {assignableSubjects.map((s) => {
@@ -813,7 +813,7 @@ export default function ClassesPage() {
         </Field>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
           <Button variant="ghost" onClick={() => setAssignTarget(null)}>Cancel</Button>
-          <Button onClick={assignSubject} disabled={assignSubjectIds.length === 0}>Save class subjects</Button>
+          <Button onClick={assignSubject} >Save class subjects</Button>
         </div>
       </Modal>
 

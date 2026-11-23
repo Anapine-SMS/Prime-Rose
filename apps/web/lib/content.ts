@@ -22,7 +22,7 @@ export const portalUrl = configuredPortalUrl.replace(
 export const siteUrl = appUrl(process.env.NEXT_PUBLIC_SITE_URL, "https://primeroseandunicorn.com");
 
 export const school = {
-  name: "Prime Rose and Unicorn Cosmopolitan Academy",
+  name: "Prime Rose Academy and Unicorn Cosmopolitan College",
   shortName: "PRUCA",
   motto: "To raise and to nurture the prime of our generation",
   founded: 2009,

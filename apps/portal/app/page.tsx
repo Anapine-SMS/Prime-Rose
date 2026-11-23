@@ -79,7 +79,7 @@ export default function PortalLandingPage() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/images/logo-unicorn.png" alt="Unicorn Cosmopolitan College logo" />
             </div>
-            <h1>Prime Rose and Unicorn Cosmopolitan Academy</h1>
+            <h1>Prime Rose Academy and Unicorn Cosmopolitan College</h1>
             <p>Select your role to continue</p>
           </div>
 

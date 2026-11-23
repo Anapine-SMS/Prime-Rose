@@ -38,9 +38,9 @@ export const metadata: Metadata = {
   },
   icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
   description:
-    "Prime Rose and Unicorn Cosmopolitan Academy is a co-educational Kindergarten, Nursery, Primary and Secondary school in Akobo, Ibadan, given to raising and nurturing the prime of this generation.",
+    "Prime Rose Academy and Unicorn Cosmopolitan College is a co-educational Kindergarten, Nursery, Primary and Secondary school in Akobo, Ibadan, given to raising and nurturing the prime of this generation.",
   keywords: [
-    "Prime Rose and Unicorn Cosmopolitan Academy",
+    "Prime Rose Academy and Unicorn Cosmopolitan College",
     "Unicorn Cosmopolitan College",
     "school in Akobo Ibadan",
     "primary school Ibadan",

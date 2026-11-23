@@ -7,7 +7,7 @@ import { assertSitePage } from "@/lib/site-gate";
 
 export const metadata: Metadata = {
   title: "Contact Us",
-  description: "Contact Prime Rose and Unicorn Cosmopolitan Academy, Akobo, Ibadan. Call, email or visit our campus.",
+  description: "Contact Prime Rose Academy and Unicorn Cosmopolitan College, Akobo, Ibadan. Call, email or visit our campus.",
 };
 
 // Labels and headings come from the Website content editor; the address,

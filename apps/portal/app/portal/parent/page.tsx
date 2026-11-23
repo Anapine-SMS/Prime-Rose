@@ -80,7 +80,7 @@ export default function ParentHomePage() {
     <div>
       <PageHeader
         title="My Family Home"
-        subtitle={`${greeting()}. Here is how your child(ren) are doing at Prime Rose & Unicorn Cosmopolitan Academy.`}
+        subtitle={`${greeting()}. Here is how your child(ren) are doing at Prime Rose Academy & Unicorn Cosmopolitan College.`}
       />
 
       {children.length === 0 ? (

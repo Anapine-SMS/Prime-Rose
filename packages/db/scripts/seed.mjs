@@ -18,7 +18,7 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 const SCHOOL = {
-  name: "Prime Rose and Unicorn Cosmopolitan Academy",
+  name: "Prime Rose Academy and Unicorn Cosmopolitan College",
   shortName: "PRUCA",
   domain: "primeroseandunicorn.com",
   address: "53, Road 4, Omolayo Estate, Akobo, Ibadan",

@@ -5,7 +5,7 @@ import { assertSitePage } from "@/lib/site-gate";
 
 export const metadata: Metadata = {
   title: "Admissions",
-  description: "How to apply to Prime Rose and Unicorn Cosmopolitan Academy — online application, requirements, assessment and resumption.",
+  description: "How to apply to Prime Rose Academy and Unicorn Cosmopolitan College — online application, requirements, assessment and resumption.",
 };
 
 // Every word and photo on this page comes from the portal's Website content

@@ -400,7 +400,7 @@ export async function generateVision(system: string, prompt: string, imageUrls: 
 
 function systemFor(role: string): string {
   const base =
-    "You are the AI assistant inside the Prime Rose & Unicorn Cosmopolitan Academy school portal. " +
+    "You are the AI assistant inside the Prime Rose Academy & Unicorn Cosmopolitan College school portal. " +
     "You help students learn, teachers plan lessons and mark work, and parents understand progress. " +
     "Be concise, warm, encouraging and age-appropriate. Use clear Nigerian school English. " +
     "Never invent facts; if unsure, say so and suggest asking the school.";

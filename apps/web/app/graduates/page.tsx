@@ -5,7 +5,7 @@ import { assertSitePage } from "@/lib/site-gate";
 
 export const metadata: Metadata = {
   title: "Our Graduates",
-  description: "Celebrating the graduates of Prime Rose and Unicorn Cosmopolitan Academy — their results, their stories and their next chapters.",
+  description: "Celebrating the graduates of Prime Rose Academy and Unicorn Cosmopolitan College — their results, their stories and their next chapters.",
 };
 
 // Every word and photo on this page comes from the portal's Website content

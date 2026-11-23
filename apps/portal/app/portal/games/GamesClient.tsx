@@ -36,7 +36,7 @@ export default function GamesClient({ student, progressKey, canManage, initialGa
       {editorOpen && <ArcadeBankEditor />}
     </Modal>
 
-    <Modal open={game !== null} onClose={() => setGame(null)} title="Prime Rules Games" wide>
+    <Modal open={game !== null} onClose={() => setGame(null)} title="School Games" wide>
       {game && <FunGameLauncher key={game} initialKind={game} freePlay student={student} progressKey={progressKey} onFinish={() => setGame(null)} />}
     </Modal>
   </div>;

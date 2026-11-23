@@ -5,7 +5,7 @@ import { assertSitePage } from "@/lib/site-gate";
 
 export const metadata: Metadata = {
   title: "Parent-Teacher Association",
-  description: "Meet the PTA executive and follow the meetings of the Prime Rose and Unicorn Cosmopolitan Academy Parent-Teacher Association.",
+  description: "Meet the PTA executive and follow the meetings of the Prime Rose Academy and Unicorn Cosmopolitan College Parent-Teacher Association.",
 };
 
 // Every word and photo on this page comes from the portal's Website content

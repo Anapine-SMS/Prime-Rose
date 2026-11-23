@@ -5,7 +5,7 @@ import { assertSitePage } from "@/lib/site-gate";
 
 export const metadata: Metadata = {
   title: "Apply for Admission",
-  description: "Apply online for admission to Prime Rose and Unicorn Cosmopolitan Academy, Akobo, Ibadan.",
+  description: "Apply online for admission to Prime Rose Academy and Unicorn Cosmopolitan College, Akobo, Ibadan.",
 };
 
 // Every word and photo on this page comes from the portal's Website content

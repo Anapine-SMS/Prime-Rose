@@ -44,8 +44,8 @@ export default function AdminLandingPage() {
       <div className="role-card">
         <div className="role-card-head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="Prime Rose & Unicorn Cosmopolitan Academy home">
-            <img src="/images/logo.png" alt="Prime Rose & Unicorn Cosmopolitan Academy logo" />
+          <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="Prime Rose Academy & Unicorn Cosmopolitan College home">
+            <img src="/images/logo.png" alt="Prime Rose Academy & Unicorn Cosmopolitan College logo" />
           </Link>
           <h1>School Administration</h1>
           <p>Restricted portal for administrators and the director.</p>

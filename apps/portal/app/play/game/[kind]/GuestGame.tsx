@@ -40,7 +40,7 @@ export default function GuestGame({ kind }: { kind: ArcadeGame }) {
     <a className="duga-btn duga-btn--outline" href={new URL("/apply", siteHomeUrl).href}>Apply for admission</a>
   </div>;
   return <main style={{ maxWidth: 730, margin: "auto", padding: 16 }}>
-    <header><h1>{ARCADE_GAMES[kind]}</h1><p>Prime Rules Games</p></header>
+    <header><h1>{ARCADE_GAMES[kind]}</h1><p>School Games</p></header>
     {error && <p role="alert">{error}</p>}
     {finished ? <>
       <h2>Continue with the school</h2>

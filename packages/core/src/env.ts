@@ -39,7 +39,7 @@ function appUrl(raw: string | undefined, fallback: string): string {
 
 export const schoolConfig = {
   get name() {
-    return env("NEXT_PUBLIC_SCHOOL_NAME", "Prime Rose and Unicorn Cosmopolitan Academy");
+    return env("NEXT_PUBLIC_SCHOOL_NAME", "Prime Rose Academy and Unicorn Cosmopolitan College");
   },
   get shortName() {
     return env("NEXT_PUBLIC_SCHOOL_SHORT_NAME", "PRUCA");

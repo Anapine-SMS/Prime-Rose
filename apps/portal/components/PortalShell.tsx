@@ -8,14 +8,15 @@ import { Icon, Avatar } from "@duga/ui";
 import { syncGameScores } from "@/lib/client/arcade-offline";
 import { api, getActiveSection } from "@/lib/client/api";
 import { siteHomeUrl } from "@/lib/client/site";
+import { schoolBrand, SCHOOL_NAMES } from "@/lib/school-brand";
 import { SectionProvider, useSection } from "@/components/SectionContext";
 
 // Derives which sub-brand's colours/name to show from the active section.
 // Owners/admins/bursars viewing "All sections" (section === null) and
 // parents/teachers with no single section fall back to Prime Rose.
-function useResolvedBrand(): "primary" | "secondary" {
-  const { section } = useSection();
-  return section === "SECONDARY" ? "secondary" : "primary";
+function useResolvedBrand() {
+  const { section, available } = useSection();
+  return schoolBrand(section, available);
 }
 
 function BrandedShell({ children }: { children: React.ReactNode }) {
@@ -29,8 +30,8 @@ function BrandedShell({ children }: { children: React.ReactNode }) {
 
 function BrandMark({ sectionLogos }: { sectionLogos?: { PRIMARY?: string | null; SECONDARY?: string | null } }) {
   const brand = useResolvedBrand();
-  const name = brand === "secondary" ? "Unicorn Cosmopolitan" : "Prime Rules";
-  const sub = brand === "secondary" ? "College Portal" : "Academy Portal";
+  const name = SCHOOL_NAMES[brand];
+  const sub = brand === "combined" ? "School Portal · Both arms" : brand === "secondary" ? "College Portal" : "Academy Portal";
   const section = brand === "secondary" ? "SECONDARY" : "PRIMARY";
   const logo = sectionLogos?.[section] || (brand === "secondary" ? "/images/logo-unicorn.png" : "/images/logo-prime-rose.png");
   return (

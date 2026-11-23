@@ -5,7 +5,7 @@ import { assertSitePage } from "@/lib/site-gate";
 
 export const metadata: Metadata = {
   title: "Academics",
-  description: "Overview of the Primary and Secondary academic programmes at Prime Rose and Unicorn Cosmopolitan Academy, Akobo, Ibadan.",
+  description: "Overview of the Primary and Secondary academic programmes at Prime Rose Academy and Unicorn Cosmopolitan College, Akobo, Ibadan.",
 };
 
 // Every word and photo on this page comes from the portal's Website content

@@ -83,7 +83,7 @@ export function PrimeLabCatalog({ onChoose, allowed }: { onChoose: (kind: GameKi
 
 export function PrimeLabShelf({ onChoose, allowed }: { onChoose: (kind: GameKind) => void; allowed?: GameKind[] }) {
   return <section className={styles.shelf} aria-labelledby="primelab-title">
-    <h2 id="primelab-title">Prime Rules Games</h2>
+    <h2 id="primelab-title">School Games</h2>
     <p>Pick a game to play.</p>
     <PrimeLabCatalog onChoose={onChoose} allowed={allowed} />
   </section>;
@@ -295,7 +295,7 @@ export function FunGameLauncher({
       {result === null && <ButtonDuga variant="ghost" onClick={() => start(kind)}>Restart</ButtonDuga>}
       {result === null && <ButtonDuga variant="ghost" onClick={() => end(score.current)}>End round</ButtonDuga>}
     </div>}
-    {freePlay && kind && <div className={styles.scoreStrip} aria-live="off">
+    {freePlay && kind && menu && <div className={styles.scoreStrip} aria-live="off">
       <span>Current <strong>{current}</strong></span>
       <span>Your best <strong>{personal[kind] ?? 0}</strong></span>
       {!guestDeadline && <button type="button" disabled={loadingRanks || !!challenge}
@@ -314,7 +314,7 @@ export function FunGameLauncher({
     </section>}
     {student && !online && <p className={styles.gameNotice} role="status">Playing offline · keep this game open. Scores save on this device and upload when you reconnect.</p>}
     {notice && <p className={styles.gameNotice} role="status">{notice}</p>}
-    {student && kind && arcadeHelp(kind) && assigned?.kind === kind && !challenge && (
+    {student && kind && arcadeHelp(kind) && assigned?.kind === kind && menu && !challenge && (
       <details className={styles.assignments}>
         <summary>Assigned questions ({assigned.entries.length})</summary>
         {assigned.error ? <p role="alert">{assigned.error}</p> : assigned.entries.length ?

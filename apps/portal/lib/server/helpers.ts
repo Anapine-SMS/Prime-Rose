@@ -155,7 +155,11 @@ export async function schoolSections(schoolId: string): Promise<Section[]> {
 // - STUDENT: their own section. PARENT: all linked children.
 export async function resolveSection(ctx: Ctx): Promise<Section | undefined> {
   const role = ctx.session.user.role;
-  if (role === "STUDENT") return sectionOf(ctx.session.user.student?.section);
+  if (role === "STUDENT") {
+    const student = ctx.session.user.student;
+    const placement = student?.currentClassGroupId ? await prisma.classGroup.findFirst({ where: { id: student.currentClassGroupId, schoolId: ctx.session.user.schoolId }, select: { level: { select: { section: true } } } }) : null;
+    return sectionOf(placement?.level.section ?? student?.section);
+  }
   const asked = sectionOf(ctx.query.get("section") ?? ctx.body.section);
   if (role === "OWNER") return asked;
   if (role === "ADMIN" || role === "BURSAR") {

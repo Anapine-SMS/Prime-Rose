@@ -171,7 +171,7 @@ export function renderEmailHtml(opts: {
             </tr>
           </table>
           <div style="font-size:11px;color:#a8a8a8;margin-top:18px;font-family:Arial,Helvetica,sans-serif;">
-            Prime Rose & Unicorn Cosmopolitan Academy · Akobo, Ibadan
+            Prime Rose Academy & Unicorn Cosmopolitan College · Akobo, Ibadan
           </div>
         </td>
       </tr>

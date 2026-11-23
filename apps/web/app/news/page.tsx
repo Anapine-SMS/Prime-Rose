@@ -5,7 +5,7 @@ import { assertSitePage } from "@/lib/site-gate";
 
 export const metadata: Metadata = {
   title: "News & Announcements",
-  description: "Latest news, announcements, achievements and updates from Prime Rose and Unicorn Cosmopolitan Academy.",
+  description: "Latest news, announcements, achievements and updates from Prime Rose Academy and Unicorn Cosmopolitan College.",
 };
 
 // Every word and photo on this page comes from the portal's Website content

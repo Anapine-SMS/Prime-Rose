@@ -86,10 +86,10 @@ function AdminLogin() {
         <div className="login-card">
           <div className="login-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="Prime Rose & Unicorn Cosmopolitan Academy home">
-              <img src="/images/logo.png" alt="Prime Rose & Unicorn Cosmopolitan Academy logo" />
+            <Link href={siteHomeUrl} target="_blank" rel="noopener noreferrer" aria-label="Prime Rose Academy & Unicorn Cosmopolitan College home">
+              <img src="/images/logo.png" alt="Prime Rose Academy & Unicorn Cosmopolitan College logo" />
             </Link>
-            <h1>Prime Rose & Unicorn Cosmopolitan Academy</h1>
+            <h1>Prime Rose Academy & Unicorn Cosmopolitan College</h1>
             <p>School Administration — sign in to continue</p>
           </div>
 

@@ -5,7 +5,7 @@ import { assertSitePage } from "@/lib/site-gate";
 
 export const metadata: Metadata = {
   title: "Testimonials",
-  description: "What parents and alumni say about Prime Rose and Unicorn Cosmopolitan Academy.",
+  description: "What parents and alumni say about Prime Rose Academy and Unicorn Cosmopolitan College.",
 };
 
 // Every word and photo on this page comes from the portal's Website content

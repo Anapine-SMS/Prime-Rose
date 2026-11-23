@@ -48,18 +48,18 @@ async function visibleClassSubjectIds(ctx: Ctx): Promise<string[]> {
     return rows.map((r) => r.id);
   }
   if (teacher) {
-    const rows = await prisma.classSubject.findMany({ where: { teacherId: teacher.id }, select: { id: true } });
+    const rows = await prisma.classSubject.findMany({ where: { schoolId: ctx.session.user.schoolId, teacherId: teacher.id }, select: { id: true } });
     return rows.map((r) => r.id);
   }
   if (student?.currentClassGroupId) {
-    const rows = await prisma.classSubject.findMany({ where: { classGroupId: student.currentClassGroupId }, select: { id: true } });
+    const rows = await prisma.classSubject.findMany({ where: { schoolId: ctx.session.user.schoolId, classGroupId: student.currentClassGroupId }, select: { id: true } });
     return rows.map((r) => r.id);
   }
   // PARENT: find children's class subjects
   if (role === "PARENT") {
     const links = await prisma.studentParent.findMany({ where: await parentLinksWhere(ctx), include: { student: { select: { currentClassGroupId: true } } } });
     const groupIds = links.map((l) => l.student.currentClassGroupId).filter(Boolean) as string[];
-    const rows = await prisma.classSubject.findMany({ where: { classGroupId: { in: groupIds } }, select: { id: true } });
+    const rows = await prisma.classSubject.findMany({ where: { schoolId: ctx.session.user.schoolId, classGroupId: { in: groupIds } }, select: { id: true } });
     return rows.map((r) => r.id);
   }
   return [];
