@@ -358,12 +358,12 @@ export default function StaffPage() {
               </div>
               <div className="staff-subject-picker__grid staff-section-picker">
                 {sections.map((schoolSection) => {
-                  const selected = selectedSections.includes(schoolSection);
+                  const selected = selectedSections.some(value => value.trim().toLowerCase() === schoolSection.trim().toLowerCase());
                   return (
                     <button key={schoolSection} type="button" className={`staff-subject-picker__option${selected ? " is-selected" : ""}`}
                       onClick={() => {
-                        setSelectedSections((current) => selected ? current.filter((item) => item !== schoolSection) : [...current, schoolSection]);
-                        if (selected && showTeachingFields) setSelectedSubjectIds((ids) => ids.filter((id) => subjects.find((subject) => subject.id === id)?.section !== schoolSection));
+                        setSelectedSections((current) => selected ? current.filter((item) => item.trim().toLowerCase() !== schoolSection.trim().toLowerCase()) : [...current, schoolSection]);
+                        if (selected && showTeachingFields) setSelectedSubjectIds((ids) => ids.filter((id) => subjects.find((subject) => subject.id === id)?.section.trim().toLowerCase() !== schoolSection.trim().toLowerCase()));
                       }} aria-pressed={selected}>
                       <span>{schoolSection[0] + schoolSection.slice(1).toLowerCase()}</span>
                       <Badge tone="neutral">{selected ? "Assigned" : "Not assigned"}</Badge>
@@ -381,7 +381,7 @@ export default function StaffPage() {
               </div>
               {subjects.length === 0 ? <Alert tone="warning">Add subjects in Classes first.</Alert> : (
                 <div className="staff-subject-picker__grid">
-                  {subjects.filter((subject) => selectedSections.includes(subject.section)).map((subject) => {
+                  {subjects.filter((subject) => selectedSections.some(value => value.trim().toLowerCase() === subject.section.trim().toLowerCase()) || selectedSubjectIds.includes(subject.id)).map((subject) => {
                     const selected = selectedSubjectIds.includes(subject.id);
                     return (
                       <button
