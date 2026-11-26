@@ -6,7 +6,6 @@ import { Card, Stat, Badge, Table, PageHeader, Icon, EmptyState, Alert, Spinner 
 import { ARCADE_GAMES, isArcadeGame } from "@/lib/arcade";
 import { api } from "@/lib/client/api";
 import { useSection } from "@/components/SectionContext";
-import { groupClassSubjectsBySubject } from "@/lib/client/classSubjectOptions";
 
 interface InvoiceLike {
   id: string;
@@ -28,7 +27,8 @@ interface DashboardData {
   otherFeesSummary?: { total: number; paid: number; balance: number } | null;
   schoolProgress?: { attendanceRate: number; subjectAverage: number; assessedStudents: number };
   recentAnnouncements?: Array<{ id: string; title: string; audience: string; author: { firstName: string; lastName: string }; createdAt: string }>;
-  classSubjects?: Array<{ id: string; subject: { name: string }; classGroup?: { level: { name: string }; name: string }; teacher?: { user: { firstName: string; lastName: string } } }>;
+  classSubjects?: Array<{ id: string; subject: { id: string; name: string }; classGroup?: { level: { name: string }; name: string }; teacher?: { user: { firstName: string; lastName: string } } }>;
+  assignedSubjects?: Array<{ id: string; name: string; section: string }>;
   upcomingLive?: Array<{ id: string; title: string; scheduledAt: string }>;
   pendingGrading?: number;
   classTeacherOf?: Array<{ classGroupId: string; className: string; studentCount: number; attendanceRate: number; subjectAverage: number | null }>;
@@ -171,21 +171,22 @@ export default function DashboardPage() {
       {data.role === "TEACHER" ? (
         <div className="portal-dashboard-grid">
           <Card title="My classes & subjects">
-            {data.classSubjects?.length ? (
+            {data.assignedSubjects?.length ? (
               <div style={{ display: "grid", gap: 12 }}>
-                {groupClassSubjectsBySubject(data.classSubjects).map((g) => (
-                  <div key={g.subject} style={{ paddingBottom: 10, borderBottom: "1px solid var(--duga-border)" }}>
-                    <strong>{g.subject}</strong>
+                {data.assignedSubjects.map((subject) => (
+                  <div key={subject.id} style={{ minWidth: 0, overflowWrap: "anywhere", paddingBottom: 10, borderBottom: "1px solid var(--duga-border)" }}>
+                    <strong>{subject.name}</strong>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                      {g.items.map((cs) => (
+                      {data.classSubjects?.filter(cs => cs.subject.id === subject.id).map((cs) => (
                         <Badge key={cs.id} tone="info">{cs.classGroup ? `${cs.classGroup.level.name} ${cs.classGroup.name}` : "—"}</Badge>
                       ))}
+                      {!data.classSubjects?.some(cs => cs.subject.id === subject.id) && <span style={{ fontSize: 13, color: "var(--duga-muted)" }}>Class assignment pending</span>}
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <EmptyState title="No classes assigned" />
+              <EmptyState title="No subjects assigned" hint="Ask the school admin to assign your teaching subjects." />
             )}
           </Card>
           <Card title="Upcoming live classes">

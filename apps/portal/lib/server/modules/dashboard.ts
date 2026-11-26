@@ -4,6 +4,7 @@ import type { Module } from ".";
 import { subfeatureEnabled } from "../features";
 import { feeInfoOf, isAssignedTo, parentIdsFor, resolveSection, staffBreakdown } from "../helpers";
 import type { Section } from "@/lib/sections";
+import { ciEquals } from "../dbFilters";
 
 // Role-aware dashboard summaries.
 export const dashboardModule: Module = {
@@ -83,16 +84,24 @@ export const dashboardModule: Module = {
     if (role === "TEACHER") {
       const teacher = ctx.session.user.teacher!;
       const section = await resolveSection(ctx);
-      const [classSubjects, upcomingLive, pendingGrading, formClasses] = await Promise.all([
+      const [classSubjects, upcomingLive, pendingGrading, formClasses, profile] = await Promise.all([
         prisma.classSubject.findMany({
-          where: { teacherId: teacher.id, ...(section ? { classGroup: { level: { section } } } : {}) },
+          where: { schoolId, teacherId: teacher.id, ...(section ? { classGroup: { level: { section: ciEquals(section) } } } : {}) },
           include: { classGroup: { include: { level: true } }, subject: true },
-          take: 8,
+          orderBy: [{ subject: { name: "asc" } }, { classGroup: { name: "asc" } }],
         }),
         prisma.liveClass.findMany({ where: { teacherId: teacher.id, status: "SCHEDULED" }, orderBy: { scheduledAt: "asc" }, take: 5 }),
         prisma.assignmentSubmission.count({ where: { schoolId, gradedAt: null, assignment: { teacherId: teacher.id } } }),
         prisma.classGroup.findMany({ where: { schoolId, formTeacherId: teacher.id }, include: { level: true } }),
+        prisma.teacher.findFirst({ where: { id: teacher.id, schoolId, userId: ctx.session.user.id }, select: { subjectIds: true } }),
       ]);
+      // Read the saved profile, rather than the login-session copy, so staff
+      // changes appear on refresh. Capabilities do not grant class access.
+      const savedIds = Array.isArray(profile?.subjectIds) ? profile.subjectIds.filter((id): id is string => typeof id === "string") : [];
+      const assignedSubjects = await prisma.subject.findMany({
+        where: { schoolId, id: { in: [...new Set([...savedIds, ...classSubjects.map(row => row.subject.id)])] }, ...(section ? { section: ciEquals(section) } : {}) },
+        select: { id: true, name: true, section: true }, orderBy: { name: "asc" },
+      });
 
       // Class-teacher extension: an extra attendance-rate + performance card,
       // scoped only to the class(es) this teacher form-teaches (never shown
@@ -119,7 +128,7 @@ export const dashboardModule: Module = {
         );
       }
 
-      return { role, classSubjects, upcomingLive, pendingGrading, classTeacherOf };
+      return { role, classSubjects, assignedSubjects, upcomingLive, pendingGrading, classTeacherOf };
     }
 
     if (role === "PARENT") {
