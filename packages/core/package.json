@@ -14,7 +14,7 @@
   "dependencies": {
     "@duga/db": "file:../db",
     "bcryptjs": "^2.4.3",
-    "firebase-admin": "^13.0.0",
+    "firebase-admin": "^14.5.1",
     "jose": "^5.9.6",
     "server-only": "^0.0.1"
   },
