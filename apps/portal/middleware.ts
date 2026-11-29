@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { COOKIE_NAMES } from "@duga/core";
 
 // The admin portal is served from portal.primeroseandunicorn.com.
 // When a request arrives on that subdomain, rewrite the public entry routes
@@ -19,6 +20,15 @@ function isAdminDomainHost(host: string): boolean {
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const host = request.headers.get("host") || "";
+  const hostname = (host.split(":")[0] ?? "").toLowerCase();
+  const ictLabel = (process.env.ICT_SUBDOMAIN || "ict").toLowerCase();
+  if (process.env.ICT_EXAM_ONLY === "1" || hostname === ictLabel || hostname.startsWith(`${ictLabel}.`)) {
+    if (pathname === "/" || pathname === "/login") {
+      const url = request.nextUrl.clone();
+      url.pathname = pathname === "/login" || !request.cookies.has(COOKIE_NAMES.AUTH_COOKIE) ? "/ict/login" : "/ict";
+      return NextResponse.rewrite(url);
+    }
+  }
   const isAdminHost = isAdminDomainHost(host);
   const forceAdmin = request.nextUrl.searchParams.get("portal") === "admin";
 

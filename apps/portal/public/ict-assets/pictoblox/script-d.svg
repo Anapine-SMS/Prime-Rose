@@ -1,0 +1,1107 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="230" height="208" viewBox="-12 -12 230 208"><style>.blocklyDraggable {}
+.blocklySvg {
+background-color: #F9F9F9;
+outline: none;
+overflow: hidden;
+position: absolute;
+}
+.blocklySvgHorizontal {
+outline: none;
+overflow: hidden;
+position: absolute;
+border-radius: 12px;
+border: 1px solid #D7D7D7;
+background: #F9F9F9;
+width: 100%;
+}
+.blocklyRelativeWrapper {
+position: relative;
+width: 100%;
+height: 100%;
+}
+.blocklyWidgetDiv {
+display: none;
+position: absolute;
+z-index: 99;
+}
+.injectionDiv {
+width: 100%;
+position: relative;
+overflow: hidden;
+touch-action: none
+}
+.blocklyNonSelectable {
+user-select: none;
+-moz-user-select: none;
+-webkit-user-select: none;
+-ms-user-select: none;
+}
+.blocklyWidgetDiv.fieldTextInput {
+overflow: hidden;
+border: 1px solid;
+box-sizing: border-box;
+transform-origin: 0 0;
+-ms-transform-origin: 0 0;
+-moz-transform-origin: 0 0;
+-webkit-transform-origin: 0 0;
+}
+.blocklyWidgetDiv.fieldTextInput.removableTextInput {
+overflow: visible;
+}
+.blocklyTextDropDownArrow {
+position: absolute;
+}
+.blocklyTextRemoveIcon {
+position: absolute;
+width: 24px;
+height: 24px;
+top: -40px;
+left: 50%;
+margin-left: -12px;
+cursor: pointer;
+}
+.blocklyNonSelectable {
+user-select: none;
+-moz-user-select: none;
+-webkit-user-select: none;
+-ms-user-select: none;
+}
+.blocklyWsDragSurface {
+display: none;
+position: absolute;
+top: 0;
+left: 0;
+}
+.blocklyWsDragSurface.blocklyOverflowVisible {
+overflow: visible;
+}
+.blocklyBlockDragSurface {
+display: none;
+position: absolute;
+top: 0;
+left: 0;
+right: 0;
+bottom: 0;
+overflow: visible !important;
+z-index: 50;
+}
+.blocklyTooltipDiv {
+background-color: white;
+border: 1px solid #ddc;
+box-shadow: 4px 4px 20px 1px rgba(0,0,0,.15);
+color: #000;
+display: none;
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 9pt;
+opacity: 0.9;
+padding: 2px;
+position: absolute;
+z-index: 100000;
+}
+.blocklyDropDownDiv {
+position: fixed;
+left: 0;
+top: 0;
+z-index: 1000;
+display: none;
+border: 1px solid;
+border-radius: 4px;
+box-shadow: 0px 0px 8px 1px rgba(0, 0, 0, .3);
+padding: 4px;
+-webkit-user-select: none;
+min-height: 15px
+}
+.blocklyDropDownContent {
+max-height: 300px;
+overflow: auto;
+max-width: 262px;
+}
+.blocklyDropDownContent::-webkit-scrollbar {
+-webkit-appearance: none;
+width: 7px;
+}
+.blocklyDropDownContent::-webkit-scrollbar-thumb {
+border-radius: 4px;
+background-color: rgba(0, 0, 0, 0.5);
+-webkit-box-shadow: 0 0 1px rgba(255, 255, 255, 0.5);
+}
+.blocklyDropDownArrow {
+position: absolute;
+left: 0;
+top: 0;
+width: 16px;
+height: 16px;
+z-index: -1;
+background-color: inherit;
+border-color: inherit;
+}
+.blocklyDropDownButton {
+display: inline-block;
+float: left;
+padding: 0;
+margin: 4px;
+border-radius: 4px;
+outline: none;
+border: 1px solid;
+transition: box-shadow .1s;
+cursor: pointer;
+}
+.blocklyDropDownButtonImage {
+display: inline-block;
+float: left;
+padding: 0;
+margin: 4px;
+border-radius: 4px;
+outline: none;
+border: 1px solid;
+transition: box-shadow .1s;
+cursor: pointer;
+}
+.blocklyDropDownButtonImageLabel {
+border-top-left-radius: 0px;
+border-top-right-radius: 0px;
+}
+.blocklyDropDownButtonHover {
+box-shadow: 0px 0px 0px 4px rgba(0,0,0,0.1);
+}
+.blocklyDropDownButtonSelected {
+box-shadow: 0px 0px 0px 3px rgba(0,0,0,0.1);
+}
+.blocklyDropDownButton:active {
+box-shadow: 0px 0px 0px 6px rgba(0,0,0,0.1);
+}
+.blocklyDropDownButton &gt; img {
+width: 80%;
+height: 80%;
+margin-top: 5%
+}
+.blocklyDropDownButtonImage:active {
+box-shadow: 0px 0px 0px 6px rgba(0,0,0,0.1);
+}
+.blocklyDropDownButtonImage &gt; img {
+width: 80%;
+height: 80%;
+margin-top: 5%
+}
+.blocklyDropDownPlaceholder {
+display: inline-block;
+float: left;
+padding: 0;
+margin: 4px;
+}
+.blocklyNumPadButton {
+display: inline-block;
+float: left;
+padding: 0;
+width: 48px;
+height: 48px;
+margin: 4px;
+border-radius: 4px;
+background: #547AB2;
+color: white;
+outline: none;
+border: 1px solid #435F91;
+cursor: pointer;
+font-weight: 600;
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 12pt;
+-webkit-tap-highlight-color: rgba(0,0,0,0);
+}
+.blocklyNumPadButton &gt; img {
+margin-top: 10%;
+width: 80%;
+height: 80%;
+}
+.blocklyNumPadButton:active {
+background: #435F91;
+-webkit-tap-highlight-color: rgba(0,0,0,0);
+}
+.arrowTop {
+border-top: 1px solid;
+border-left: 1px solid;
+border-top-left-radius: 4px;
+border-color: inherit;
+}
+.arrowBottom {
+border-bottom: 1px solid;
+border-right: 1px solid;
+border-bottom-right-radius: 4px;
+border-color: inherit;
+}
+.valueReportBox {
+min-width: 50px;
+max-width: 300px;
+max-height: 200px;
+overflow: auto;
+word-wrap: break-word;
+text-align: center;
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: .8em;
+white-space: pre-wrap;
+}
+.blocklyResizeSE {
+cursor: se-resize;
+fill: #aaa;
+}
+.blocklyResizeSW {
+cursor: sw-resize;
+fill: #aaa;
+}
+.blocklyResizeLine {
+stroke: #888;
+stroke-width: 1;
+}
+.blocklyHighlightedConnectionPath {
+fill: none;
+stroke: #fc3;
+stroke-width: 4px;
+}
+.blocklyPath {
+stroke-width: 1px;
+}
+.blocklySelected&gt;.blocklyPath {
+}
+.blocklySelected&gt;.blocklyPathLight {
+display: none;
+}
+.blocklyDraggable {
+cursor: url("/editor/picto-reference/static/blocks-media/handopen.cur"), auto;
+cursor: grab;
+cursor: -webkit-grab;
+cursor: -moz-grab;
+}
+.blocklyDragging {
+cursor: url("/editor/picto-reference/static/blocks-media/handclosed.cur"), auto;
+cursor: grabbing;
+cursor: -webkit-grabbing;
+cursor: -moz-grabbing;
+}
+.blocklyDraggable:active {
+cursor: url("/editor/picto-reference/static/blocks-media/handclosed.cur"), auto;
+cursor: grabbing;
+cursor: -webkit-grabbing;
+cursor: -moz-grabbing;
+}
+.blocklyBlockDragSurface .blocklyDraggable {
+cursor: url("/editor/picto-reference/static/blocks-media/handclosed.cur"), auto;
+cursor: grabbing;
+cursor: -webkit-grabbing;
+cursor: -moz-grabbing;
+}
+.blocklyDragging.blocklyDraggingDelete {
+cursor: url("/editor/picto-reference/static/blocks-media/handdelete.cur"), auto;
+}
+.blocklyDragging.blocklyDraggingMouseThrough {
+pointer-events: none;
+}
+.blocklyToolboxDelete {
+cursor: url("/editor/picto-reference/static/blocks-media/handdelete.cur"), auto;
+}
+.blocklyToolboxGrab {
+cursor: url("/editor/picto-reference/static/blocks-media/handclosed.cur"), auto;
+cursor: grabbing;
+cursor: -webkit-grabbing;
+}
+.blocklyDragging&gt;.blocklyPath,
+.blocklyDragging&gt;.blocklyPathLight {
+fill-opacity: 1.0;
+stroke-opacity: 1.0;
+}
+.blocklyDragging&gt;.blocklyPath {
+}
+.blocklyDisabled&gt;.blocklyPath {
+fill-opacity: .5;
+stroke-opacity: .5;
+}
+.blocklyInsertionMarker&gt;.blocklyPath {
+stroke: none;
+}
+.blocklyText {
+fill: #fff;
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 12pt;
+font-weight: 500;
+}
+.blocklyCustomText {
+fill: #fff;
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 11pt;
+font-weight: 500;
+}
+.blocklyTextTruncated {
+font-size: 11pt;
+}
+.blocklyNonEditableText&gt;text {
+pointer-events: none;
+}
+.blocklyNonEditableText&gt;text,
+.blocklyEditableText&gt;text {
+fill: #575E75;
+}
+.blocklyEditableText&gt;.blocklyEditableLabel {
+fill: #fff;
+}
+.blocklyDropdownText {
+fill: #fff !important;
+}
+.blocklyBubbleText {
+fill: #575E75;
+}
+.blocklyFlyout {
+position: absolute;
+}
+.blocklyFlyoutHorizontal {
+position: absolute;
+}
+.blocklyFlyoutButton {
+fill: none;
+pointer-events: all;
+}
+.blocklyFlyoutButtonBackground {
+stroke: #c6c6c6;
+}
+.blocklyFlyoutButton .blocklyText {
+fill: #575E75;
+}
+.blocklyFlyoutButtonShadow {
+fill: transparent;
+}
+.blocklyFlyoutButton:hover {
+fill: white;
+cursor: pointer;
+}
+.blocklyFlyoutLabel {
+cursor: default;
+}
+.blocklyFlyoutLabelBackground {
+opacity: 0;
+}
+.blocklyTouchTargetBackground {
+fill: transparent;
+cursor: pointer;
+}
+.blocklyFlyoutLabelText {
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 14pt;
+fill: #575E75;
+font-weight: bold;
+}
+.blocklySvg text, .blocklyBlockDragSurface text, .blocklyFlyout text, .blocklyToolboxDiv text, .blocklyToolboxDivHorizontal text {
+user-select: none;
+-moz-user-select: none;
+-webkit-user-select: none;
+cursor: inherit;
+}
+.blocklyHidden {
+display: none;
+}
+.blocklyFieldDropdown:not(.blocklyHidden) {
+display: block;
+}
+.blocklyIconGroup {
+cursor: default;
+}
+.blocklyIconGroup:not(:hover),
+.blocklyIconGroupReadonly {
+opacity: .6;
+}
+.blocklyIconShape {
+fill: #00f;
+stroke: #fff;
+stroke-width: 1px;
+}
+.blocklyIconSymbol {
+fill: #fff;
+}
+.blocklyMinimalBody {
+margin: 0;
+padding: 0;
+}
+.blocklyCommentForeignObject {
+position: relative;
+z-index: 0;
+}
+.blocklyCommentRect {
+fill: #E7DE8E;
+stroke: #bcA903;
+stroke-width: 1px
+}
+.blocklyCommentTarget {
+fill: transparent;
+stroke: #bcA903;
+}
+.blocklyCommentTargetFocused {
+fill: none;
+}
+.blocklyCommentHandleTarget {
+fill: none;
+}
+.blocklyCommentHandleTargetFocused {
+fill: transparent;
+}
+.blocklyFocused&gt;.blocklyCommentRect {
+fill: #B9B272;
+stroke: #B9B272;
+}
+.blocklySelected&gt;.blocklyCommentTarget {
+stroke: #fc3;
+stroke-width: 3px;
+}
+.blocklyCommentTextarea {
+background-color: #fef49c;
+border: 0;
+outline: 0;
+margin: 0;
+padding: 3px;
+resize: none;
+display: block;
+overflow: hidden;
+}
+.blocklyCommentDeleteIcon {
+cursor: pointer;
+fill: #000;
+display: none
+}
+.blocklySelected &gt; .blocklyCommentDeleteIcon {
+display: block
+}
+.blocklyDeleteIconShape {
+fill: #000;
+stroke: #000;
+stroke-width: 1px;
+}
+.blocklyDeleteIconShape.blocklyDeleteIconHighlighted {
+stroke: #fc3;
+}
+.scratchCommentForeignObject {
+position: relative;
+}
+.scratchCommentBody {
+background-color: #fef49c;
+border-radius: 4px;
+}
+.scratchCommentRect {
+fill: #fef49c;
+}
+.scratchCommentTarget {
+fill: transparent;
+}
+.scratchWorkspaceCommentBorder {
+stroke: #bcA903;
+stroke-width: 1px;
+}
+.scratchCommentTargetFocused {
+fill: none;
+}
+.scratchCommentTopBar {
+fill: #000000;
+fill-opacity: 0.1
+}
+.scratchCommentText {
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 12pt;
+font-weight: 400;
+}
+.scratchCommentTextarea {
+background-color: #fef49c;
+border: 0;
+outline: 0;
+padding: 0;
+resize: none;
+overflow: hidden;
+}
+.scratchCommentTextarea::placeholder {
+color: rgba(0,0,0,0.5);
+font-style: italic;
+}
+.scratchCommentResizeSE {
+cursor: se-resize;
+fill: transparent;
+}
+.scratchCommentResizeSW {
+cursor: sw-resize;
+fill: transparent;
+}
+.blocklyHtmlInput {
+border: none;
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 12pt;
+height: 100%;
+margin: 0
+outline: none;
+box-sizing: border-box;
+width: 100%;
+text-align: center;
+color: #575E75;
+font-weight: 500;
+}
+.blocklyHtmlInputHorizontal {
+border: none;
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 12pt;
+height: 100%;
+padding-left: 10px;
+outline: none;
+box-sizing: border-box;
+width: 100%;
+text-align: left;
+color: #575E75;
+font-weight: 500;
+}
+.blocklyMainBackground {
+stroke-width: 1;
+stroke: #c6c6c6;
+}
+.blocklyMutatorBackground {
+fill: #fff;
+stroke: #ddd;
+stroke-width: 1;
+}
+.blocklyFlyoutBackground {
+fill: white;
+fill-opacity: .8;
+}
+.blocklyMainWorkspaceScrollbar {
+z-index: 20;
+}
+.blocklyFlyoutScrollbar {
+z-index: 30;
+}
+.blocklyHorizontalFlyoutScrollbar {
+z-index: 30;
+display: none
+}
+.blocklyScrollbarHorizontal, .blocklyScrollbarVertical {
+position: absolute;
+outline: none;
+}
+.blocklyScrollbarBackground {
+opacity: 0;
+}
+.blocklyScrollbarHandle {
+fill: #CECDCE;
+}
+.blocklyScrollbarBackground:hover+.blocklyScrollbarHandle,
+.blocklyScrollbarHandle:hover {
+fill: #CECDCEHover;
+}
+.blocklyZoom&gt;image {
+opacity: 1;
+}
+.blocklyFlyout .blocklyScrollbarHandle {
+fill: #bbb;
+}
+.blocklyFlyout .blocklyScrollbarBackground:hover+.blocklyScrollbarHandle,
+.blocklyFlyout .blocklyScrollbarHandle:hover {
+fill: #aaa;
+}
+.blocklyFlyout:hover &gt; .blocklyDraggable{
+}
+.blocklyInvalidInput {
+background: #faa;
+}
+.blocklyAngleCircle {
+stroke: #3373CC;
+stroke-width: 1;
+fill: #4280D7;
+}
+.blocklyAngleCircleWithImage {
+stroke: #3373CC;
+stroke-width: 1;
+fill: #3373CC;
+}
+.blocklyAngleCenterPoint {
+stroke: #fff;
+stroke-width: 1;
+fill: #fff;
+}
+.blocklyAngleDragHandle {
+stroke: #fff;
+stroke-width: 5;
+stroke-opacity: 0.25;
+fill: #fff;
+cursor: pointer;
+}
+.blocklyAngleDragHandleWithImage {
+stroke: #3373CC;
+stroke-width: 5;
+stroke-opacity: 0.25;
+fill: #3373CC;
+cursor: pointer;
+}
+.blocklyAngleDragArrow {
+pointer-events: none
+}
+.blocklyAngleMarks {
+stroke: #fff;
+stroke-width: 1;
+stroke-opacity: 0.5;
+}
+.blocklyAngleGauge {
+fill: #fff;
+fill-opacity: 0.20;
+}
+.blocklyAngleLine {
+stroke: #fff;
+stroke-width: 1;
+stroke-linecap: round;
+pointer-events: none;
+}
+.blocklyContextMenu {
+border-radius: 4px;
+max-height: 100%;
+}
+.blocklyDropdownMenu {
+padding: 0 !important;
+}
+.blocklyDropDownNumPad {
+background-color: #547AB2;
+}
+.blocklyWidgetDiv .goog-option-selected .goog-menuitem-checkbox,
+.blocklyWidgetDiv .goog-option-selected .goog-menuitem-icon {
+background: url(/editor/picto-reference/static/blocks-media/sprites.png) no-repeat -48px -16px !important;
+}
+.blocklyToolboxDiv {
+background-color: #FFFFFF;
+color: #575E75;
+overflow-x: visible;
+display: flex;
+flex-direction: column;
+position: absolute;
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+z-index: 40;
+-webkit-tap-highlight-color: transparent;
+}
+.blocklyToolboxDivHorizontal {
+background-color: #F2F2F2;
+color: #575E75;
+overflow-x: visible;
+display: flex;
+flex-direction: column;
+position: absolute;
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+z-index: 40;
+-webkit-tap-highlight-color: transparent;
+}
+.blocklyTreeRoot {
+padding: 4px 0;
+}
+.blocklyTreeRoot:focus {
+outline: none;
+}
+.blocklyTreeRow {
+height: 22px;
+line-height: 22px;
+margin-bottom: 3px;
+padding-right: 8px;
+white-space: nowrap;
+}
+.blocklyHorizontalTree {
+float: left;
+margin: 1px 5px 8px 0;
+}
+.blocklyHorizontalTreeRtl {
+float: right;
+margin: 1px 0 8px 5px;
+}
+.blocklyToolboxDiv[dir="RTL"] .blocklyTreeRow {
+margin-left: 8px;
+}
+.blocklyToolboxDivHorizontal[dir="RTL"] .blocklyTreeRow {
+margin-left: 8px;
+}
+.blocklyTreeRow:not(.blocklyTreeSelected):hover {
+background-color: #e4e4e4;
+}
+.blocklyTreeSeparator {
+border-bottom: solid #e5e5e5 1px;
+height: 0;
+margin: 5px 0;
+}
+.blocklyTreeSeparatorHorizontal {
+border-right: solid #e5e5e5 1px;
+width: 0;
+padding: 5px 0;
+margin: 0 5px;
+}
+.blocklyTreeIcon {
+background-image: url(/editor/picto-reference/static/blocks-media/sprites.png);
+height: 16px;
+vertical-align: middle;
+width: 16px;
+}
+.blocklyTreeIconClosedLtr {
+background-position: -32px -1px;
+}
+.blocklyTreeIconClosedRtl {
+background-position: 0px -1px;
+}
+.blocklyTreeIconOpen {
+background-position: -16px -1px;
+}
+.blocklyTreeSelected&gt;.blocklyTreeIconClosedLtr {
+background-position: -32px -17px;
+}
+.blocklyTreeSelected&gt;.blocklyTreeIconClosedRtl {
+background-position: 0px -17px;
+}
+.blocklyTreeSelected&gt;.blocklyTreeIconOpen {
+background-position: -16px -17px;
+}
+.blocklyTreeIconNone,
+.blocklyTreeSelected&gt;.blocklyTreeIconNone {
+background-position: -48px -1px;
+}
+.blocklyTreeLabel {
+cursor: default;
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 16px;
+padding: 0 3px;
+vertical-align: middle;
+}
+.blocklyToolboxDelete .blocklyTreeLabel {
+cursor: url("/editor/picto-reference/static/blocks-media/handdelete.cur"), auto;
+}
+.blocklyTreeSelected .blocklyTreeLabel {
+color: #fff;
+}
+.blocklyDropDownDiv .goog-slider-horizontal {
+margin: 8px;
+height: 22px;
+width: 150px;
+position: relative;
+outline: none;
+border-radius: 11px;
+margin-bottom: 20px;
+}
+.blocklyDropDownDiv .goog-slider-horizontal .goog-slider-thumb {
+width: 26px;
+height: 26px;
+top: -1px;
+position: absolute;
+background-color: white;
+border-radius: 100%;
+-webkit-box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.15);
+-moz-box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.15);
+box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.15);
+}
+.scratchEyedropper {
+background: none;
+outline: none;
+border: none;
+width: 100%;
+text-align: center;
+border-top: 1px solid #ddd;
+padding-top: 5px;
+cursor: pointer;
+}
+.scratchColourPickerLabel {
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 0.65rem;
+color: #575E75;
+margin: 8px;
+}
+.scratchColourPickerLabelText {
+font-weight: bold;
+}
+.scratchColourPickerReadout {
+margin-left: 10px;
+}
+.scratchMatrixButtonDiv {
+width: 50%;
+text-align: center;
+float: left;
+}
+.scratchMatrixButtonContainer {
+max-width : 185px;
+display: block;
+margin: auto;
+}
+.scratchMatrixButtonDiv2 {
+width: 20%;
+text-align: center;
+float: left;
+}
+.scratchMatrixButtonDiv3 {
+width: 16.6%;
+text-align: center;
+float: left;
+}
+.scratchMatrixButtonDiv4 {
+width: 20%;
+text-align: center;
+float: left;
+}
+.scratchMatrixColorSelected {
+stroke: hsla(279, 61%, 31%, 1);
+}
+.scratchMatrixClearButton {
+color: hsla(279, 61%, 31%, 1);
+font-weight: 600;
+font-size: 0.85rem;
+border: none;
+cursor: pointer;
+border-radius: 0.5rem;
+outline: none;
+}
+.scratchMatrixClearButton:active {
+background: hsla(279, 61%, 31%, 1);
+color: #ffffff;
+}
+.matrixButtonContainer {
+display: flex;
+flex-direction: row;
+width: 100%;
+justify-content: space-between;
+}
+.matrixCommonFuncButton {
+width: 100%;
+margin: 1px;
+}
+.scratchNotePickerKeyLabel {
+font-family: "Helvetica Neue", Helvetica, sans-serif;
+font-size: 12pt;
+fill: #575E75;
+pointer-events: none;
+font-weight: 700;
+}
+.blocklyWidgetDiv .goog-menu {
+background: #fff;
+border-color: #ccc #666 #666 #ccc;
+border-style: solid;
+border-width: 1px;
+cursor: default;
+font: normal 13px "Helvetica Neue", Helvetica, sans-serif;
+margin: 0;
+outline: none;
+padding: 4px 0;
+position: absolute;
+overflow-y: auto;
+overflow-x: hidden;
+z-index: 20000;
+}
+.blocklyDropDownDiv .goog-menu {
+cursor: default;
+font: normal 13px "Helvetica Neue", Helvetica, sans-serif;
+outline: none;
+z-index: 20000;
+}
+.blocklyWidgetDiv .goog-menuitem {
+color: #000;
+font: normal 13px "Helvetica Neue", Helvetica, sans-serif;
+list-style: none;
+margin: 0;
+padding: 4px 7em 4px 28px;
+white-space: nowrap;
+}
+.blocklyDropDownDiv .goog-menuitem {
+color: #fff;
+font: normal 13px "Helvetica Neue", Helvetica, sans-serif;
+font-weight: bold;
+list-style: none;
+margin: 0;
+min-height: 24px;
+padding: 4px 7em 4px 28px;
+white-space: nowrap;
+}
+.blocklyWidgetDiv .goog-menuitem.goog-menuitem-rtl, 
+.blocklyDropDownDiv .goog-menuitem.goog-menuitem-rtl {
+padding-left: 7em;
+padding-right: 28px;
+}
+.blocklyWidgetDiv .goog-menu-nocheckbox .goog-menuitem,
+.blocklyWidgetDiv .goog-menu-noicon .goog-menuitem, 
+.blocklyDropDownDiv .goog-menu-nocheckbox .goog-menuitem,
+.blocklyDropDownDiv .goog-menu-noicon .goog-menuitem { 
+padding-left: 12px;
+}
+.blocklyWidgetDiv .goog-menu-noaccel .goog-menuitem, 
+.blocklyDropDownDiv .goog-menu-noaccel .goog-menuitem {
+padding-right: 20px;
+}
+.blocklyWidgetDiv .goog-menuitem-content 
+.blocklyDropDownDiv .goog-menuitem-content {
+color: #000;
+font: normal 13px "Helvetica Neue", Helvetica, sans-serif;
+}
+.blocklyWidgetDiv .goog-menuitem-disabled .goog-menuitem-accel,
+.blocklyWidgetDiv .goog-menuitem-disabled .goog-menuitem-content, 
+.blocklyDropDownDiv .goog-menuitem-disabled .goog-menuitem-accel,
+.blocklyDropDownDiv .goog-menuitem-disabled .goog-menuitem-content {
+color: #ccc !important;
+}
+.blocklyWidgetDiv .goog-menuitem-disabled .goog-menuitem-icon, 
+.blocklyDropDownDiv .goog-menuitem-disabled .goog-menuitem-icon {
+opacity: 0.3;
+-moz-opacity: 0.3;
+filter: alpha(opacity=30);
+}
+.blocklyWidgetDiv .goog-menuitem-highlight,
+.blocklyWidgetDiv .goog-menuitem-hover {
+background-color: #d6e9f8;
+border-color: #d6e9f8;
+border-style: dotted;
+border-width: 1px 0;
+padding-bottom: 3px;
+padding-top: 3px;
+}
+.blocklyDropDownDiv .goog-menuitem-highlight,
+.blocklyDropDownDiv .goog-menuitem-hover {
+background-color: rgba(0, 0, 0, 0.2);
+}
+.blocklyWidgetDiv .goog-menuitem-checkbox,
+.blocklyWidgetDiv .goog-menuitem-icon, 
+.blocklyDropDownDiv .goog-menuitem-checkbox,
+.blocklyDropDownDiv .goog-menuitem-icon {
+background-repeat: no-repeat;
+height: 16px;
+left: 6px;
+position: absolute;
+right: auto;
+vertical-align: middle;
+width: 16px;
+}
+.blocklyWidgetDiv .goog-option-selected .goog-menuitem-checkbox,
+.blocklyWidgetDiv .goog-option-selected .goog-menuitem-icon,
+.blocklyDropDownDiv .goog-option-selected .goog-menuitem-checkbox,
+.blocklyDropDownDiv .goog-option-selected .goog-menuitem-icon {
+background: url(/editor/picto-reference/static/blocks-media/sprites.png) no-repeat -48px -16px !important;
+position: static;
+float: left;
+margin-left: -24px;
+}
+.blocklyWidgetDiv .goog-menuitem-rtl .goog-menuitem-checkbox,
+.blocklyWidgetDiv .goog-menuitem-rtl .goog-menuitem-icon,
+.blocklyDropDownDiv .goog-menuitem-rtl .goog-menuitem-checkbox,
+.blocklyDropDownDiv .goog-menuitem-rtl .goog-menuitem-icon {
+float: right;
+margin-right: -24px;
+}
+.blocklyWidgetDiv .goog-menuitem-accel, 
+.blocklyDropDownDiv .goog-menuitem-accel {
+color: #999;
+direction: ltr;
+left: auto;
+padding: 0 6px;
+position: absolute;
+right: 0;
+text-align: right;
+}
+.blocklyWidgetDiv .goog-menuitem-rtl .goog-menuitem-accel, 
+.blocklyDropDownDiv .goog-menuitem-rtl .goog-menuitem-accel {
+left: 0;
+right: auto;
+text-align: left;
+}
+.blocklyWidgetDiv .goog-menuitem-mnemonic-hint, 
+.blocklyDropDownDiv .goog-menuitem-mnemonic-hint {
+text-decoration: underline;
+}
+.blocklyWidgetDiv .goog-menuitem-mnemonic-separator, 
+.blocklyDropDownDiv .goog-menuitem-mnemonic-separator {
+color: #999;
+font-size: 12px;
+padding-left: 4px;
+}
+.blocklyWidgetDiv .goog-menuseparator, 
+.blocklyDropDownDiv .goog-menuseparator {
+border-top: 1px solid #ccc;
+margin: 4px 0;
+padding: 0;
+}
+.blocklyFlyoutCheckbox {
+fill: white;
+stroke: #c8c8c8;
+}
+.checked &gt; .blocklyFlyoutCheckbox {
+fill: #4C97FF;
+stroke: #3373CC;
+}
+.blocklyFlyoutCheckboxPath {
+fill: transparent;
+stroke: white;
+stroke-width: 3;
+stroke-linecap: round;
+stroke-linejoin: round;
+}
+.scratchCategoryMenu {
+width: 60px;
+background: #FFFFFF;
+color: #575E75;
+font-size: .7rem;
+user-select: none;
+-webkit-user-select: none;
+-moz-user-select: none;
+-ms-user-select: none;
+overflow-y: auto;
+}
+.scratchCategoryMenuHorizontal {
+width: 100%;
+height: 4.3rem;
+border: 1px solid transparent;
+border-top-left-radius: 2.8rem;
+border-bottom-left-radius: 2.8rem;
+display: flex;
+overflow-x: overlay;
+overflow-y: hidden;
+color: #575E75;
+font-size: .7em;
+user-select: none;
+-webkit-user-select: none;
+-moz-user-select: none;
+-ms-user-select: none;
+}
+.scratchCategoryMenuHorizontal .scratchCategoryMenuRow {
+float: left;
+margin: auto 3px;
+height: 100%;
+align-items: center;
+}
+.scratchCategoryMenuRow {
+}
+.scratchCategoryMenuItem, .searchCategoryMenuItem {
+padding: 0.375rem 0px;
+cursor: pointer;
+text-align: center;
+}
+.scratchCategoryMenuHorizontal .scratchCategoryMenuItem {
+padding: 10px 5px;
+}
+.scratchCategoryMenuItem.categorySelected {
+background: #e9eef2;
+}
+.scratchCategoryItemBubble{
+width: 1.25rem;
+height: 1.25rem;
+border: 1px solid;
+border-radius: 100%;
+margin: 0 auto 0.125rem;
+}
+.scratchCategoryItemBubbleLarge{
+width: 3rem;
+height: 3rem;
+border-radius: 100%;
+margin: 0 auto 0.125rem;
+}
+.scratchCategoryItemBubbleLarge.categorySelected {
+border: 5px solid rgba(0,0,0,.15);
+border-radius: 100%;
+}
+.scratchCategoryItemIcon, .searchCategoryMenuItemIcon {
+width: 1.25rem;
+height: 1.25rem;
+margin: 0 auto 0.125rem;
+background-size: 100%;
+}
+.searchCategoryMenuItemIcon {
+background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPCEtLSBHZW5lcmF0b3I6IEFkb2JlIElsbHVzdHJhdG9yIDIzLjAuNSwgU1ZHIEV4cG9ydCBQbHVnLUluIC4gU1ZHIFZlcnNpb246IDYuMDAgQnVpbGQgMCkgIC0tPgo8c3ZnIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4IgoJIHZpZXdCb3g9IjAgMCA0MCA0MCIgc3R5bGU9ImVuYWJsZS1iYWNrZ3JvdW5kOm5ldyAwIDAgNDAgNDA7IiB4bWw6c3BhY2U9InByZXNlcnZlIj4KPHN0eWxlIHR5cGU9InRleHQvY3NzIj4KCS5zdDB7ZmlsbDojNEM5N2ZmO30KPC9zdHlsZT4KPGc+Cgk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMzUsMzEuMWwtNy4yLThjMS4yLTEuOSwxLjgtNC4xLDEuOC02LjVDMjkuNiw5LjYsMjMuOSw0LDE3LDRTNC41LDkuNiw0LjUsMTYuNVMxMC4xLDI5LjEsMTcsMjkuMQoJCWMyLjMsMCw0LjQtMC42LDYuMy0xLjdsNy4xLDcuOGMwLjgsMC45LDIuMywxLDMuMiwwLjJsMS4yLTEuMUMzNS43LDMzLjUsMzUuOCwzMiwzNSwzMS4xeiBNOS40LDE2LjVjMC00LjIsMy40LTcuNiw3LjYtNy42CgkJczcuNiwzLjQsNy42LDcuNmMwLDQuMi0zLjQsNy42LTcuNiw3LjZTOS40LDIwLjcsOS40LDE2LjV6Ii8+CjwvZz4KPC9zdmc+Cg==);
+background-repeat: no-repeat;
+}
+.searchCategoryMenuItemLabel {
+font-size: 0.65rem;
+}
+.scratchCategoryMenuItem:hover {
+color: #4C97FF !important;
+}
+
+body{font:16px Arial;background:white}.diagram{display:inline-block;vertical-align:top;margin:20px;padding:10px;border:1px solid #ddd}#workspace{width:800px;height:1000px;position:fixed;left:-2000px;top:0}</style><g data-id="[A1jr/@Y/BPF8xUqhQ!N" data-shapes="c-block c-1" data-category="control"><path class="blocklyPath blocklyBlockBackground" stroke="#CF8B17" fill="#FFAB19" fill-opacity="1" d="m 0,4 A 4,4 0 0,1 4,0 H 12 c 2,0 3,1 4,2 l 4,4 c 1,1 2,2 4,2 h 12 c 2,0 3,-1 4,-2 l 4,-4 c 1,-1 2,-2 4,-2 H 156 a 4,4 0 0,1 4,4 v 40  a 4,4 0 0,1 -4,4 H 64 c -2,0 -3,1 -4,2 l -4,4 c -1,1 -2,2 -4,2 h -12 c -2,0 -3,-1 -4,-2 l -4,-4 c -1,-1 -2,-2 -4,-2 h -8  a 4,4 0 0,0 -4,4 v 88 a 4,4 0 0,0 4,4 h  8 c 2,0 3,1 4,2 l 4,4 c 1,1 2,2 4,2 h 12 c 2,0 3,-1 4,-2 l 4,-4 c 1,-1 2,-2 4,-2 H 156 H 156 a 4,4 0 0,1 4,4 v 24  a 4,4 0 0,1 -4,4 H 48   c -2,0 -3,1 -4,2 l -4,4 c -1,1 -2,2 -4,2 h -12 c -2,0 -3,-1 -4,-2 l -4,-4 c -1,-1 -2,-2 -4,-2 H 4 a 4,4 0 0,1 -4,-4 z"></path><g data-id="7*]~,ddXVnC(EaDS!aZM" data-argument-type="text number" data-shapes="argument round" transform="translate(61.375,8)"><path class="blocklyPath blocklyBlockBackground" stroke="#CF8B17" fill="#FFFFFF" fill-opacity="1" d="m 0,0 m 16,0 H 32.703125 a 16 16 0 0 1 0 32 H 16 a 16 16 0 0 1 0 -32 z"></path><g class="blocklyNonEditableText" transform="translate(8, 0) "><text class="blocklyText" x="16.3515625" y="18" dominant-baseline="middle" dy="0" text-anchor="middle">360</text></g></g><g data-id="|_,|oygZD]j7yba;NP[m" data-shapes="stack" data-category="motion" transform="translate(16,48)"><path class="blocklyPath blocklyBlockBackground" stroke="#3373CC" fill="#4C97FF" fill-opacity="1" d="m 0,4 A 4,4 0 0,1 4,0 H 12 c 2,0 3,1 4,2 l 4,4 c 1,1 2,2 4,2 h 12 c 2,0 3,-1 4,-2 l 4,-4 c 1,-1 2,-2 4,-2 H 145.375 a 4,4 0 0,1 4,4 v 40  a 4,4 0 0,1 -4,4 H 48   c -2,0 -3,1 -4,2 l -4,4 c -1,1 -2,2 -4,2 h -12 c -2,0 -3,-1 -4,-2 l -4,-4 c -1,-1 -2,-2 -4,-2 H 4 a 4,4 0 0,1 -4,-4 z"></path><g data-id="J`!1qZlQS/9!nhra0~=Z" data-argument-type="text number" data-shapes="argument round" transform="translate(55.125,8)"><path class="blocklyPath blocklyBlockBackground" stroke="#3373CC" fill="#FFFFFF" fill-opacity="1" d="m 0,0 m 16,0 H 24 a 16 16 0 0 1 0 32 H 16 a 16 16 0 0 1 0 -32 z"></path><g class="blocklyNonEditableText" transform="translate(8, 0) "><text class="blocklyText" x="12" y="18" dominant-baseline="middle" dy="0" text-anchor="middle">1</text></g></g><g data-id="B:Bmh$h;8IPi9fj[7Ek{" data-shapes="stack" data-category="motion" transform="translate(0,48)"><path class="blocklyPath blocklyBlockBackground" stroke="#3373CC" fill="#4C97FF" fill-opacity="1" d="m 0,4 A 4,4 0 0,1 4,0 H 12 c 2,0 3,1 4,2 l 4,4 c 1,1 2,2 4,2 h 12 c 2,0 3,-1 4,-2 l 4,-4 c 1,-1 2,-2 4,-2 H 185.40625 a 4,4 0 0,1 4,4 v 40  a 4,4 0 0,1 -4,4 H 48   c -2,0 -3,1 -4,2 l -4,4 c -1,1 -2,2 -4,2 h -12 c -2,0 -3,-1 -4,-2 l -4,-4 c -1,-1 -2,-2 -4,-2 H 4 a 4,4 0 0,1 -4,-4 z"></path><g data-id=".eE^$vc3W4uhl,HleR(4" data-argument-type="text number" data-shapes="argument round" transform="translate(75.578125,8)"><path class="blocklyPath blocklyBlockBackground" stroke="#3373CC" fill="#FFFFFF" fill-opacity="1" d="m 0,0 m 16,0 H 24 a 16 16 0 0 1 0 32 H 16 a 16 16 0 0 1 0 -32 z"></path><g class="blocklyNonEditableText" transform="translate(8, 0) "><text class="blocklyText" x="12" y="18" dominant-baseline="middle" dy="0" text-anchor="middle">1</text></g></g><text class="blocklyText" y="2" text-anchor="middle" dominant-baseline="middle" dy="0" x="13.7890625" transform="translate(8, 24) ">turn</text><g transform="translate(43.578125, 12) "><image height="24px" width="24px" xlink:href="data:image/svg+xml;base64,PHN2ZyBpZD0icm90YXRlLWNvdW50ZXItY2xvY2t3aXNlIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGRlZnM+PHN0eWxlPi5jbHMtMXtmaWxsOiMzZDc5Y2M7fS5jbHMtMntmaWxsOiNmZmY7fTwvc3R5bGU+PC9kZWZzPjx0aXRsZT5yb3RhdGUtY291bnRlci1jbG9ja3dpc2U8L3RpdGxlPjxwYXRoIGNsYXNzPSJjbHMtMSIgZD0iTTIyLjY4LDEyLjJhMS42LDEuNiwwLDAsMS0xLjI3LjYzSDEzLjcyYTEuNTksMS41OSwwLDAsMS0xLjE2LTIuNThsMS4xMi0xLjQxYTQuODIsNC44MiwwLDAsMC0zLjE0LS43Nyw0LjMxLDQuMzEsMCwwLDAtMiwuOCw0LjI1LDQuMjUsMCwwLDAtMS4zNCwxLjczLDUuMDYsNS4wNiwwLDAsMCwuNTQsNC42MkE1LjU4LDUuNTgsMCwwLDAsMTIsMTcuNzRoMGEyLjI2LDIuMjYsMCwwLDEtLjE2LDQuNTJBMTAuMjUsMTAuMjUsMCwwLDEsMy43NCwxOCwxMC4xNCwxMC4xNCwwLDAsMSwyLjI1LDguNzgsOS43LDkuNywwLDAsMSw1LjA4LDQuNjQsOS45Miw5LjkyLDAsMCwxLDkuNjYsMi41YTEwLjY2LDEwLjY2LDAsMCwxLDcuNzIsMS42OGwxLjA4LTEuMzVhMS41NywxLjU3LDAsMCwxLDEuMjQtLjYsMS42LDEuNiwwLDAsMSwxLjU0LDEuMjFsMS43LDcuMzdBMS41NywxLjU3LDAsMCwxLDIyLjY4LDEyLjJaIi8+PHBhdGggY2xhc3M9ImNscy0yIiBkPSJNMjEuMzgsMTEuODNIMTMuNzdhLjU5LjU5LDAsMCwxLS40My0xbDEuNzUtMi4xOWE1LjksNS45LDAsMCwwLTQuNy0xLjU4LDUuMDcsNS4wNywwLDAsMC00LjExLDMuMTdBNiw2LDAsMCwwLDcsMTUuNzdhNi41MSw2LjUxLDAsMCwwLDUsMi45MiwxLjMxLDEuMzEsMCwwLDEtLjA4LDIuNjIsOS4zLDkuMywwLDAsMS03LjM1LTMuODJBOS4xNiw5LjE2LDAsMCwxLDMuMTcsOS4xMiw4LjUxLDguNTEsMCwwLDEsNS43MSw1LjQsOC43Niw4Ljc2LDAsMCwxLDkuODIsMy40OGE5LjcxLDkuNzEsMCwwLDEsNy43NSwyLjA3bDEuNjctMi4xYS41OS41OSwwLDAsMSwxLC4yMUwyMiwxMS4wOEEuNTkuNTksMCwwLDEsMjEuMzgsMTEuODNaIi8+PC9zdmc+"></image></g><path class="blocklyPath" style="visibility: hidden" d="" fill="#3373CC"></path><text class="blocklyText" y="2" text-anchor="middle" dominant-baseline="middle" dy="0" x="28.9140625" transform="translate(123.578125, 24) ">degrees</text></g><text class="blocklyText" y="2" text-anchor="middle" dominant-baseline="middle" dy="0" x="19.5625" transform="translate(8, 24) ">move</text><path class="blocklyPath" style="visibility: hidden" d="" fill="#3373CC"></path><text class="blocklyText" y="2" text-anchor="middle" dominant-baseline="middle" dy="0" x="19.125" transform="translate(103.125, 24) ">steps</text></g><text class="blocklyText" y="2" text-anchor="middle" dominant-baseline="middle" dy="0" x="22.6875" transform="translate(8, 24) ">repeat</text><path class="blocklyPath" style="visibility: hidden" d="" fill="#CF8B17"></path><g transform="translate(128, 148) "><image height="24px" width="24px" xlink:href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4NCjwhLS0gR2VuZXJhdG9yOiBBZG9iZSBJbGx1c3RyYXRvciAyMS4wLjAsIFNWRyBFeHBvcnQgUGx1Zy1JbiAuIFNWRyBWZXJzaW9uOiA2LjAwIEJ1aWxkIDApICAtLT4NCjxzdmcgdmVyc2lvbj0iMS4xIiBpZD0icmVwZWF0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB4PSIwcHgiIHk9IjBweCINCgkgdmlld0JveD0iMCAwIDI0IDI0IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAyNCAyNDsiIHhtbDpzcGFjZT0icHJlc2VydmUiPg0KPHN0eWxlIHR5cGU9InRleHQvY3NzIj4NCgkuc3Qwe2ZpbGw6I0NGOEIxNzt9DQoJLnN0MXtmaWxsOiNGRkZGRkY7fQ0KPC9zdHlsZT4NCjx0aXRsZT5yZXBlYXQ8L3RpdGxlPg0KPHBhdGggY2xhc3M9InN0MCIgZD0iTTIzLjMsMTFjLTAuMywwLjYtMC45LDEtMS41LDFoLTEuNmMtMC4xLDEuMy0wLjUsMi41LTEuMSwzLjZjLTAuOSwxLjctMi4zLDMuMi00LjEsNC4xDQoJYy0xLjcsMC45LTMuNiwxLjItNS41LDAuOWMtMS44LTAuMy0zLjUtMS4xLTQuOS0yLjNjLTAuNy0wLjctMC43LTEuOSwwLTIuNmMwLjYtMC42LDEuNi0wLjcsMi4zLTAuMkg3YzAuOSwwLjYsMS45LDAuOSwyLjksMC45DQoJczEuOS0wLjMsMi43LTAuOWMxLjEtMC44LDEuOC0yLjEsMS44LTMuNWgtMS41Yy0wLjksMC0xLjctMC43LTEuNy0xLjdjMC0wLjQsMC4yLTAuOSwwLjUtMS4ybDQuNC00LjRjMC43LTAuNiwxLjctMC42LDIuNCwwTDIzLDkuMg0KCUMyMy41LDkuNywyMy42LDEwLjQsMjMuMywxMXoiLz4NCjxwYXRoIGNsYXNzPSJzdDEiIGQ9Ik0yMS44LDExaC0yLjZjMCwxLjUtMC4zLDIuOS0xLDQuMmMtMC44LDEuNi0yLjEsMi44LTMuNywzLjZjLTEuNSwwLjgtMy4zLDEuMS00LjksMC44Yy0xLjYtMC4yLTMuMi0xLTQuNC0yLjENCgljLTAuNC0wLjMtMC40LTAuOS0wLjEtMS4yYzAuMy0wLjQsMC45LTAuNCwxLjItMC4xbDAsMGMxLDAuNywyLjIsMS4xLDMuNCwxLjFzMi4zLTAuMywzLjMtMWMwLjktMC42LDEuNi0xLjUsMi0yLjYNCgljMC4zLTAuOSwwLjQtMS44LDAuMi0yLjhoLTIuNGMtMC40LDAtMC43LTAuMy0wLjctMC43YzAtMC4yLDAuMS0wLjMsMC4yLTAuNGw0LjQtNC40YzAuMy0wLjMsMC43LTAuMywwLjksMEwyMiw5LjgNCgljMC4zLDAuMywwLjQsMC42LDAuMywwLjlTMjIsMTEsMjEuOCwxMXoiLz4NCjwvc3ZnPg0K"></image></g></g></svg>

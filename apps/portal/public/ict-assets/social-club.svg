@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 960 540" role="img" aria-labelledby="title desc">
+<title id="title">Students at a school social club</title><desc id="desc">An illustration of three students sharing a book at a school club.</desc>
+<rect width="960" height="540" rx="24" fill="#e9f4fb"/><circle cx="819" cy="96" r="47" fill="#ffd86b"/>
+<path d="M0 415 Q250 335 490 414 T960 396V540H0Z" fill="#b7dfc8"/>
+<rect x="82" y="97" width="325" height="246" rx="12" fill="#fff"/><path d="M59 110L244 22 429 110Z" fill="#1d607d"/><rect x="217" y="231" width="60" height="112" fill="#96c7db"/>
+<g fill="#b8e2f1"><rect x="113" y="146" width="60" height="55" rx="4"/><rect x="301" y="146" width="60" height="55" rx="4"/></g>
+<g stroke="#8d6a4f" stroke-width="15" stroke-linecap="round"><path d="M397 382L355 458M432 382L467 458"/><path d="M550 382L516 458M579 382L616 458"/><path d="M699 382L669 458M728 382L763 458"/></g>
+<g><path d="M364 284Q412 251 461 284L453 385H373Z" fill="#087f73"/><circle cx="413" cy="223" r="40" fill="#9b684d"/><path d="M375 216Q375 165 415 176Q454 176 453 217Q431 191 400 205Z" fill="#283440"/>
+<path d="M515 284Q562 251 609 284L603 385H522Z" fill="#dc845c"/><circle cx="562" cy="223" r="40" fill="#bd8663"/><path d="M522 213Q520 169 562 175Q607 168 603 215L585 195 547 201Z" fill="#283440"/>
+<path d="M665 285Q714 251 760 285L753 385H672Z" fill="#547eb7"/><circle cx="713" cy="223" r="40" fill="#8f5e42"/><path d="M673 218Q672 172 714 176Q756 174 754 218L730 197 691 205Z" fill="#283440"/></g>
+<path d="M374 319L465 348M601 319L665 348" fill="none" stroke="#ad7856" stroke-width="18" stroke-linecap="round"/>
+<path d="M442 306Q504 283 565 311V362Q501 336 442 355Z" fill="#fff" stroke="#1d607d" stroke-width="4"/><path d="M503 299V347" stroke="#1d607d" stroke-width="3"/>
+<rect x="320" y="370" width="473" height="18" rx="8" fill="#805f45"/><path d="M344 387V460M770 387V460" stroke="#805f45" stroke-width="13"/>
+</svg>

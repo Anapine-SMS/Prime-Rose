@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
   // Keep native/server-only modules out of webpack's browser-style bundling.
   // pdf-parse loads @napi-rs/canvas at runtime for PDF geometry globals; bundling
   // its platform-specific .node binary makes Vercel fail with an invalid loader.
-  serverExternalPackages: ["@prisma/client", "firebase-admin", "pdf-parse", "@napi-rs/canvas"],
+  serverExternalPackages: ["@prisma/client", "firebase-admin", "pdf-parse", "@napi-rs/canvas", "jsdom"],
   // Belt-and-braces alongside the pageshow/bfcache check in PortalShell:
   // never let a browser or intermediate proxy cache an authenticated page,
   // so a stale signed-in view can't resurface after logout.

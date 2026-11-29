@@ -38,3 +38,7 @@ Thumbs.db
 
 # Vercel CLI link
 .vercel
+
+# Generated ICT editor assets and isolated local exam database
+apps/portal/public/editor/
+apps/portal/.ict-local/
