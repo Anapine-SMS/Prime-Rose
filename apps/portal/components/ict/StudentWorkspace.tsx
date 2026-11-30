@@ -1,12 +1,11 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import { previewDocument, hasHtmlPractical } from "@/lib/ict-exam";
 import { examRequest, ExamRequestError } from "./api";
 import { ExamBrand, type ExamActor, type StudentView } from "./IctPortal";
 import styles from "./IctExam.module.css";
 import StudentIdentity from "./StudentIdentity";
-const HtmlEditor = dynamic(() => import("./HtmlEditor"), { ssr: false });
+import HtmlEditor from "./HtmlEditor";
 type Work = { answers: Record<string,string>; html: string };
 type Cache = Work & { attemptId: string; revision: number };
 export default function StudentWorkspace({ view, actor, onFinish }: { view: StudentView; actor: ExamActor; onFinish: (view: StudentView) => void }) {

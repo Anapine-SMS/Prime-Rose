@@ -1,12 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
-import dynamic from "next/dynamic";
 import { parseObjectiveQuestions, previewDocument, QUESTION_FORMAT_EXAMPLE, type IctExam, type IctAttempt, type ExamSection, type PracticalCriterion, defaultPracticalRubric, hasHtmlPractical, objectiveQuestionsToText } from "@/lib/ict-exam";
 import { examRequest } from "./api";
 import type { ExamActor, ExamClass } from "./IctPortal";
 import PracticalRubricEditor, { MarkBreakdown } from "./PracticalRubricEditor";
 import styles from "./IctExam.module.css";
-const HtmlEditor = dynamic(() => import("./HtmlEditor"), { ssr: false });
+import HtmlEditor from "./HtmlEditor";
 type ExamForm = { section: ExamSection; practicalRubric: PracticalCriterion[]; id?: string; title: string; instructions: string; durationMinutes: number; classIds: string[]; questionText: string; practicalTask: string; practicalMax: number; starterHtml: string; opensAt: string; closesAt: string };
 const fresh = (section: ExamSection = "SECONDARY"): ExamForm => ({ section, practicalRubric: defaultPracticalRubric(), title: "ICT Examination", instructions: section === "PRIMARY" ? "Answer all objective questions. Your practical is conducted physically with your examiner. Check your answers before submitting." : "Answer all objective questions and complete the HTML practical. Read each question carefully. Your work saves automatically while connected. Check the preview and submit before the timer ends.", durationMinutes: 45, classIds: [], questionText: "", practicalTask: "", practicalMax: 20, starterHtml: "", opensAt: "", closesAt: "" });
 function dateInput(value: string | null) { if (!value) return ""; const date=new Date(value);return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16); }
