@@ -27,7 +27,16 @@ export type StudentExam = Omit<IctExam, "questions" | "createdBy" | "practicalRu
 };
 export type StudentAttempt = Omit<IctAttempt, "snapshot" | "objectiveScore" | "practicalScore" | "feedback" | "gradedBy" | "autoPractical" | "practicalOverrides">;
 export function hasHtmlPractical(exam: Pick<IctExam, "section">): boolean { return exam.section !== "PRIMARY"; }
-export function schoolArm(section: string): ExamSection { return section.trim().toUpperCase() === "SECONDARY" ? "SECONDARY" : "PRIMARY"; }
+export function schoolArm(section: string, levelName = ""): ExamSection {
+  const value = section.trim().toUpperCase().replace(/[_-]+/g, " ");
+  if (/\b(PRIMARY|NURSERY|PREPARATORY|PREP|RECEPTION|KINDERGARTEN|CRECHE)\b/.test(value) || /PRIME\s*ROSE/.test(value)) return "PRIMARY";
+  if (/\b(SECONDARY|COLLEGE|JUNIOR|SENIOR|JSS|SSS|UCC)\b/.test(value)) return "SECONDARY";
+  return /\b(?:JSS?|SSS?)\s*\d|\b(?:JUNIOR|SENIOR|SECONDARY|COLLEGE)\b/i.test(levelName || value) ? "SECONDARY" : "PRIMARY";
+}
+export function examClassName(levelName: string, groupName: string): string {
+  const level = levelName.trim(), group = groupName.trim();
+  return !level || group.toLowerCase().startsWith(level.toLowerCase()) ? group : `${level} ${group}`.trim();
+}
 export function defaultPracticalRubric(): PracticalCriterion[] {
   const rule = (id: string, label: string, kind: PracticalCriterion["kind"], points: number, selector = "", expected = "", property = "", minCount = 1): PracticalCriterion => ({ id, label, kind, points, selector, expected, property, minCount });
   return [rule("document", "Complete HTML5 document structure", "document", 4), rule("title", "A nonempty page title", "text", 2, "head > title"), rule("heading", "School name in the main heading", "text", 3, "body h1", "Unicorn Cosmopolitan College"), rule("paragraph", "A paragraph about a favourite subject", "text", 3, "body p"), rule("list", "An unordered list with three items", "element", 3, "body ul > li", "", "", 3), rule("colour", "Blue main heading", "style", 3, "body h1", "blue", "color"), rule("spacing", "20px body padding", "style", 2, "body", "20px", "padding")];

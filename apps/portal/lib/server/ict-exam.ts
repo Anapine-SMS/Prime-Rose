@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma, getSession } from "@duga/core/server";
 import type { Prisma } from "@prisma/client";
 import { sectionsOfAdmin } from "./helpers";
-import { ICT_EXAM_PREFIX, ICT_ATTEMPT_PREFIX, parseObjectiveQuestions, publicExam, publicAttempt, markObjectives, examWindowOpen, examDeadline, validateAttemptInput, type IctExam, type IctAttempt, schoolArm, hasHtmlPractical } from "../ict-exam";
+import { ICT_EXAM_PREFIX, ICT_ATTEMPT_PREFIX, parseObjectiveQuestions, publicExam, publicAttempt, markObjectives, examWindowOpen, examDeadline, validateAttemptInput, type IctExam, type IctAttempt, schoolArm, examClassName, hasHtmlPractical } from "../ict-exam";
 import { automaticallyMarkPractical, validatePracticalRubric, markHtmlPractical } from "./ict-practical-marking";
 
 type Session = NonNullable<Awaited<ReturnType<typeof getSession>>>;
@@ -54,7 +54,7 @@ async function allowedClasses(session: Session) {
   const sections = user.role === "ADMIN" && user.admin ? await sectionsOfAdmin(user.admin.id, user.schoolId) : undefined;
   return prisma.classGroup.findMany({
     where: { schoolId: user.schoolId, ...(sections ? { level: { section: { in: sections } } } : {}), ...(user.role === "TEACHER" ? { OR: [{ classSubjects: { some: { teacherId: user.teacher?.id ?? "__none__" } } }, { formTeacherId: { in: [user.teacher?.id, user.id].filter((id): id is string => !!id) } }] } : {}) },
-    select: { id: true, name: true, level: { select: { section: true } }, session: { select: { name: true } } }, orderBy: { name: "asc" },
+    select: { id: true, name: true, level: { select: { name: true, section: true } }, session: { select: { name: true } } }, orderBy: { name: "asc" },
   });
 }
 function canManage(session: Session, exam?: IctExam) {
@@ -83,7 +83,7 @@ export async function ictBootstrap(session: Session) {
   if (user.role !== "STUDENT") {
     const classes = await allowedClasses(session);
     const allowed = new Set(classes.map(c => c.id));
-    return { actor: { ...actor, section: new Set(classes.map(c => schoolArm(c.level.section))).size === 1 ? schoolArm(classes[0]!.level.section) : "MIXED" }, classes: classes.map(c => ({ ...c, section: schoolArm(c.level.section) })), exams: exams.filter(exam => (user.role !== "TEACHER" || exam.createdBy === user.id) && exam.classIds.every(id => allowed.has(id))), serverTime: new Date().toISOString() };
+    return { actor: { ...actor, section: new Set(classes.map(c => schoolArm(c.level.section, c.level.name))).size === 1 ? schoolArm(classes[0]!.level.section, classes[0]!.level.name) : "MIXED" }, classes: classes.map(c => ({ ...c, name: examClassName(c.level.name, c.name), schoolSection: c.level.section, section: schoolArm(c.level.section, c.level.name) })), exams: exams.filter(exam => (user.role !== "TEACHER" || exam.createdBy === user.id) && exam.classIds.every(id => allowed.has(id))), serverTime: new Date().toISOString() };
   }
   const available = exams.filter(exam => exam.status === "PUBLISHED" && exam.classIds.includes(user.student!.currentClassGroupId ?? ""));
   const views = [];
@@ -108,7 +108,7 @@ export async function ictBootstrap(session: Session) {
     photoUrl: profile?.photoUrl || profile?.user.avatarUrl || null,
     className: currentClass ? [...new Set([currentClass.level.name, currentClass.name].filter(Boolean))].join(" ") : null,
     academicSession: currentClass?.session.name ?? null,
-    section: schoolArm(currentClass?.level.section ?? user.student!.section),
+    section: schoolArm(currentClass?.level.section ?? user.student!.section, currentClass?.level.name),
   }, classes: [], exams: views, serverTime: new Date().toISOString() };
 }
 
@@ -130,7 +130,7 @@ export async function ictAction(session: Session, body: Record<string, unknown>)
     const classIds = Array.isArray(input.classIds) ? [...new Set(input.classIds.filter((id): id is string => typeof id === "string"))] : [];
     if (!classIds.length || !classIds.every(id => classes.some(c => c.id === id))) throw new IctError("Choose classes you are assigned to teach.", 403);
     const section = input.section === "PRIMARY" ? "PRIMARY" : "SECONDARY";
-    if (!classIds.every(id => schoolArm(classes.find(c => c.id === id)!.level.section) === section)) throw new IctError("Assign only classes from the selected school arm.");
+    if (!classIds.every(id => schoolArm(classes.find(c => c.id === id)!.level.section, classes.find(c => c.id === id)!.level.name) === section)) throw new IctError("Assign only classes from the selected school arm.");
     const title = String(input.title ?? "").trim();
     const durationMinutes = Number(input.durationMinutes);
     const practicalMax = section === "PRIMARY" ? 0 : Number(input.practicalMax);

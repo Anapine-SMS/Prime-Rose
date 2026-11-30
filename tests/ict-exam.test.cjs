@@ -64,3 +64,45 @@ test('Automatic practical overrides require a reason and preserve the original a
 
 test('ICT student details use the saved student photo and current class, with only the signed-in profile queried',async()=>{const f=fixture();const actor=f.student();f.prisma.student.findFirst=async q=>{assert.equal(q.where.id,actor.user.student.id);assert.equal(q.where.userId,actor.user.id);assert.equal(q.where.schoolId,'school');return {photoUrl:'/student-photo.jpg',admissionNumber:'UCC-NEW',user:{firstName:'Current',lastName:'Student',avatarUrl:'/avatar.jpg'}};};const data=await f.service.ictBootstrap(actor);assert.equal(data.actor.photoUrl,'/student-photo.jpg');assert.equal(data.actor.name,'Current Student');assert.equal(data.actor.admissionNumber,'UCC-NEW');assert.equal(data.actor.academicSession,'2026/2027');assert.equal(data.actor.className,'JSS2');});
 test('ICT profile falls back to the portal avatar and allows a missing photo',async()=>{const f=fixture();const user={firstName:'A',lastName:'Student',avatarUrl:'/avatar.jpg'};f.prisma.student.findFirst=async()=>({photoUrl:null,admissionNumber:'UCC-001',user});assert.equal((await f.service.ictBootstrap(f.student())).actor.photoUrl,'/avatar.jpg');user.avatarUrl=null;assert.equal((await f.service.ictBootstrap(f.student())).actor.photoUrl,null);});
+
+
+test('ICT groups custom junior/senior sections under college and nursery/preparatory under academy',()=>{
+ for(const section of ['Secondary','Junior Secondary','Senior Secondary','Junior','Senior','College','Unicorn Cosmopolitan College','JSS','SSS','SS1']) assert.equal(examLib.schoolArm(section),'SECONDARY',section);
+ for(const section of ['Primary','Nursery','Preparatory','Prime Rose Academy','Reception','Junior Primary','Senior Nursery']) assert.equal(examLib.schoolArm(section),'PRIMARY',section);
+ assert.equal(examLib.schoolArm('Science','SSS 1'),'SECONDARY');
+ assert.equal(examLib.schoolArm('Nursery','Nursery 1'),'PRIMARY');
+});
+
+test('ICT returns full class names and school sections for both assignment lists',async()=>{
+ const f=fixture();f.classes[0].name='Science';f.classes[0].level={name:'SSS 1',section:'Senior Secondary'};
+ f.classes.push({id:'nursery',name:'A',level:{name:'Preparatory Class',section:'Nursery'},session:{name:'2026/2027'}});
+ const data=await f.service.ictBootstrap(f.owner);
+ assert.equal(data.actor.section,'MIXED');
+ assert.equal(data.classes.find(c=>c.id==='class-1').name,'SSS 1 Science');
+ assert.equal(data.classes.find(c=>c.id==='class-1').section,'SECONDARY');
+ assert.equal(data.classes.find(c=>c.id==='nursery').name,'Preparatory Class A');
+ assert.equal(data.classes.find(c=>c.id==='nursery').section,'PRIMARY');
+ assert.equal(data.classes.find(c=>c.id==='nursery').schoolSection,'Nursery');
+ assert.equal(examLib.examClassName('JSS 2','JSS 2 A'),'JSS 2 A');
+});
+
+test('ICT publishes custom-section primary and secondary papers to their own classes only',async()=>{
+ const f=fixture();f.classes[0].level={name:'SS1',section:'Senior Secondary'};
+ f.classes.push({id:'primary-class',name:'A',level:{name:'Primary 4',section:'Primary'},session:{name:'2026/2027'}});
+ const secondary=await f.create();assert.equal(secondary.section,'SECONDARY');
+ const primaryInput={...f.input,section:'PRIMARY',classIds:['primary-class'],practicalMax:0,practicalTask:'',practicalRubric:[]};
+ const primary=(await f.service.ictAction(f.owner,{action:'saveExam',exam:primaryInput})).exam;
+ assert.equal((await f.service.ictBootstrap(f.student())).exams[0].exam.id,secondary.id);
+ const primaryView=await f.service.ictBootstrap(f.student('primary-class'));
+ assert.equal(primaryView.actor.section,'PRIMARY');assert.equal(primaryView.exams.length,1);assert.equal(primaryView.exams[0].exam.id,primary.id);
+ await assert.rejects(f.service.ictAction(f.owner,{action:'saveExam',exam:{...primaryInput,classIds:['class-1']}}),/selected school arm/);
+});
+
+test('ICT class queries preserve tenant and explicit teacher/admin access restrictions',async()=>{
+ const f=fixture();let query;f.prisma.classGroup.findMany=async q=>{query=q;return f.classes;};
+ await f.service.ictBootstrap({user:{...f.owner.user,role:'TEACHER',teacher:{id:'teacher-1'}}});
+ assert.equal(query.where.schoolId,'school');assert.equal(query.where.OR[0].classSubjects.some.teacherId,'teacher-1');
+ assert.equal(query.select.level.select.name,true);
+ await f.service.ictBootstrap({user:{...f.owner.user,role:'ADMIN',admin:{id:'admin-1'}}});
+ assert.deepEqual(Array.from(query.where.level.section.in),['SECONDARY']);
+});

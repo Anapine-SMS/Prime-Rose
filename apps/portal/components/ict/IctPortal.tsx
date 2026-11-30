@@ -9,7 +9,7 @@ import styles from "./IctExam.module.css";
 
 export type StudentView = { exam: StudentExam; attempt: StudentAttempt | null; serverTime: string };
 export type ExamActor = { id: string; name: string; role: string; section?: "PRIMARY" | "SECONDARY" | "MIXED"; admissionNumber?: string; photoUrl?: string | null; className?: string | null; academicSession?: string | null };
-export type ExamClass = { section?: "PRIMARY" | "SECONDARY"; id: string; name: string; session: { name: string } };
+export type ExamClass = { schoolSection?: string; section?: "PRIMARY" | "SECONDARY"; id: string; name: string; session: { name: string } };
 type Bootstrap = { actor: ExamActor; classes: ExamClass[]; exams: IctExam[] | StudentView[]; serverTime: string };
 export function ExamBrand({ section = "SECONDARY" }: { section?: string }) { const primary=section === "PRIMARY"; return <div className={styles.brand}><img src={primary?"/images/logo-prime-rose.png":"/images/logo-unicorn.png"} alt="School crest" /><span>{primary?"Prime Rose Academy":section === "MIXED"?"Prime Rose Academy & Unicorn Cosmopolitan College":"Unicorn Cosmopolitan College"}<small>ICT Examination Portal</small></span></div>; }
 export default function IctPortal() {
