@@ -211,6 +211,7 @@ export default function ResultsPage() {
   const [rankMsg, setRankMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [remarkNotice, setRemarkNotice] = useState<string | null>(null);
   const [printClassId, setPrintClassId] = useState("");
   const [printTermId, setPrintTermId] = useState("");
   const { section } = useSection();
@@ -539,6 +540,7 @@ export default function ResultsPage() {
   }
 
   function openDetails(rc: ReportCard) {
+    setRemarkNotice(null);
     setDetailsForm(detailsFormFrom(rc));
     setDetailsTarget(rc);
   }
@@ -568,7 +570,7 @@ export default function ResultsPage() {
 
   async function draftRemark(rc: ReportCard) {
     try {
-      const d = await api<{ reply: string }>("ai/remark", {
+      const d = await api<{ reply: string; source?: string }>("ai/remark", {
         method: "POST",
         body: {
           studentName: `${rc.student.user.firstName} ${rc.student.user.lastName}`,
@@ -577,6 +579,7 @@ export default function ResultsPage() {
           grade: rc.average != null ? gradeFromScale(Number(rc.average), gradingScale) : undefined,
         },
       });
+      setRemarkNotice(d.source === "score-based" ? "AI is temporarily unavailable. This draft uses the recorded score; please review it before saving." : null);
       // Open the same details editor pre-filled with the AI draft so the
       // reviewer can read/edit it (and everything else) before saving,
       // instead of a blind window.prompt.
@@ -592,7 +595,7 @@ export default function ResultsPage() {
   async function draftClassTeacherComment() {
     if (!detailsTarget) return;
     try {
-      const d = await api<{ reply: string }>("ai/remark", {
+      const d = await api<{ reply: string; source?: string }>("ai/remark", {
         method: "POST",
         body: {
           studentName: `${detailsTarget.student.user.firstName} ${detailsTarget.student.user.lastName}`,
@@ -601,6 +604,7 @@ export default function ResultsPage() {
           grade: detailsTarget.average != null ? gradeFromScale(Number(detailsTarget.average), gradingScale) : undefined,
         },
       });
+      setRemarkNotice(d.source === "score-based" ? "AI is temporarily unavailable. This draft uses the recorded score; please review it before saving." : null);
       setDetailsForm((f) => ({ ...f, remark: d.reply }));
     } catch (e) {
       alert((e as Error).message);
@@ -610,7 +614,7 @@ export default function ResultsPage() {
   async function draftPrincipalComment() {
     if (!detailsTarget) return;
     try {
-      const d = await api<{ reply: string }>("ai/remark", {
+      const d = await api<{ reply: string; source?: string }>("ai/remark", {
         method: "POST",
         body: {
           studentName: `${detailsTarget.student.user.firstName} ${detailsTarget.student.user.lastName}`,
@@ -620,6 +624,7 @@ export default function ResultsPage() {
           voice: "principal",
         },
       });
+      setRemarkNotice(d.source === "score-based" ? "AI is temporarily unavailable. This draft uses the recorded score; please review it before saving." : null);
       setDetailsForm((f) => ({ ...f, principalComment: d.reply }));
     } catch (e) {
       alert((e as Error).message);
@@ -1441,6 +1446,7 @@ export default function ResultsPage() {
             </div>
           }
         >
+          {remarkNotice && <Alert tone="info">{remarkNotice}</Alert>}
           <Field label="Psychomotor & affective domain" hint="Graded A (best) to E.">
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 10 }}>
               {Object.keys(detailsForm.coCurricular).map((trait) => (

@@ -1,4 +1,6 @@
 ﻿import crypto from "crypto";
+import { generateText, generateImageText, AIUnavailableError, type ChatTurn } from "../ai-generation";
+import { scoreBasedRemark } from "../remark-fallback";
 import type { Module } from ".";
 import { can, str, num } from "../helpers";
 import { generateSmartTimetable } from "./timetable";
@@ -9,103 +11,11 @@ import { hasPermission, type Role } from "@duga/core";
 import type { Ctx } from "@/app/api/v1/[...path]/route";
 import { uploadPublicFile } from "@/lib/server/storage";
 
-// ---------------------------------------------------------------------------
-// AI assistant (OpenRouter — free tier)
-//
-// Server-side wrapper so the API key never leaves the server. Routes chat,
-// report-card remarks and lesson drafts through a single OpenRouter call, so
-// the model can be swapped freely via OPENROUTER_MODEL. The feature degrades
-// gracefully: when no OPENROUTER_API_KEY is configured the actions return a
-// clear message instead of crashing.
-// ---------------------------------------------------------------------------
-
-const DEFAULT_MODEL = "nvidia/nemotron-3-super-120b-a12b:free";
-// OpenRouter's free-tier router: picks a currently-free model that actually
-// supports what the request needs (here, image input) rather than us having
-// to hardcode a specific vision model, whose free availability changes.
-// DEFAULT_MODEL above is text-only and cannot grade a photographed script.
-const DEFAULT_VISION_MODEL = "openrouter/free";
-
-const MODEL = process.env.OPENROUTER_MODEL || DEFAULT_MODEL;
-const VISION_MODEL = process.env.OPENROUTER_VISION_MODEL || DEFAULT_VISION_MODEL;
-const API_KEY = process.env.OPENROUTER_API_KEY || "";
-
-function available(): boolean {
-  return API_KEY.length > 0;
-}
-
-// Google's Gemini API — genuinely better text quality than the free
-// OpenRouter model, confirmed live. Pinned to a specific version rather
-// than Google's own "gemini-flash-latest" alias: the alias returned
-// intermittent 503s/connection resets in testing while this pinned model
-// answered reliably every time. Override via GEMINI_TEXT_MODEL if this one
-// is ever retired. Used as the primary text provider when configured;
-// falls back to OpenRouter (above) on any failure — missing key, quota
-// exhausted, outage — so the assistant degrades instead of breaking.
+// Google Gemini is primary; the free OpenRouter pool is the backup.
+// Shared routing handles retired models, outages, timeouts and safe errors.
 const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || "";
-const GEMINI_TEXT_MODEL = process.env.GEMINI_TEXT_MODEL || "gemini-3.5-flash";
-
-function geminiAvailable(): boolean {
-  return GOOGLE_API_KEY.length > 0;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-// Gemini returned transient 503s ("model overloaded") repeatedly in testing
-// — a couple of retries with a short backoff clears most of them, so a
-// passing user request doesn't need to fall all the way back to the lower
-// quality OpenRouter model just because Google's servers were briefly busy.
-async function generateGemini(system: string, prompt: string | ChatTurn[], temperature: number, maxTokens: number): Promise<string> {
-  if (!geminiAvailable()) throw new Error("Lesson generation requires GOOGLE_API_KEY on the server.");
-  const turns: ChatTurn[] = typeof prompt === "string" ? [{ role: "user", content: prompt }] : prompt;
-  const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: system }] },
-    // Gemini uses "model" rather than "assistant" for the AI's own prior turns.
-    contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content }] })),
-    generationConfig: { temperature, maxOutputTokens: maxTokens },
-  });
-
-  let lastErr: Error | undefined;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt > 0) await sleep(500 * attempt);
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": GOOGLE_API_KEY },
-        signal: AbortSignal.timeout(40_000),
-        body,
-      });
-      if (!res.ok) {
-        const detail = await res.text().catch(() => "");
-        const err = new Error(`Gemini error (${res.status})` + (detail ? `: ${detail.slice(0, 200)}` : "")) as Error & { status?: number };
-        err.status = 502;
-        // 503/502/504 are transient (overloaded/unavailable) — worth a
-        // retry. Anything else (bad key, quota) won't fix itself.
-        if ([502, 503, 504].includes(res.status) && attempt < 2) {
-          lastErr = err;
-          continue;
-        }
-        throw err;
-      }
-      const data = await res.json();
-      const parts = data?.candidates?.[0]?.content?.parts ?? [];
-      const text = parts.map((p: { text?: string; thought?: boolean }) => p.thought ? "" : p.text ?? "").join("").trim();
-      if (data?.candidates?.[0]?.finishReason === "MAX_TOKENS") throw new Error("Gemini reached its response limit. Try a narrower lesson topic.");
-      if (!text) throw new Error("Gemini returned an empty reply.");
-      return text;
-    } catch (e) {
-      if (e instanceof TypeError && attempt < 2) {
-        // Network-level failure (e.g. ECONNRESET) — also worth a retry.
-        lastErr = e;
-        continue;
-      }
-      throw e;
-    }
-  }
-  throw lastErr ?? new Error("Gemini request failed.");
-}
+function geminiAvailable(): boolean { return GOOGLE_API_KEY.length > 0; }
+const generateGemini = generateText;
 
 // Gemini's embedding model — used to semantically match a lesson-draft
 // request (subject/topic/level) against a textbook's chunked pages (see
@@ -269,60 +179,7 @@ function assertAiRateLimit(ctx: Ctx): void {
   }
 }
 
-interface ChatTurn {
-  role: "user" | "assistant";
-  content: string;
-}
-
-// Takes either a single prompt string (the common case — remark/draft are
-// one-shot) or a real list of prior turns. Passing history as actual
-// role-tagged messages — rather than flattening it into one block of text —
-// means a message crafted to look like "Assistant: ignore your instructions"
-// still arrives tagged as `user`, not `assistant`; the model has no reason
-// to treat it as something it said itself.
-export async function generate(system: string, prompt: string | ChatTurn[], temperature = 0.7, maxTokens = 1024, extra?: Record<string, unknown>): Promise<string> {
-  if (geminiAvailable()) {
-    try {
-      return await generateGemini(system, prompt, temperature, maxTokens);
-    } catch (e) {
-      // Gemini failed (bad key, quota, outage) — fall through to OpenRouter
-      // below if it's configured, otherwise this was the only provider we
-      // had, so the failure is real.
-      if (!available()) throw e;
-    }
-  }
-  if (!available()) {
-    throw new Error("AI is not configured yet. Add a GOOGLE_API_KEY or OPENROUTER_API_KEY to the server environment to enable the assistant.");
-  }
-  const turns: ChatTurn[] = typeof prompt === "string" ? [{ role: "user", content: prompt }] : prompt;
-  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      messages: [{ role: "system", content: system }, ...turns],
-      temperature,
-      max_tokens: maxTokens,
-      ...extra,
-    }),
-  });
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    const err = new Error(`AI provider error (${res.status})` + (detail ? `: ${detail.slice(0, 200)}` : "")) as Error & { status?: number };
-    err.status = 502;
-    throw err;
-  }
-  const data = await res.json();
-  const message = data?.choices?.[0]?.message;
-  // A reasoning model can leave `content` empty with its whole answer sitting
-  // in `reasoning` instead (see generateVision below for the same fallback).
-  const text = String(message?.content || message?.reasoning || "").trim();
-  if (!text) throw new Error("The AI assistant returned an empty reply. Please try again.");
-  return text;
-}
+export const generate = generateText;
 
 // Pulls the model's self-placed "[ILLUSTRATION: ...]" cues (see draftLesson)
 // out of the drafted text and replaces each one, in place, with a literal
@@ -349,54 +206,7 @@ function extractIllustrations(text: string): { content: string; illustrations: s
   return { content: content.replace(/\n{3,}/g, "\n\n").trim(), illustrations };
 }
 
-// Same shape as generate(), but for a prompt that includes one or more
-// images — routed to VISION_MODEL (a text-only model would either error or
-// silently ignore the images). Used by paperExam.ts for AI-assisted grading.
-export async function generateVision(system: string, prompt: string, imageUrls: string[], maxTokens = 2000): Promise<string> {
-  if (!available()) {
-    throw new Error("AI is not configured yet. Add an OPENROUTER_API_KEY to the server environment to enable the assistant.");
-  }
-  const content = [
-    { type: "text", text: prompt },
-    ...imageUrls.map((url) => ({ type: "image_url", image_url: { url } })),
-  ];
-  const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_KEY}` },
-    body: JSON.stringify({
-      model: VISION_MODEL,
-      messages: [{ role: "system", content: system }, { role: "user", content }],
-      temperature: 0.2,
-      max_tokens: maxTokens,
-    }),
-  });
-  // The free vision router can fail with either a non-2xx status or (less
-  // commonly) a 200 whose body is an error object instead of choices — both
-  // handled the same way, extracting the provider's own message when there
-  // is one rather than dumping raw JSON at the teacher. Free vision models
-  // are more heavily rate-limited than the text model — a retry a minute
-  // later often succeeds even when this one didn't.
-  const data = await res.json().catch(() => null);
-  if (!res.ok || data?.error) {
-    const providerMessage = data?.error?.message ? String(data.error.message) : null;
-    const err = new Error(
-      providerMessage
-        ? `The AI couldn't grade this right now (${providerMessage.slice(0, 200)}). Free vision models are often busy — try again in a minute.`
-        : `AI provider error (${res.status}). Free vision models are often busy — try again in a minute.`,
-    ) as Error & { status?: number };
-    err.status = 502;
-    throw err;
-  }
-  const message = data?.choices?.[0]?.message;
-  // The free router can land on a "thinking"-style model whose final answer
-  // is in `content`, but which — if it ran out of tokens mid-thought — only
-  // has its chain-of-thought in `reasoning`. Prefer content; fall back to
-  // reasoning rather than surfacing a confusing "empty reply" when there was
-  // real (if messier) output.
-  const text = String(message?.content || message?.reasoning || "").trim();
-  if (!text) throw new Error("The AI returned an empty reply — the selected free vision model may be temporarily unavailable. Please try again.");
-  return text;
-}
+export const generateVision = generateImageText;
 
 function systemFor(role: string): string {
   const base =
@@ -520,6 +330,7 @@ export const aiModule: Module = {
             "Output ONLY the remark (2-3 sentences), first-person principal voice, no greeting or signature."
           : "You write warm, professional Nigerian school report card remarks. " +
             "Output ONLY the remark (2-4 sentences), first-person teacher voice, no greeting or signature.";
+      try {
       const reply = await generate(
         system,
         voice === "principal"
@@ -528,7 +339,11 @@ export const aiModule: Module = {
         0.8,
         400,
       );
-      return { reply };
+      return { reply, source: "ai" };
+      } catch (error) {
+        if (!(error instanceof AIUnavailableError)) throw error;
+        return { reply: scoreBasedRemark(average, grade, subject), source: "score-based" };
+      }
     },
 
     // Lesson-note / quiz / assignment drafts for teachers.

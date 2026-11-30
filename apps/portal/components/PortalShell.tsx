@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { hasPermission, type Permission, type Role } from "@duga/core";
 import { Icon, Avatar } from "@duga/ui";
 import { syncGameScores } from "@/lib/client/arcade-offline";
-import { api, getActiveSection } from "@/lib/client/api";
+import { api, ApiError, getActiveSection } from "@/lib/client/api";
 import { siteHomeUrl } from "@/lib/client/site";
 import { schoolBrand, SCHOOL_NAMES } from "@/lib/school-brand";
 import { SectionProvider, useSection } from "@/components/SectionContext";
@@ -609,7 +609,8 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
       const d = await api<{ reply: string; imageUrl?: string }>("ai/chat", { method: "POST", body: { messages: [...aiMessages, { role: "user", content: prompt }], page: pathname, section: getActiveSection() ?? undefined }, loading: false });
       setAiMessages((prev) => [...prev, { role: "assistant", content: d.reply, imageUrl: d.imageUrl }]);
     } catch (e) {
-      setAiMessages((prev) => [...prev, { role: "assistant", content: (e as Error).message }]);
+      setAiInput(prompt);
+      setAiMessages((prev) => [...prev, { role: "assistant", content: e instanceof ApiError && e.status < 500 ? e.message : "The assistant is temporarily unavailable. Your work is safe. Please try again shortly." }]);
     } finally {
       setAiBusy(false);
     }

@@ -15,6 +15,7 @@ run(resolve(cwd, "scripts/copy-ict-editor.mjs"));
 // admission-number maintenance belong to the main portal deployment only.
 if (process.env.ICT_EXAM_ONLY !== "1") run(resolve(cwd, "scripts/migrate-deploy.mjs"));
 run(require.resolve("prisma/build/index.js"), ["generate", "--schema", "../../packages/db/prisma/schema.prisma"]);
+if (process.env.AI_SMOKE_CHECK === "1") run(resolve(cwd, "scripts/check-ai-generation.mjs"));
 if (process.env.ICT_EXAM_ONLY === "1") run(resolve(cwd, "scripts/check-ict-connection.mjs"));
 if (process.env.ICT_EXAM_ONLY !== "1") run(resolve(cwd, "scripts/sync-admission-numbers.mjs"));
 run(require.resolve("next/dist/bin/next"), ["build"]);
