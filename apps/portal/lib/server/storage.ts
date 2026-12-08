@@ -212,6 +212,38 @@ async function compressIfImage(mime: string, buffer: Buffer, news = false): Prom
   }
 }
 
+/** Convert the white paper around a scanned signature into transparency. */
+async function makeSignatureTransparent(buffer: Buffer): Promise<{ mime: string; buffer: Buffer }> {
+  try {
+    const sharp = (await import("sharp")).default;
+    const { data, info } = await sharp(buffer)
+      .rotate()
+      .resize({ width: 1800, height: 800, fit: "inside", withoutEnlargement: true })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    for (let i = 0; i < data.length; i += info.channels) {
+      const red = data[i]!;
+      const green = data[i + 1]!;
+      const blue = data[i + 2]!;
+      const spread = Math.max(red, green, blue) - Math.min(red, green, blue);
+      const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      const paperOpacity = spread <= 42 ? Math.max(0, Math.min(255, Math.round((242 - luminance) * 12))) : 255;
+      data[i + 3] = Math.round(data[i + 3]! * paperOpacity / 255);
+    }
+
+    const output = await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
+      .webp({ quality: 90, alphaQuality: 100 })
+      .toBuffer();
+    return { mime: "image/webp", buffer: output };
+  } catch {
+    const err = new Error("This signature image could not be processed. Please upload a JPG, PNG, or WebP image.") as Error & { status?: number };
+    err.status = 400;
+    throw err;
+  }
+}
+
 function extForMime(mime: string, fallbackName: string): string {
   if (mime === "image/webp") return fallbackName.replace(/\.[^.]+$/, ".webp");
   return fallbackName;
@@ -223,7 +255,9 @@ export async function uploadPublicFile(opts: {
   mime: string;
   buffer: Buffer;
 }): Promise<{ url: string; key: string; bucket: string }> {
-  const { mime, buffer } = await compressIfImage(opts.mime, opts.buffer, opts.folder === "news");
+  const { mime, buffer } = opts.folder === "signatures"
+    ? await makeSignatureTransparent(opts.buffer)
+    : await compressIfImage(opts.mime, opts.buffer, opts.folder === "news");
   const name = extForMime(mime, opts.name);
   const input = { folder: opts.folder, name, mime, buffer };
   return r2Configured() ? uploadToR2(input) : uploadToSupabase(input);

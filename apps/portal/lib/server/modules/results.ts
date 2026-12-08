@@ -513,12 +513,7 @@ export const resultsModule: Module = {
       const updated = await prisma.reportCard.update({
         where: { id: card.id },
         data: role === "TEACHER"
-          ? {
-              psychomotor,
-              coCurricular,
-              attendanceRemark: str(ctx.body.attendanceRemark),
-              remark: str(ctx.body.remark),
-            }
+          ? { remark: str(ctx.body.remark) }
           : {
               psychomotor,
               coCurricular,

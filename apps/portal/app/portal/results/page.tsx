@@ -20,15 +20,6 @@ import {
 // graded A-E — mirrors packages/core/src/server/reportCard.ts's
 // DEFAULT_BEHAVIORAL_TRAITS (kept as a local copy since that module also
 // pulls in Prisma, which client code can't import).
-const DEFAULT_BEHAVIORAL_TRAITS = ["Neatness", "Punctuality", "Honesty", "Self Control", "Obedience", "Politeness", "Relationship with Others"];
-
-// The five traits on the printed sheet's separate "Psychomotor & Affective
-// Domain" grid — mirrors DEFAULT_PSYCHOMOTOR_TRAITS in
-// packages/core/src/server/reportCard.ts, stored on the ReportCard's
-// `coCurricular` field (not `psychomotor`, which holds the behavioral grid
-// above).
-const DEFAULT_PSYCHOMOTOR_TRAITS = ["Handwriting", "Sports/Games", "Verbal Fluency", "Leadership", "Musical Skill"];
-
 interface ResultComponent {
   name: string;
   category: "CA" | "EXAM";
@@ -221,18 +212,15 @@ export default function ResultsPage() {
   const [collating, setCollating] = useState(false);
   const { section } = useSection();
 
-  // Report card details editor: behavioral grades, Form Master's/Principal's
-  // comments and names, and the auto-computed (but overridable) fees fields.
+  // Report card details editor: class-teacher comment and admin-only details.
   const [detailsTarget, setDetailsTarget] = useState<ReportCard | null>(null);
   const [detailsForm, setDetailsForm] = useState<{
-    psychomotor: Record<string, string>;
-    coCurricular: Record<string, string>;
     remark: string;
     principalComment: string;
     feesOwed: string;
     nextTermFees: string;
     feesPayableBy: string;
-  }>({ psychomotor: {}, coCurricular: {}, remark: "", principalComment: "", feesOwed: "", nextTermFees: "", feesPayableBy: "" });
+  }>({ remark: "", principalComment: "", feesOwed: "", nextTermFees: "", feesPayableBy: "" });
   const [detailsSaving, setDetailsSaving] = useState(false);
   const [submittingCardId, setSubmittingCardId] = useState<string | null>(null);
 
@@ -468,22 +456,8 @@ export default function ResultsPage() {
     }
   }
 
-  const BEHAVIORAL_GRADES = ["A", "B", "C", "D", "E"];
-
   function detailsFormFrom(rc: ReportCard, remarkOverride?: string) {
-    const storedTraits = rc.psychomotor && Object.keys(rc.psychomotor).length ? rc.psychomotor : {};
-    const traitNames = Object.keys(storedTraits).length ? Object.keys(storedTraits) : DEFAULT_BEHAVIORAL_TRAITS;
-    const psychomotor = Object.fromEntries(
-      traitNames.map((t) => [t, BEHAVIORAL_GRADES.includes(storedTraits[t] ?? "") ? storedTraits[t]! : ""]),
-    );
-    const storedCoCurricular = rc.coCurricular && Object.keys(rc.coCurricular).length ? rc.coCurricular : {};
-    const coCurricularNames = Object.keys(storedCoCurricular).length ? Object.keys(storedCoCurricular) : DEFAULT_PSYCHOMOTOR_TRAITS;
-    const coCurricular = Object.fromEntries(
-      coCurricularNames.map((t) => [t, BEHAVIORAL_GRADES.includes(storedCoCurricular[t] ?? "") ? storedCoCurricular[t]! : ""]),
-    );
     return {
-      psychomotor,
-      coCurricular,
       remark: remarkOverride ?? rc.remark ?? "",
       principalComment: rc.principalComment ?? "",
       feesOwed: rc.feesOwed !== undefined && rc.feesOwed !== null ? String(rc.feesOwed) : "",
@@ -503,8 +477,6 @@ export default function ResultsPage() {
     setDetailsSaving(true);
     try {
       const body = {
-        psychomotor: detailsForm.psychomotor,
-        coCurricular: detailsForm.coCurricular,
         remark: detailsForm.remark,
         ...(role === "TEACHER" ? {} : {
           principalComment: detailsForm.principalComment,
@@ -1409,40 +1381,14 @@ export default function ResultsPage() {
           }
         >
           {remarkNotice && <Alert tone="info">{remarkNotice}</Alert>}
-          <Field label="Psychomotor & affective domain" hint="Graded A (best) to E.">
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 10 }}>
-              {Object.keys(detailsForm.coCurricular).map((trait) => (
-                <div key={trait} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                  <span style={{ fontSize: 13.5 }}>{trait}</span>
-                  <Select
-                    style={{ maxWidth: 90 }}
-                    value={detailsForm.coCurricular[trait] ?? ""}
-                    onChange={(e) => setDetailsForm({ ...detailsForm, coCurricular: { ...detailsForm.coCurricular, [trait]: e.target.value } })}
-                  >
-                    <option value="">—</option>
-                    {BEHAVIORAL_GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
-                  </Select>
-                </div>
-              ))}
-            </div>
-          </Field>
-          <Field label="Behavioral assessment" hint="Graded A (best) to E.">
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 10 }}>
-              {Object.keys(detailsForm.psychomotor).map((trait) => (
-                <div key={trait} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                  <span style={{ fontSize: 13.5 }}>{trait}</span>
-                  <Select
-                    style={{ maxWidth: 90 }}
-                    value={detailsForm.psychomotor[trait] ?? ""}
-                    onChange={(e) => setDetailsForm({ ...detailsForm, psychomotor: { ...detailsForm.psychomotor, [trait]: e.target.value } })}
-                  >
-                    <option value="">—</option>
-                    {BEHAVIORAL_GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
-                  </Select>
-                </div>
-              ))}
-            </div>
-          </Field>
+          {role !== "TEACHER" && <>
+            {Object.keys(detailsTarget.coCurricular ?? {}).length > 0 && <Field label="Psychomotor & affective domain">
+              {Object.entries(detailsTarget.coCurricular ?? {}).map(([trait, grade]) => <div key={trait}>{trait}: {grade}</div>)}
+            </Field>}
+            {Object.keys(detailsTarget.psychomotor ?? {}).length > 0 && <Field label="Behavioral assessment">
+              {Object.entries(detailsTarget.psychomotor ?? {}).map(([trait, grade]) => <div key={trait}>{trait}: {grade}</div>)}
+            </Field>}
+          </>}
           <Field
             label="Class Teacher's Comment"
             hint={detailsTarget.formMasterName ? `Signed by ${detailsTarget.formMasterName}.` : "Assign a form teacher to add their signature."}

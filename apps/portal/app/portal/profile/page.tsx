@@ -203,7 +203,7 @@ export default function ProfilePage() {
                 <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                   {signatureUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={signatureUrl} alt="Signature" style={{ height: 40, maxWidth: 140, objectFit: "contain", border: "1px solid var(--duga-border)", borderRadius: 6, background: "#fff" }} />
+                    <img src={signatureUrl} alt="Signature" style={{ height: 40, maxWidth: 140, objectFit: "contain" }} />
                   )}
                   <label className="duga-btn duga-btn--outline duga-btn--sm" style={{ flexShrink: 0, cursor: "pointer", margin: 0 }}>
                     <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} onChange={(e) => uploadSignature(e.target.files?.[0])} />

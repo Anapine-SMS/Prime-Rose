@@ -154,7 +154,9 @@ export async function POST(request: NextRequest) {
     const isPdfDoc = purpose === "lesson-doc" || purpose === "family-corner-doc";
     const isDocument = isLibraryDoc || isPdfDoc;
     const mime = file.type || (isDocument ? "application/pdf" : "image/jpeg");
-    const allowed = isLibraryDoc ? LIBRARY_TYPES : isPdfDoc ? LESSON_DOC_TYPES : IMAGE_TYPES;
+    const allowed = purpose === "signature"
+      ? { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }
+      : isLibraryDoc ? LIBRARY_TYPES : isPdfDoc ? LESSON_DOC_TYPES : IMAGE_TYPES;
     if (!allowed[mime]) {
       const hint = isLibraryDoc ? "Only PDF, EPUB and MOBI files are allowed" : isPdfDoc ? "Only PDF and Word (.doc/.docx) files are allowed" : "Only JPG, PNG, WebP and GIF images are allowed";
       return NextResponse.json({ ok: false, error: hint }, { status: 400 });
