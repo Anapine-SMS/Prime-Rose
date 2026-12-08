@@ -5,6 +5,7 @@ import { PageHeader, Card, Badge, Table, Alert, Spinner, EmptyState, Button, Fie
 import { api } from "@/lib/client/api";
 import { parseCsv } from "@/lib/client/csv";
 import { useSection } from "@/components/SectionContext";
+import "./results-responsive.css";
 import {
   downloadReportCardPdf,
   renderReportCardPreviewUrl,
@@ -701,8 +702,6 @@ export default function ResultsPage() {
         setSchool(d.school ?? null);
         setReportCardConfig(d.reportCardConfig ?? null);
         setGradingScale(d.gradingScale ?? []);
-        const focus = new URLSearchParams(window.location.search).get("classSubject");
-        if (focus && d.role === "TEACHER" && d.activeTermId) openSheet(focus, d.activeTermId);
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
@@ -942,7 +941,7 @@ export default function ResultsPage() {
   ).sort(([a], [b]) => classNameCompare(a, b));
 
   return (
-    <div>
+    <div className="portal-results">
       <PageHeader
         title={role === "PARENT" ? "Results & Report Cards" : role === "STUDENT" ? "My Results" : "Results"}
         subtitle={
@@ -950,7 +949,9 @@ export default function ResultsPage() {
             ? "Your children's published term report cards."
             : role === "STUDENT"
               ? "Your published term report cards."
-              : "Enter, review, and publish student results."
+              : role === "TEACHER"
+                ? "Class teachers: add report-card comments and submit them here. Enter subject scores from My Subjects."
+                : "Review, prepare and publish student results."
         }
         actions={
           role === "ADMIN" || role === "OWNER" ? (
@@ -966,23 +967,36 @@ export default function ResultsPage() {
         }
       />
 
-      {/* Entry sheet — teachers enter their own scores; admin/owner can open
-          any subject read-only from "Subject submissions" to review what
-          was submitted without having to Reopen (and re-lock) it first. */}
-      {(role === "TEACHER" || role === "ADMIN" || role === "OWNER") && sheet && (
+      {(role === "ADMIN" || role === "OWNER") && (
+        <Card title="Prepare class report cards" style={{ marginBottom: 24 }}>
+          <p style={{ marginTop: 0, color: "var(--duga-muted)" }}>
+            Select a class and term, then prepare report cards from the saved subject scores. The class teacher can then add comments and submit them here for admin review.
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12, alignItems: "end" }}>
+            <Field label="Class">
+              <Select value={collateClassId} onChange={(event) => setCollateClassId(event.target.value)}>
+                {resultClasses.map((group) => <option key={group.id} value={group.id}>{group.name} · {group.section}</option>)}
+              </Select>
+            </Field>
+            <Field label="Term">
+              <Select value={collateTermId} onChange={(event) => setCollateTermId(event.target.value)}>
+                {terms.map((term) => <option key={term.id} value={term.id}>{term.name} · {term.session.name}</option>)}
+              </Select>
+            </Field>
+            <Button variant="accent" loading={collating} disabled={!resultClasses.length || !terms.length} onClick={collateClassResults}>
+              Prepare class results
+            </Button>
+          </div>
+          {rankMsg && <Alert tone="info">{rankMsg}</Alert>}
+        </Card>
+      )}
+
+      {/* Admin/owner review subject scores from the submissions overview. */}
+      {(role === "ADMIN" || role === "OWNER") && sheet && (
         <Card
           title={`${sheet.classSubject.subject} — ${sheet.classSubject.class}`}
           actions={
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              {role === "TEACHER" && (
-                <>
-                  {autoSaveStatus === "saving" && <span style={{ fontSize: 12, color: "var(--duga-muted)" }}>Saving…</span>}
-                  {autoSaveStatus === "saved" && <span style={{ fontSize: 12, color: "var(--duga-muted)" }}>Saved</span>}
-                  {autoSaveStatus === "error" && <span style={{ fontSize: 12, color: "var(--duga-danger, #b91c1c)" }}>Not saved — check your connection</span>}
-                  {!sheet.submitted && <Button variant="outline" size="sm" onClick={() => { void saveDraft().catch(() => undefined); }} disabled={sheetLoading || autoSaveStatus === "saving"}>{autoSaveStatus === "error" ? "Retry save" : "Save draft"}</Button>}
-                  <Badge tone={sheet.submitted ? "success" : "neutral"}>{sheet.submitted ? "Locked by admin" : "Open for entry"}</Badge>
-                </>
-              )}
               {(role === "ADMIN" || role === "OWNER") && (
                 sheet.submitted ? (
                   <Badge tone="success">Fully locked</Badge>
@@ -993,20 +1007,11 @@ export default function ResultsPage() {
                 )
               )}
               <Button variant="outline" size="sm" disabled={sheetLoading} onClick={() => downloadScoreFile(sheet)}>Download Excel CSV</Button>
-              {role !== "ADMIN" && !sheet.submitted && <>
-                <Button variant="outline" size="sm" disabled={sheetLoading} onClick={() => scoreFileInput.current?.click()}>Upload scores</Button>
-                <input ref={scoreFileInput} type="file" accept=".csv,text/csv" hidden onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  if (file) void uploadScoreFile(file, sheet);
-                }} />
-              </>}
               <Button variant="outline" size="sm" disabled={sheetLoading} onClick={() => { void changeEntrySheet(() => setSheet(null)); }}>Close</Button>
             </div>
           }
           style={{ marginBottom: 24 }}
         >
-          {role !== "ADMIN" && !sheet.submitted && <p>Open the CSV in Excel, enter scores, and save it as CSV before uploading. Blank cells leave saved scores as they are.</p>}
           {rankMsg && <Alert tone={rankMsg.includes("Saved") || rankMsg.includes("Submitted") || rankMsg.includes("updated") ? "success" : "info"}>{rankMsg}</Alert>}
           {sheetLoading ? (
             <Spinner size={24} />
@@ -1068,7 +1073,7 @@ export default function ResultsPage() {
                               type="number"
                               min={0}
                               max={c.max}
-                              disabled={sheet.lockedComponents.includes(c.name) || role === "ADMIN" || r.blocked}
+                              disabled={sheet.lockedComponents.includes(c.name) || r.blocked}
                               style={{ width: "100%", padding: "6px 8px", border: "1px solid var(--duga-border)", borderRadius: 8, fontSize: 14 }}
                               value={r.scores[c.name] ?? ""}
                               onChange={(e) => setRow(r, c.name, e.target.value)}
@@ -1078,7 +1083,7 @@ export default function ResultsPage() {
                         <td style={{ fontWeight: 700 }}>{totals.total || "—"}</td>
                         {sheet.showTeacherRemarks && <td>
                           <Textarea aria-label={"Remark for " + r.name} rows={2} maxLength={500}
-                            disabled={sheet.submitted || role === "ADMIN" || (role === "TEACHER" && r.blocked)}
+                            disabled={sheet.submitted || r.blocked}
                             value={r.teacherRemark ?? ""}
                             onChange={(event) => {
                               const teacherRemark = event.target.value;
@@ -1091,76 +1096,11 @@ export default function ResultsPage() {
                 </tbody>
               </table>
               <div style={{ marginTop: 10, fontSize: 12.5, color: "var(--duga-muted)" }}>
-                CA ties at {sheet.config.caCap} across its components; Exam at {sheet.config.examCap}. {role === "TEACHER" ? "An admin locks each component when it's ready — you can keep entering scores into any component until then." : "Lock a component independently, or reopen one you've already locked — the rest stay untouched either way."}
+                CA ties at {sheet.config.caCap} across its components; Exam at {sheet.config.examCap}. Lock a component independently, or reopen one you've already locked — the rest stay untouched either way.
               </div>
             </div>
           )}
         </Card>
-      )}
-
-      {/* Teacher subjects + term */}
-      {role === "TEACHER" && (
-        <div style={{ marginBottom: 20 }}>
-          <Field label="Active term" hint="Entered scores are recorded against this term.">
-            <Select value={activeTermId} disabled={sheetLoading} onChange={(e) => {
-              const termId = e.target.value;
-              void changeEntrySheet(async () => {
-                const data = await api<{ submissions: Record<string, SubStatus> }>("results", { query: { termId }, loading: false });
-                setSheet(null);
-                setSubmissions(data.submissions);
-                setActiveTermId(termId);
-              });
-            }}>
-              {terms.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} · {t.session.name}{t.status === "ACTIVE" ? " (active)" : ""}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-      )}
-
-      {role === "TEACHER" && (
-        <div style={{ display: "grid", gap: 20, marginBottom: 24 }}>
-          {Array.from(new Map(classSubjects.map((cs) => [cs.classGroup.id, cs.classGroup])).entries()).map(([classId, cls]) => (
-            <section key={classId} className="classes-section">
-              <h2 style={{ fontSize: 16, margin: "0 0 10px", color: "var(--duga-primary-ink)" }}>
-                {cls.level.name} {cls.name}
-              </h2>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 300px), 1fr))", gap: 16 }}>
-                {classSubjects.filter((cs) => cs.classGroup.id === classId).map((cs) => {
-                  const status = submissions[cs.id] ?? { entered: 0, submitted: 0, total: cs.classGroup.students.length, allSubmitted: false };
-                  const pct = status.total > 0 ? Math.round((status.entered / status.total) * 100) : 0;
-                  const remaining = Math.max(0, status.total - status.entered);
-                  const tone = status.allSubmitted ? "success" : pct >= 80 ? "success" : pct >= 40 ? "warning" : "danger";
-                  return (
-                    <Card key={cs.id} title={cs.subject.name}>
-                      <div style={{ fontSize: 13, color: "var(--duga-muted)", marginBottom: 12 }}>
-                        {cs.classGroup.level.name} {cs.classGroup.name} · {cs.classGroup.students.length} students
-                      </div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                        <Badge tone={tone}>{pct}% entered{status.allSubmitted ? " · Locked" : ""}</Badge>
-                      </div>
-                      <div style={{ marginBottom: 8 }}>
-                        <ProgressBar pct={pct} tone={tone} />
-                      </div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12.5, marginBottom: 14 }}>
-                        <span style={{ display: "flex", alignItems: "center", gap: 4, color: "var(--duga-muted)" }}>
-                          <Icon name="check" size={13} /> {status.entered} of {status.total} entered
-                        </span>
-                        <span style={{ fontWeight: 600 }}>{remaining} remaining</span>
-                      </div>
-                      <Button variant="outline" size="sm" disabled={sheetLoading} onClick={() => openSheet(cs.id)}>
-                        <Icon name="assignment" size={14} /> {status.allSubmitted ? "View scores" : status.entered > 0 ? "Continue entering scores" : "Enter scores"}
-                      </Button>
-                    </Card>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
       )}
 
       {/* Admin submissions overview — grouped by class rather than one long
@@ -1234,30 +1174,6 @@ export default function ResultsPage() {
         </Card>
       )}
 
-      {(role === "ADMIN" || role === "OWNER") && (
-        <Card title="Prepare class report cards" style={{ marginBottom: 24 }}>
-          <p style={{ marginTop: 0, color: "var(--duga-muted)" }}>
-            Collate the saved subject scores for a class and term. This creates or refreshes draft report cards for the class teacher to complete and submit for review.
-          </p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12, alignItems: "end" }}>
-            <Field label="Class">
-              <Select value={collateClassId} onChange={(event) => setCollateClassId(event.target.value)}>
-                {resultClasses.map((group) => <option key={group.id} value={group.id}>{group.name} · {group.section}</option>)}
-              </Select>
-            </Field>
-            <Field label="Term">
-              <Select value={collateTermId} onChange={(event) => setCollateTermId(event.target.value)}>
-                {terms.map((term) => <option key={term.id} value={term.id}>{term.name} · {term.session.name}</option>)}
-              </Select>
-            </Field>
-            <Button variant="accent" loading={collating} disabled={!resultClasses.length || !terms.length} onClick={collateClassResults}>
-              Prepare / refresh class results
-            </Button>
-          </div>
-          {rankMsg && <Alert tone="info">{rankMsg}</Alert>}
-        </Card>
-      )}
-
       {/* Students / parents */}
       {role === "STUDENT" || role === "PARENT" ? (
         cards.length === 0 ? (
@@ -1312,7 +1228,9 @@ export default function ResultsPage() {
           ))
         )
       ) : cards.length === 0 ? (
-        role === "TEACHER" ? null : (
+        role === "TEACHER" ? (
+          <EmptyState title="Class report cards are not ready yet" hint="Ask the admin to prepare this class and term from the “Prepare class report cards” panel in Results. Once prepared, your students will appear here for comments and submission." />
+        ) : (
           <EmptyState title="No report cards prepared yet" hint="Choose a class and term above, then prepare the class results for review." />
         )
       ) : (
@@ -1367,13 +1285,13 @@ export default function ResultsPage() {
                           </Badge>
                         </td>
                         <td>
-                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <div className="results-row-actions">
                             <Button size="sm" onClick={() => viewSheet(rc)}>View</Button>
                             <Button size="sm" variant="outline" loading={downloadingId === rc.id} onClick={() => downloadPdf(rc)}>PDF</Button>
                             {!rc.isPublished && (role === "ADMIN" || role === "OWNER") && rc.termId && (
                               <Button size="sm" variant="accent" onClick={() => publishStudent(rc)}>Publish</Button>
                             )}
-                            {(role === "TEACHER" || role === "ADMIN" || role === "OWNER") && <Button size="sm" variant="ghost" onClick={() => openDetails(rc)}>{role === "TEACHER" ? "Class report details" : "Comments & fees"}</Button>}
+                            {(role === "TEACHER" || role === "ADMIN" || role === "OWNER") && <Button size="sm" variant="ghost" onClick={() => openDetails(rc)}>{role === "TEACHER" ? "Comments & behaviour" : "Comments & fees"}</Button>}
                             {(role === "TEACHER" || role === "ADMIN" || role === "OWNER") && <Button size="sm" variant="outline" onClick={() => draftRemark(rc)}>Draft remark</Button>}
                             {role === "TEACHER" && (
                               <Button size="sm" variant="accent" loading={submittingCardId === rc.id} onClick={() => submitCardToAdmin(rc)}>

@@ -1,0 +1,96 @@
+.teacher-score-entry,
+.teacher-score-entry * {
+  min-width: 0;
+}
+
+.teacher-score-entry__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.teacher-score-entry__actions .duga-btn,
+.teacher-score-entry .duga-page-head__actions .duga-btn {
+  flex: 0 0 auto;
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}
+
+.teacher-score-entry__hint,
+.teacher-score-entry__footer {
+  color: var(--duga-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.teacher-score-entry__table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.teacher-score-entry__table {
+  width: 100%;
+  min-width: 760px;
+}
+
+.teacher-score-entry__table th,
+.teacher-score-entry__table td {
+  white-space: nowrap;
+}
+
+.teacher-score-entry__table th small,
+.teacher-score-entry__student small {
+  display: block;
+  color: var(--duga-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.teacher-score-entry__table input {
+  box-sizing: border-box;
+  width: 76px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 7px;
+  border: 1px solid var(--duga-border);
+  border-radius: 8px;
+  background: var(--duga-surface, #fff);
+  color: var(--duga-ink);
+  font: inherit;
+}
+
+.teacher-score-entry__table textarea {
+  min-width: 180px;
+  max-width: 260px;
+}
+
+.teacher-score-entry__student {
+  min-width: 160px;
+  white-space: normal !important;
+}
+
+.teacher-score-entry__footer {
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .teacher-score-entry__actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .teacher-score-entry__actions .duga-btn {
+    flex: 1 1 145px;
+    max-width: 100%;
+  }
+
+  .teacher-score-entry__table {
+    min-width: 700px;
+  }
+}

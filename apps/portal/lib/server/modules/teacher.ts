@@ -382,6 +382,54 @@ export const teacherModule: Module = {
           })
         : null;
 
+      const classSubjects = activeTerm
+        ? await prisma.classSubject.findMany({ where: { schoolId, classGroupId: student.classGroup.id }, include: { subject: { select: { id: true, name: true } } } })
+        : [];
+      const classSubjectIds = classSubjects.map((row) => row.id);
+      const currentScores = activeTerm && classSubjectIds.length
+        ? await prisma.subjectScore.findMany({
+            where: {
+              schoolId,
+              termId: activeTerm.id,
+              classSubjectId: { in: classSubjectIds },
+              student: { schoolId, currentClassGroupId: student.classGroup.id, status: "ACTIVE" },
+            },
+            select: { studentId: true, classSubjectId: true, scores: true, caTotal: true, examTotal: true, total: true },
+          })
+        : [];
+      const subjectNameById = new Map(classSubjects.map((row) => [row.id, row.subject]));
+      const scoredRows = currentScores.filter((row) => row.scores && typeof row.scores === "object" && Object.values(row.scores as Record<string, unknown>).some((score) => typeof score === "number" && Number.isFinite(score)));
+      const currentItems = scoredRows
+        .filter((row) => row.studentId === studentId)
+        .map((row) => {
+          const subject = subjectNameById.get(row.classSubjectId);
+          return {
+            id: row.classSubjectId,
+            ca: row.caTotal,
+            exam: row.examTotal,
+            total: row.total,
+            grade: null,
+            remark: null,
+            position: null,
+            classAverage: null,
+            componentScores: row.scores as Record<string, number>,
+            subject: { id: subject?.id, name: subject?.name ?? "Subject" },
+          };
+        })
+        .sort((a, b) => a.subject.name.localeCompare(b.subject.name));
+      const averagesByStudent = new Map<string, { total: number; count: number }>();
+      for (const row of scoredRows) {
+        const value = averagesByStudent.get(row.studentId) ?? { total: 0, count: 0 };
+        value.total += row.total;
+        value.count += 1;
+        averagesByStudent.set(row.studentId, value);
+      }
+      const rankedStudents = [...averagesByStudent.entries()]
+        .map(([id, value]) => ({ id, average: value.total / value.count }))
+        .sort((a, b) => b.average - a.average);
+      const currentAverage = averagesByStudent.get(studentId);
+      const currentPosition = rankedStudents.findIndex((row) => row.id === studentId);
+
       const records = await prisma.studentAttendance.findMany({ where: { schoolId, studentId }, select: { status: true } });
       const present = records.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
 
@@ -402,6 +450,14 @@ export const teacherModule: Module = {
         classGroupName: `${student.classGroup.level.name} ${student.classGroup.name}`,
         activeTerm: activeTerm ? { id: activeTerm.id, name: activeTerm.name, startDate: activeTerm.startDate, endDate: activeTerm.endDate, sessionName: activeTerm.session?.name ?? null } : null,
         reportCard: reportCard ? { ...reportCard, gpa: gpaOf(reportCard.items), sheet: withSheet[0]?.sheet ?? null } : null,
+        currentPerformance: {
+          average: currentAverage ? Math.round((currentAverage.total / currentAverage.count) * 10) / 10 : null,
+          position: currentPosition >= 0 ? currentPosition + 1 : null,
+          items: currentItems.map((item) => ({
+            ...item,
+            grade: gradingScale.find((band) => item.total >= band.min && item.total <= band.max)?.grade ?? null,
+          })),
+        },
         attendance: { total: records.length, present, rate: records.length ? Math.round((present / records.length) * 100) : 0 },
         school,
         reportCardConfig,

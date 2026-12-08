@@ -68,6 +68,11 @@ interface StudentCard {
     teacherSubmittedAt: string | null;
     sheet?: ReportSheetExtras | null;
   } | null;
+  currentPerformance: {
+    average: number | null;
+    position: number | null;
+    items: ReportCardItem[];
+  };
   attendance: { total: number; present: number; rate: number };
   school: ReportCardPdfSchool | null;
   reportCardConfig: ReportCardPdfConfig | null;
@@ -211,7 +216,7 @@ export default function MyClassPage() {
             </Card>
           )}
 
-          <Card title="Students" style={{ marginTop: 18 }}>
+          <Card title="Students" className="staff-roster" style={{ marginTop: 18 }}>
             {data.students.length === 0 ? (
               <EmptyState title="No active students in this class" />
             ) : (
@@ -222,7 +227,7 @@ export default function MyClassPage() {
                     <td>{s.admissionNumber ?? "—"}</td>
                     <td>{s.attendanceRate !== null ? `${s.attendanceRate}%` : "—"}</td>
                     <td>
-                      <Button size="sm" variant="outline" onClick={() => openStudent(s)}>View performance</Button>
+                      <Button size="sm" variant="outline" style={{ whiteSpace: "nowrap", overflowWrap: "normal", wordBreak: "normal" }} onClick={() => openStudent(s)}>View performance</Button>
                     </td>
                   </tr>
                 ))}
@@ -239,26 +244,22 @@ export default function MyClassPage() {
           <Alert tone="danger">{studentError}</Alert>
         ) : studentCard ? (
           <div style={{ display: "grid", gap: 16 }}>
-            <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))", gap: 12, minWidth: 0 }}>
               <Stat label="Attendance (all-time)" value={`${studentCard.attendance.rate}%`} hint={`${studentCard.attendance.present}/${studentCard.attendance.total} days present`} />
-              <Stat label="Term average" value={studentCard.reportCard?.average !== null && studentCard.reportCard?.average !== undefined ? `${Number(studentCard.reportCard.average).toFixed(1)}%` : "—"} />
-              <Stat label="Position" value={studentCard.reportCard?.position ?? "—"} />
+              <Stat label="Term average" value={studentCard.currentPerformance.average !== null ? `${studentCard.currentPerformance.average.toFixed(1)}%` : studentCard.reportCard?.average !== null && studentCard.reportCard?.average !== undefined ? `${Number(studentCard.reportCard.average).toFixed(1)}%` : "—"} />
+              <Stat label="Position" value={studentCard.currentPerformance.position ?? studentCard.reportCard?.position ?? "—"} />
             </div>
 
             {!studentCard.activeTerm ? (
               <Alert tone="info">No active term is set — ask an admin to activate one in Settings.</Alert>
-            ) : !studentCard.reportCard ? (
-              <Alert tone="info">
-                No report card yet for {studentCard.activeTerm.name} — an admin needs to collate this class&apos;s report cards first, from Results.
-              </Alert>
             ) : (
               <>
                 <div style={{ minWidth: 0, width: "100%" }}>
                   <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Subject scores — {studentCard.activeTerm.name}</div>
-                  {studentCard.reportCard.items.length > 0 ? (
+                  {(studentCard.currentPerformance.items.length > 0 || (studentCard.reportCard?.items.length ?? 0) > 0) ? (
                     <div style={{ overflowX: "auto", maxWidth: "100%" }}>
                       <Table headers={["Subject", "CA", "Exam", "Total", "Grade"]}>
-                        {studentCard.reportCard.items.map((i) => (
+                        {(studentCard.currentPerformance.items.length > 0 ? studentCard.currentPerformance.items : studentCard.reportCard?.items ?? []).map((i) => (
                           <tr key={i.id}>
                             <td>{i.subject.name}</td><td>{i.ca ?? "—"}</td><td>{i.exam ?? "—"}</td><td>{i.total ?? "—"}</td>
                             <td><span style={{ display: "inline-block", padding: "2px 10px", borderRadius: 999, fontWeight: 700, fontSize: 12.5, background: gradeBandColor(i.total, studentCard.gradingScale) ?? "var(--duga-chip-bg, #eee)" }}>{i.grade ?? "—"}</span></td>
@@ -268,10 +269,8 @@ export default function MyClassPage() {
                     </div>
                   ) : <EmptyState title="No subject scores yet" hint="Scores appear here once teachers enter them in My Subjects." />}
                 </div>
-                <Alert tone="info">Report-card comments, behavioral grades and submission are managed in Results.</Alert>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
                   <Button variant="ghost" onClick={() => setStudentTarget(null)}>Close</Button>
-                  <Link href="/portal/results" className="duga-btn duga-btn--outline duga-btn--sm">Open Results</Link>
                 </div>
               </>
             )}
