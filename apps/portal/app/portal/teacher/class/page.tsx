@@ -2,18 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { PageHeader, Card, Stat, Badge, Select, Alert, Spinner, EmptyState, Icon, Table, Button, Modal, Field, Input, Textarea, Tabs } from "@duga/ui";
+import { PageHeader, Card, Stat, Badge, Select, Alert, Spinner, EmptyState, Icon, Table, Button, Modal } from "@duga/ui";
 import { api } from "@/lib/client/api";
 import { BarChart } from "@/components/charts";
 import { useSection } from "@/components/SectionContext";
-import {
-  renderReportCardPreviewUrl,
-  type ReportCardPdfSchool,
-  type ReportCardPdfConfig,
-  type ReportCardPdfComponent,
-  type ReportCardPdfGradeBand,
-  type ReportSheetExtras,
-} from "@/lib/client/reportCardPdf";
+import { type ReportCardPdfSchool, type ReportCardPdfConfig, type ReportCardPdfComponent, type ReportCardPdfGradeBand, type ReportSheetExtras } from "@/lib/client/reportCardPdf";
 
 // A 6-step green -> red gradient keyed to a band's rank among the school's
 // configured grade bands — mirrors reportCardPdf.ts's own gradientColorForRank
@@ -101,6 +94,7 @@ interface ClassDashboard {
   subjects: SubjectPerf[];
   students: RosterStudent[];
   todayAttendanceRate: number | null;
+  classAverage: number | null;
 }
 
 export default function MyClassPage() {
@@ -114,177 +108,18 @@ export default function MyClassPage() {
   const [studentCard, setStudentCard] = useState<StudentCard | null>(null);
   const [studentLoading, setStudentLoading] = useState(false);
   const [studentError, setStudentError] = useState<string | null>(null);
-  const [remarkDraft, setRemarkDraft] = useState("");
-  const [traitsDraft, setTraitsDraft] = useState<Record<string, string>>({});
-  const [coCurricularDraft, setCoCurricularDraft] = useState<Record<string, string>>({});
-  const [formMasterNameDraft, setFormMasterNameDraft] = useState("");
-  const [principalCommentDraft, setPrincipalCommentDraft] = useState("");
-  const [principalNameDraft, setPrincipalNameDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [modalTab, setModalTab] = useState("performance");
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewing, setPreviewing] = useState(false);
-  const [submitBusy, setSubmitBusy] = useState(false);
-
-  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
-
-  // Renders the SAME PDF the student/parent ultimately sees (not a
-  // hand-rolled summary) using whatever grades/comments are currently
-  // drafted, so "Preview final draft" is a genuine preview of the real
-  // report card, not a stand-in for it.
-  async function openPreview() {
-    if (!studentCard?.reportCard || !studentCard.school || !studentCard.reportCardConfig) return;
-    setPreviewing(true);
-    try {
-      const url = await renderReportCardPreviewUrl(
-        studentCard.school,
-        studentCard.reportCardConfig,
-        {
-          student: { ...(() => { const [firstName, ...rest] = studentCard.student.name.split(" "); return { firstName: firstName ?? studentCard.student.name, lastName: rest.join(" ") }; })(), admissionNumber: studentCard.student.admissionNumber ?? undefined, photoUrl: studentCard.student.photoUrl, gender: studentCard.gender ?? null },
-          className: studentCard.classGroupName,
-          section: studentCard.section ?? studentCard.reportCard.sheet?.section ?? null,
-          sheet: studentCard.reportCard.sheet ?? null,
-          resultCaps: studentCard.resultCaps ?? null,
-          term: studentCard.activeTerm ? { name: studentCard.activeTerm.name, startDate: studentCard.activeTerm.startDate, endDate: studentCard.activeTerm.endDate } : null,
-          sessionName: studentCard.activeTerm?.sessionName ?? null,
-          average: studentCard.reportCard.average,
-          position: studentCard.reportCard.position,
-          classSize: studentCard.reportCard.classSize,
-          gpa: studentCard.reportCard.gpa,
-          items: studentCard.reportCard.items.map((i) => ({ ...i, subject: i.subject })),
-          psychomotor: traitsDraft,
-          coCurricular: coCurricularDraft,
-          attendanceRemark: studentCard.reportCard.attendanceRemark,
-          studentAge: studentCard.reportCard.studentAge,
-          schoolDaysOpened: studentCard.reportCard.schoolDaysOpened,
-          daysPresent: studentCard.reportCard.daysPresent,
-          daysRecorded: studentCard.reportCard.daysRecorded,
-          feesOwed: studentCard.reportCard.feesOwed !== null && studentCard.reportCard.feesOwed !== undefined ? Number(studentCard.reportCard.feesOwed) : null,
-          nextTermFees: studentCard.reportCard.nextTermFees !== null && studentCard.reportCard.nextTermFees !== undefined ? Number(studentCard.reportCard.nextTermFees) : null,
-          feesPayableBy: studentCard.reportCard.feesPayableBy,
-          remark: remarkDraft || studentCard.reportCard.remark,
-          formMasterName: formMasterNameDraft || studentCard.reportCard.formMasterName,
-          principalComment: principalCommentDraft || studentCard.reportCard.principalComment,
-          principalName: principalNameDraft || studentCard.reportCard.principalName,
-        },
-        studentCard.components,
-        studentCard.gradingScale,
-      );
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(url);
-    } catch (e) {
-      alert((e as Error).message);
-    } finally {
-      setPreviewing(false);
-    }
-  }
-
-  function closePreview() {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(null);
-  }
-
   async function openStudent(s: RosterStudent) {
     setStudentTarget(s);
     setStudentCard(null);
     setStudentError(null);
     setStudentLoading(true);
-    setModalTab("performance");
-    closePreview();
     try {
       const d = await api<StudentCard>("teacher/studentCard", { query: { studentId: s.id } });
       setStudentCard(d);
-      setRemarkDraft(d.reportCard?.remark ?? "");
-      setTraitsDraft(d.reportCard?.psychomotor ?? {});
-      setCoCurricularDraft(d.reportCard?.coCurricular ?? {});
-      setFormMasterNameDraft(d.reportCard?.formMasterName ?? "");
-      setPrincipalCommentDraft(d.reportCard?.principalComment ?? "");
-      setPrincipalNameDraft(d.reportCard?.principalName ?? "");
     } catch (e) {
       setStudentError((e as Error).message);
     } finally {
       setStudentLoading(false);
-    }
-  }
-
-  async function submitToAdmin() {
-    if (!studentCard?.reportCard) return;
-    setSubmitBusy(true);
-    try {
-      await api(`results/${studentCard.reportCard.id}/submitToAdmin`, { method: "POST" });
-      const now = new Date().toISOString();
-      setStudentCard((c) => (c && c.reportCard ? { ...c, reportCard: { ...c.reportCard, teacherSubmittedAt: now } } : c));
-    } catch (e) {
-      alert((e as Error).message);
-    } finally {
-      setSubmitBusy(false);
-    }
-  }
-
-  async function saveStudentDetails() {
-    if (!studentCard?.reportCard) return;
-    setSaving(true);
-    try {
-      await api(`results/${studentCard.reportCard.id}/updateDetails`, {
-        method: "POST",
-        body: {
-          remark: remarkDraft,
-          psychomotor: traitsDraft,
-          coCurricular: coCurricularDraft,
-          formMasterName: formMasterNameDraft,
-          principalComment: principalCommentDraft,
-          principalName: principalNameDraft,
-        },
-      });
-      setStudentCard((c) =>
-        c
-          ? {
-              ...c,
-              reportCard: c.reportCard
-                ? {
-                    ...c.reportCard,
-                    remark: remarkDraft,
-                    psychomotor: traitsDraft,
-                    coCurricular: coCurricularDraft,
-                    formMasterName: formMasterNameDraft,
-                    principalComment: principalCommentDraft,
-                    principalName: principalNameDraft,
-                  }
-                : null,
-            }
-          : c,
-      );
-    } catch (e) {
-      alert((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function draftWeaknessAwareRemark() {
-    if (!studentCard) return;
-    const items = studentCard.reportCard?.items ?? [];
-    const weak = [...items].filter((i) => i.total !== null).sort((a, b) => (a.total ?? 0) - (b.total ?? 0)).slice(0, 2);
-    const focus = weak.length
-      ? `Weakest subjects this term: ${weak.map((i) => `${i.subject.name} (${i.total}%)`).join(", ")}. Gently name the specific weak area(s) and suggest one concrete thing to work on, alongside genuine praise for strengths.`
-      : undefined;
-    setAiBusy(true);
-    try {
-      const d = await api<{ reply: string }>("ai/remark", {
-        method: "POST",
-        body: {
-          studentName: studentCard.student.name,
-          average: studentCard.reportCard?.average ?? undefined,
-          className: data?.classes.find((c) => c.id === classGroupId)?.name,
-          focus,
-        },
-      });
-      setRemarkDraft(d.reply);
-    } catch (e) {
-      alert((e as Error).message);
-    } finally {
-      setAiBusy(false);
     }
   }
 
@@ -307,9 +142,8 @@ export default function MyClassPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section]);
 
-  const overallAverage = data && data.subjects.length > 0
-    ? Math.round(data.subjects.reduce((a, s) => a + s.value, 0) / data.subjects.length)
-    : null;
+  const overallAverage = data?.classAverage ?? null;
+  const scoredSubjects = data?.subjects.filter((subject) => subject.count > 0) ?? [];
 
   return (
     <div>
@@ -352,18 +186,18 @@ export default function MyClassPage() {
             </Card>
 
             <Card title="Performance by subject">
-              {data.subjects.length === 0 ? (
-                <EmptyState title="No published results yet" hint="Subject averages appear once report cards are published for this class." />
+              {scoredSubjects.length === 0 ? (
+                <EmptyState title="No scores entered yet" hint="Class performance appears as subject teachers save scores in My Subjects." />
               ) : (
-                <BarChart points={data.subjects.map((s) => ({ label: s.name, value: s.value }))} color="var(--duga-primary)" format={(v) => `${v}%`} />
+                <BarChart points={scoredSubjects.map((s) => ({ label: s.name, value: s.value }))} color="var(--duga-primary)" format={(v) => `${v}%`} />
               )}
             </Card>
           </div>
 
-          {data.subjects.length > 0 && (
+          {scoredSubjects.length > 0 && (
             <Card title="Subject breakdown" style={{ marginTop: 18 }}>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 240px), 1fr))", gap: 12 }}>
-                {data.subjects.map((s) => (
+                {scoredSubjects.map((s) => (
                   <div key={s.name} style={{ border: "1px solid var(--duga-border)", borderRadius: 10, padding: "10px 12px" }}>
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>{s.name}</div>
                     <div style={{ fontSize: 12, color: "var(--duga-muted)", marginTop: 2 }}>{s.teacherName}</div>
@@ -419,137 +253,26 @@ export default function MyClassPage() {
               </Alert>
             ) : (
               <>
-                <Tabs
-                  tabs={[
-                    { id: "performance", label: "Performance" },
-                    { id: "report", label: "Report card" },
-                  ]}
-                  value={modalTab}
-                  onChange={setModalTab}
-                />
-
-                {modalTab === "performance" ? (
-                  studentCard.reportCard.items.length > 0 ? (
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Subject scores — {studentCard.activeTerm.name}</div>
+                <div style={{ minWidth: 0, width: "100%" }}>
+                  <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Subject scores — {studentCard.activeTerm.name}</div>
+                  {studentCard.reportCard.items.length > 0 ? (
+                    <div style={{ overflowX: "auto", maxWidth: "100%" }}>
                       <Table headers={["Subject", "CA", "Exam", "Total", "Grade"]}>
                         {studentCard.reportCard.items.map((i) => (
                           <tr key={i.id}>
-                            <td>{i.subject.name}</td>
-                            <td>{i.ca ?? "—"}</td>
-                            <td>{i.exam ?? "—"}</td>
-                            <td>{i.total ?? "—"}</td>
-                            <td>
-                              <span style={{ display: "inline-block", padding: "2px 10px", borderRadius: 999, fontWeight: 700, fontSize: 12.5, background: gradeBandColor(i.total, studentCard.gradingScale) ?? "var(--duga-chip-bg, #eee)" }}>
-                                {i.grade ?? "—"}
-                              </span>
-                            </td>
+                            <td>{i.subject.name}</td><td>{i.ca ?? "—"}</td><td>{i.exam ?? "—"}</td><td>{i.total ?? "—"}</td>
+                            <td><span style={{ display: "inline-block", padding: "2px 10px", borderRadius: 999, fontWeight: 700, fontSize: 12.5, background: gradeBandColor(i.total, studentCard.gradingScale) ?? "var(--duga-chip-bg, #eee)" }}>{i.grade ?? "—"}</span></td>
                           </tr>
                         ))}
                       </Table>
                     </div>
-                  ) : (
-                    <EmptyState title="No subject scores yet" hint="Scores appear here once subject teachers enter and submit them." />
-                  )
-                ) : (
-                  <div style={{ display: "grid", gap: 16 }}>
-                    {studentCard.reportCard.teacherSubmittedAt && (
-                      <Alert tone="info">
-                        Submitted to admin on {new Date(studentCard.reportCard.teacherSubmittedAt).toLocaleString()} — you can keep editing and re-submit any time.
-                      </Alert>
-                    )}
-
-                    {Object.keys(coCurricularDraft).length > 0 && (
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Psychomotor &amp; affective domain</div>
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 160px), 1fr))", gap: 10 }}>
-                          {Object.keys(coCurricularDraft).map((trait) => (
-                            <Field key={trait} label={trait}>
-                              <Select value={coCurricularDraft[trait] ?? ""} onChange={(e) => setCoCurricularDraft((t) => ({ ...t, [trait]: e.target.value }))}>
-                                <option value="">—</option>
-                                {["A", "B", "C", "D", "E"].map((g) => <option key={g} value={g}>{g}</option>)}
-                              </Select>
-                            </Field>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {Object.keys(traitsDraft).length > 0 && (
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Behavioral grades</div>
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 160px), 1fr))", gap: 10 }}>
-                          {Object.keys(traitsDraft).map((trait) => (
-                            <Field key={trait} label={trait}>
-                              <Select value={traitsDraft[trait] ?? ""} onChange={(e) => setTraitsDraft((t) => ({ ...t, [trait]: e.target.value }))}>
-                                <option value="">—</option>
-                                {["A", "B", "C", "D", "E"].map((g) => <option key={g} value={g}>{g}</option>)}
-                              </Select>
-                            </Field>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 6 }}>
-                        <label style={{ fontSize: 12.5, fontWeight: 600 }}>Class teacher&apos;s comment</label>
-                        <Button type="button" variant="outline" size="sm" loading={aiBusy} onClick={draftWeaknessAwareRemark}>
-                          <Icon name="notes" size={14} /> Draft with AI
-                        </Button>
-                      </div>
-                      <Textarea rows={4} value={remarkDraft} onChange={(e) => setRemarkDraft(e.target.value)} placeholder="e.g. A hardworking pupil who participates well in class..." />
-                    </div>
-
-                    <Field label="Form master's name" hint="Printed under your comment on the report card.">
-                      <Input value={formMasterNameDraft} onChange={(e) => setFormMasterNameDraft(e.target.value)} placeholder="e.g. Mrs. Grace Adebayo" />
-                    </Field>
-
-                    <div>
-                      <label style={{ fontSize: 12.5, fontWeight: 600, display: "block", marginBottom: 6 }}>Principal&apos;s comment</label>
-                      <Textarea rows={3} value={principalCommentDraft} onChange={(e) => setPrincipalCommentDraft(e.target.value)} placeholder="Only fill this in if the principal has given you their comment to add." />
-                    </div>
-
-                    <Field label="Principal's name">
-                      <Input value={principalNameDraft} onChange={(e) => setPrincipalNameDraft(e.target.value)} placeholder="e.g. Mr. Emmanuel Okafor" />
-                    </Field>
-
-                    <div>
-                      <Button type="button" variant="outline" size="sm" loading={previewing} onClick={previewUrl ? closePreview : openPreview}>
-                        {previewUrl ? "Hide preview" : "Preview final draft"}
-                      </Button>
-                      {!studentCard.school && <span style={{ marginLeft: 8, fontSize: 12, color: "var(--duga-muted)" }}>Report card settings still loading…</span>}
-                    </div>
-
-                    {previewUrl && (
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 12.5, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--duga-muted)", marginBottom: 8 }}>
-                          This is exactly what the student/parent will see once published
-                        </div>
-                        <div className="rc-sheet-view">
-                          <a href={previewUrl} target="_blank" rel="noopener noreferrer" title="Open full size">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={previewUrl} alt="Report sheet preview" />
-                          </a>
-                        </div>
-                      </div>
-                    )}
-
-                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, flexWrap: "wrap" }}>
-                      <Button variant="ghost" onClick={() => setStudentTarget(null)}>Close</Button>
-                      <Button variant="outline" loading={saving} onClick={saveStudentDetails}>Save</Button>
-                      <Button loading={submitBusy} onClick={submitToAdmin}>
-                        {studentCard.reportCard.teacherSubmittedAt ? "Re-submit to admin" : "Submit to admin"}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {modalTab === "performance" && (
-                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <Button variant="ghost" onClick={() => setStudentTarget(null)}>Close</Button>
-                  </div>
-                )}
+                  ) : <EmptyState title="No subject scores yet" hint="Scores appear here once teachers enter them in My Subjects." />}
+                </div>
+                <Alert tone="info">Report-card comments, behavioral grades and submission are managed in Results.</Alert>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                  <Button variant="ghost" onClick={() => setStudentTarget(null)}>Close</Button>
+                  <Link href="/portal/results" className="duga-btn duga-btn--outline duga-btn--sm">Open Results</Link>
+                </div>
               </>
             )}
           </div>

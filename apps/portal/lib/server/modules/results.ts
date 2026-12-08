@@ -353,7 +353,7 @@ export const resultsModule: Module = {
     // across every term ever would be misleading regardless.
     const terms = await prisma.term.findMany({ where: { schoolId }, include: { session: true }, orderBy: [{ session: { createdAt: "desc" } }, { termNumber: "asc" }] });
     const activeTermId = (terms.find((t) => t.status === "ACTIVE") ?? terms[0])?.id;
-    const [reportCards, classSubjects] = await Promise.all([
+    const [reportCards, classSubjects, classes] = await Promise.all([
       prisma.reportCard.findMany({
         where: { schoolId, ...(section ? { classGroup: { level: { section } } } : {}) },
         include: { term: { include: { session: true } }, student: { select: { id: true, photoUrl: true, admissionNumber: true, gender: true, user: { select: { firstName: true, lastName: true } } } }, classGroup: { include: { level: true } }, items: { include: { subject: true }, orderBy: { position: "asc" } } },
@@ -363,6 +363,11 @@ export const resultsModule: Module = {
       prisma.classSubject.findMany({
         where: { schoolId, ...(section ? { classGroup: { level: { section } } } : {}) },
         include: { subject: true, classGroup: { include: { level: true, students: { where: { schoolId, status: "ACTIVE" }, select: { id: true } } } } },
+      }),
+      prisma.classGroup.findMany({
+        where: { schoolId, ...(section ? { level: { section } } : {}) },
+        include: { level: { select: { name: true, section: true } } },
+        orderBy: [{ level: { name: "asc" } }, { name: "asc" }],
       }),
     ]);
     const submissions = await submissionSummary(schoolId, classSubjects, activeTermId);
@@ -377,6 +382,7 @@ export const resultsModule: Module = {
       role,
       reportCards: applySignatories(await attachSheetExtras(schoolId, reportCards.map((rc) => ({ ...rc, gpa: gpaOf(rc.items) }))), signatories),
       classSubjects,
+      classes: classes.map((group) => ({ id: group.id, name: `${group.level.name} ${group.name}`, section: group.level.section })),
       config,
       submissions,
       school,
@@ -506,18 +512,25 @@ export const resultsModule: Module = {
       const coCurricular = ctx.body.coCurricular && typeof ctx.body.coCurricular === "object" ? ctx.body.coCurricular : undefined;
       const updated = await prisma.reportCard.update({
         where: { id: card.id },
-        data: {
-          psychomotor,
-          coCurricular,
-          attendanceRemark: str(ctx.body.attendanceRemark),
-          remark: str(ctx.body.remark),
-          principalComment: str(ctx.body.principalComment),
-          // These are auto-computed at collation time but stay editable so an
-          // admin can correct them (e.g. a manual fee waiver, a corrected DOB).
-          feesOwed: num(ctx.body.feesOwed),
-          nextTermFees: num(ctx.body.nextTermFees),
-          feesPayableBy: str(ctx.body.feesPayableBy) ? new Date(String(ctx.body.feesPayableBy)) : undefined,
-        },
+        data: role === "TEACHER"
+          ? {
+              psychomotor,
+              coCurricular,
+              attendanceRemark: str(ctx.body.attendanceRemark),
+              remark: str(ctx.body.remark),
+            }
+          : {
+              psychomotor,
+              coCurricular,
+              attendanceRemark: str(ctx.body.attendanceRemark),
+              remark: str(ctx.body.remark),
+              principalComment: str(ctx.body.principalComment),
+              // These are auto-computed at collation time but stay editable so an
+              // admin can correct them (e.g. a manual fee waiver, a corrected DOB).
+              feesOwed: num(ctx.body.feesOwed),
+              nextTermFees: num(ctx.body.nextTermFees),
+              feesPayableBy: str(ctx.body.feesPayableBy) ? new Date(String(ctx.body.feesPayableBy)) : undefined,
+            },
       });
       await logAudit({ schoolId: ctx.session.user.schoolId, userId: ctx.session.user.id, action: "results.detailsUpdated", entityType: "ReportCard", entityId: card.id });
       return updated;

@@ -103,6 +103,7 @@ interface TeacherClassSubject {
 }
 
 interface TermOption { id: string; name: string; termNumber: number; status: string; session: { name: string } }
+interface ResultClassOption { id: string; name: string; section: string }
 
 interface SubStatus {
   entered: number;
@@ -201,6 +202,7 @@ export default function ResultsPage() {
   const [cards, setCards] = useState<ReportCard[]>([]);
   const [classSubjects, setClassSubjects] = useState<TeacherClassSubject[]>([]);
   const [terms, setTerms] = useState<TermOption[]>([]);
+  const [resultClasses, setResultClasses] = useState<ResultClassOption[]>([]);
   const [activeTermId, setActiveTermId] = useState<string>("");
   const [submissions, setSubmissions] = useState<Record<string, SubStatus>>({});
   const [config, setConfig] = useState<ResultConfig | null>(null);
@@ -214,6 +216,9 @@ export default function ResultsPage() {
   const [remarkNotice, setRemarkNotice] = useState<string | null>(null);
   const [printClassId, setPrintClassId] = useState("");
   const [printTermId, setPrintTermId] = useState("");
+  const [collateClassId, setCollateClassId] = useState("");
+  const [collateTermId, setCollateTermId] = useState("");
+  const [collating, setCollating] = useState(false);
   const { section } = useSection();
 
   // Report card details editor: behavioral grades, Form Master's/Principal's
@@ -229,6 +234,7 @@ export default function ResultsPage() {
     feesPayableBy: string;
   }>({ psychomotor: {}, coCurricular: {}, remark: "", principalComment: "", feesOwed: "", nextTermFees: "", feesPayableBy: "" });
   const [detailsSaving, setDetailsSaving] = useState(false);
+  const [submittingCardId, setSubmittingCardId] = useState<string | null>(null);
 
   // Admin: mark all draft report cards ready (flag to show publish buttons)
   const [configOpen, setConfigOpen] = useState(false);
@@ -553,10 +559,12 @@ export default function ResultsPage() {
         psychomotor: detailsForm.psychomotor,
         coCurricular: detailsForm.coCurricular,
         remark: detailsForm.remark,
-        principalComment: detailsForm.principalComment,
-        feesOwed: detailsForm.feesOwed === "" ? undefined : Number(detailsForm.feesOwed),
-        nextTermFees: detailsForm.nextTermFees === "" ? undefined : Number(detailsForm.nextTermFees),
-        feesPayableBy: detailsForm.feesPayableBy || undefined,
+        ...(role === "TEACHER" ? {} : {
+          principalComment: detailsForm.principalComment,
+          feesOwed: detailsForm.feesOwed === "" ? undefined : Number(detailsForm.feesOwed),
+          nextTermFees: detailsForm.nextTermFees === "" ? undefined : Number(detailsForm.nextTermFees),
+          feesPayableBy: detailsForm.feesPayableBy || undefined,
+        }),
       };
       await api(`results/${detailsTarget.id}/updateDetails`, { method: "POST", body });
       setCards((old) => old.map((card) => (card.id === detailsTarget.id ? { ...card, ...body } : card)));
@@ -566,6 +574,39 @@ export default function ResultsPage() {
     } finally {
       setDetailsSaving(false);
     }
+  }
+
+  async function submitCardToAdmin(rc: ReportCard) {
+    setSubmittingCardId(rc.id);
+    try {
+      const result = await api<{ teacherSubmittedAt?: string }>(`results/${rc.id}/submitToAdmin`, { method: "POST" });
+      const submittedAt = result.teacherSubmittedAt ?? new Date().toISOString();
+      setCards((old) => old.map((card) => card.id === rc.id ? { ...card, teacherSubmittedAt: submittedAt } : card));
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setSubmittingCardId(null);
+    }
+  }
+
+  function downloadClassResultsCsv(className: string, rows: ReportCard[]) {
+    const subjects = Array.from(new Set(rows.flatMap((rc) => rc.items?.map((item) => item.subject.name) ?? []))).sort((a, b) => a.localeCompare(b));
+    const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const header = ["School class", "Term", "Student", "Admission number", "Average (%)", "Position", ...subjects.flatMap((name) => [`${name} score`, `${name} grade`])];
+    const lines = [header, ...rows.map((rc) => {
+      const scoreBySubject = new Map((rc.items ?? []).map((item) => [item.subject.name, item]));
+      return [className, rc.term?.name ?? "", `${rc.student.user.firstName} ${rc.student.user.lastName}`, rc.student.admissionNumber ?? "", rc.average ?? "", rc.position ?? "", ...subjects.flatMap((name) => {
+        const item = scoreBySubject.get(name);
+        return [item?.total ?? "", item?.grade ?? ""];
+      })];
+    })].map((line) => line.map(quote).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF", lines], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${className.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "")}-results.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   async function draftRemark(rc: ReportCard) {
@@ -637,6 +678,7 @@ export default function ResultsPage() {
       role: string;
       reportCards?: ReportCard[];
       classSubjects?: TeacherClassSubject[];
+      classes?: ResultClassOption[];
       terms?: TermOption[];
       activeTermId?: string;
       config?: ResultConfig;
@@ -649,8 +691,11 @@ export default function ResultsPage() {
         setRole(d.role);
         setCards(d.reportCards ?? []);
         setClassSubjects(d.classSubjects ?? []);
+        setResultClasses(d.classes ?? []);
         setTerms(d.terms ?? []);
         setActiveTermId(d.activeTermId ?? "");
+        setCollateClassId((current) => current || d.classes?.[0]?.id || "");
+        setCollateTermId((current) => current || d.activeTermId || d.terms?.[0]?.id || "");
         setConfig(d.config ?? null);
         setSubmissions(d.submissions ?? {});
         setSchool(d.school ?? null);
@@ -838,6 +883,20 @@ export default function ResultsPage() {
       loadData();
     } catch (e) {
       alert((e as Error).message);
+    }
+  }
+
+  async function collateClassResults() {
+    if (!collateClassId || !collateTermId) return alert("Choose a class and term first.");
+    setCollating(true);
+    try {
+      const result = await api<{ count: number }>("results/collate", { method: "POST", body: { classGroupId: collateClassId, termId: collateTermId } });
+      setRankMsg(`${result.count} report cards prepared. Teachers can now complete class comments in Results.`);
+      await loadData();
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setCollating(false);
     }
   }
 
@@ -1175,6 +1234,30 @@ export default function ResultsPage() {
         </Card>
       )}
 
+      {(role === "ADMIN" || role === "OWNER") && (
+        <Card title="Prepare class report cards" style={{ marginBottom: 24 }}>
+          <p style={{ marginTop: 0, color: "var(--duga-muted)" }}>
+            Collate the saved subject scores for a class and term. This creates or refreshes draft report cards for the class teacher to complete and submit for review.
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 12, alignItems: "end" }}>
+            <Field label="Class">
+              <Select value={collateClassId} onChange={(event) => setCollateClassId(event.target.value)}>
+                {resultClasses.map((group) => <option key={group.id} value={group.id}>{group.name} · {group.section}</option>)}
+              </Select>
+            </Field>
+            <Field label="Term">
+              <Select value={collateTermId} onChange={(event) => setCollateTermId(event.target.value)}>
+                {terms.map((term) => <option key={term.id} value={term.id}>{term.name} · {term.session.name}</option>)}
+              </Select>
+            </Field>
+            <Button variant="accent" loading={collating} disabled={!resultClasses.length || !terms.length} onClick={collateClassResults}>
+              Prepare / refresh class results
+            </Button>
+          </div>
+          {rankMsg && <Alert tone="info">{rankMsg}</Alert>}
+        </Card>
+      )}
+
       {/* Students / parents */}
       {role === "STUDENT" || role === "PARENT" ? (
         cards.length === 0 ? (
@@ -1230,7 +1313,7 @@ export default function ResultsPage() {
         )
       ) : cards.length === 0 ? (
         role === "TEACHER" ? null : (
-          <EmptyState title="No report cards published yet" hint="Publish students’ results when they are ready." />
+          <EmptyState title="No report cards prepared yet" hint="Choose a class and term above, then prepare the class results for review." />
         )
       ) : (
         <Card title={role === "TEACHER" ? "My class's results — every student, every term" : undefined}>
@@ -1263,6 +1346,13 @@ export default function ResultsPage() {
                     {publishedCount}/{rows.length} published
                   </Badge>
                 </summary>
+                {(role === "ADMIN" || role === "OWNER") && (
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+                    <Button size="sm" variant="outline" onClick={() => downloadClassResultsCsv(className, rows)}>
+                      Download class results (CSV)
+                    </Button>
+                  </div>
+                )}
                 <div style={{ marginTop: 8 }}>
                   <Table headers={["Student", "Term", "Average", "Position", "Status", ""]}>
                     {rows.map((rc) => (
@@ -1283,8 +1373,13 @@ export default function ResultsPage() {
                             {!rc.isPublished && (role === "ADMIN" || role === "OWNER") && rc.termId && (
                               <Button size="sm" variant="accent" onClick={() => publishStudent(rc)}>Publish</Button>
                             )}
-                            {(role === "TEACHER" || role === "ADMIN" || role === "OWNER") && <Button size="sm" variant="ghost" onClick={() => openDetails(rc)}>Comments &amp; fees</Button>}
+                            {(role === "TEACHER" || role === "ADMIN" || role === "OWNER") && <Button size="sm" variant="ghost" onClick={() => openDetails(rc)}>{role === "TEACHER" ? "Class report details" : "Comments & fees"}</Button>}
                             {(role === "TEACHER" || role === "ADMIN" || role === "OWNER") && <Button size="sm" variant="outline" onClick={() => draftRemark(rc)}>Draft remark</Button>}
+                            {role === "TEACHER" && (
+                              <Button size="sm" variant="accent" loading={submittingCardId === rc.id} onClick={() => submitCardToAdmin(rc)}>
+                                {rc.teacherSubmittedAt ? "Re-submit to admin" : "Submit to admin"}
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1437,7 +1532,7 @@ export default function ResultsPage() {
         <Modal
           open
           onClose={() => setDetailsTarget(null)}
-          title={`Comments & fees — ${detailsTarget.student.user.firstName} ${detailsTarget.student.user.lastName}`}
+          title={`${role === "TEACHER" ? "Class teacher details" : "Comments & fees"} — ${detailsTarget.student.user.firstName} ${detailsTarget.student.user.lastName}`}
           wide
           footer={
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
@@ -1490,26 +1585,28 @@ export default function ResultsPage() {
               <Button variant="outline" size="sm" onClick={draftClassTeacherComment}>Draft</Button>
             </div>
           </Field>
-          <Field
-            label={`${detailsTarget.principalDesignation || "Principal"}'s Comment`}
-            hint={detailsTarget.principalName ? `Signed by ${detailsTarget.principalName}.` : "Add a principal designation and signature on Profile."}
-          >
-            <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-              <Textarea rows={2} value={detailsForm.principalComment} onChange={(e) => setDetailsForm({ ...detailsForm, principalComment: e.target.value })} style={{ flexGrow: 1 }} />
-              <Button variant="outline" size="sm" onClick={draftPrincipalComment}>Draft</Button>
+          {role !== "TEACHER" && <>
+            <Field
+              label={`${detailsTarget.principalDesignation || "Principal"}'s Comment`}
+              hint={detailsTarget.principalName ? `Signed by ${detailsTarget.principalName}.` : "Add a principal designation and signature on Profile."}
+            >
+              <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <Textarea rows={2} value={detailsForm.principalComment} onChange={(e) => setDetailsForm({ ...detailsForm, principalComment: e.target.value })} style={{ flexGrow: 1 }} />
+                <Button variant="outline" size="sm" onClick={draftPrincipalComment}>Draft</Button>
+              </div>
+            </Field>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 10 }}>
+              <Field label="Fees owed (₦)" hint="Auto-computed from this term's invoice; override if needed.">
+                <Input type="number" min={0} value={detailsForm.feesOwed} onChange={(e) => setDetailsForm({ ...detailsForm, feesOwed: e.target.value })} />
+              </Field>
+              <Field label="Next term's fees (₦)" hint="Auto-computed from next term's fee structure.">
+                <Input type="number" min={0} value={detailsForm.nextTermFees} onChange={(e) => setDetailsForm({ ...detailsForm, nextTermFees: e.target.value })} />
+              </Field>
+              <Field label="Resumption date" hint="Printed on the report sheet (also the fees due date). Filled in automatically from the next term's start date.">
+                <Input type="date" value={detailsForm.feesPayableBy} onChange={(e) => setDetailsForm({ ...detailsForm, feesPayableBy: e.target.value })} />
+              </Field>
             </div>
-          </Field>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 10 }}>
-            <Field label="Fees owed (₦)" hint="Auto-computed from this term's invoice; override if needed.">
-              <Input type="number" min={0} value={detailsForm.feesOwed} onChange={(e) => setDetailsForm({ ...detailsForm, feesOwed: e.target.value })} />
-            </Field>
-            <Field label="Next term's fees (₦)" hint="Auto-computed from next term's fee structure.">
-              <Input type="number" min={0} value={detailsForm.nextTermFees} onChange={(e) => setDetailsForm({ ...detailsForm, nextTermFees: e.target.value })} />
-            </Field>
-            <Field label="Resumption date" hint="Printed on the report sheet (also the fees due date). Filled in automatically from the next term's start date.">
-              <Input type="date" value={detailsForm.feesPayableBy} onChange={(e) => setDetailsForm({ ...detailsForm, feesPayableBy: e.target.value })} />
-            </Field>
-          </div>
+          </>}
         </Modal>
       )}
     </div>

@@ -262,16 +262,25 @@ export const teacherModule: Module = {
         value: b.total === 0 ? 0 : Math.round((b.present / b.total) * 100),
       }));
 
-      // Per-subject average across every subject taught to this class,
-      // whoever teaches it — this is the whole point of the class-teacher
-      // view: seeing how the class does outside the subject(s) this teacher
-      // personally handles.
-      const items = classSubjects.length
-        ? await prisma.reportCardItem.findMany({
-            where: { classSubjectId: { in: classSubjects.map((cs) => cs.id) }, reportCard: { schoolId, isPublished: true } },
-            select: { total: true, classSubjectId: true },
+      // Use active-term score entry so class teachers can see performance
+      // while results are still drafts. Published report cards are only a
+      // fallback for schools that have no active-term score rows yet.
+      const activeTerm = await prisma.term.findFirst({ where: { schoolId, status: "ACTIVE" }, select: { id: true } });
+      const activeScores = activeTerm && classSubjects.length && studentIds.length
+        ? await prisma.subjectScore.findMany({
+            where: { schoolId, termId: activeTerm.id, classSubjectId: { in: classSubjects.map((cs) => cs.id) }, studentId: { in: studentIds } },
+            select: { classSubjectId: true, scores: true, total: true },
           })
         : [];
+      const enteredScores = activeScores.filter((row) => row.scores && typeof row.scores === "object" && Object.values(row.scores as Record<string, unknown>).some((score) => typeof score === "number" && Number.isFinite(score)));
+      const items = enteredScores.length
+        ? enteredScores.map((row) => ({ classSubjectId: row.classSubjectId, total: row.total }))
+        : activeTerm && classSubjects.length
+          ? await prisma.reportCardItem.findMany({
+              where: { classSubjectId: { in: classSubjects.map((cs) => cs.id) }, reportCard: { schoolId, termId: activeTerm.id, isPublished: true } },
+              select: { total: true, classSubjectId: true },
+            })
+          : [];
       const bySubject = new Map<string, { total: number; count: number; pass: number; teacherName: string }>();
       for (const cs of classSubjects) {
         bySubject.set(cs.id, {
@@ -298,6 +307,10 @@ export const teacherModule: Module = {
           count: e.count,
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
+      const scoredSubjects = subjects.filter((subject) => subject.count > 0);
+      const classAverage = scoredSubjects.length
+        ? Math.round(scoredSubjects.reduce((sum, subject) => sum + subject.value * subject.count, 0) / scoredSubjects.reduce((sum, subject) => sum + subject.count, 0))
+        : null;
 
       const lastAttendance = attendance[attendance.length - 1];
 
@@ -331,6 +344,7 @@ export const teacherModule: Module = {
         studentCount: studentIds.length,
         attendance,
         subjects,
+        classAverage,
         students,
         todayAttendanceRate: lastAttendance?.value ?? null,
       };
