@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { PageHeader, Card, Badge, Table, Alert, Spinner, EmptyState, Button, Field, Select, Input, Textarea, Modal, ProgressBar, Icon } from "@duga/ui";
 import { api } from "@/lib/client/api";
-import { parseCsv } from "@/lib/client/csv";
 import { useSection } from "@/components/SectionContext";
 import "./results-responsive.css";
 import {
@@ -266,8 +265,6 @@ export default function ResultsPage() {
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const lastSavedSheet = useRef<EntrySheet | null>(null);
 
-  const scoreFileInput = useRef<HTMLInputElement>(null);
-
   async function persistScores(snapshot: EntrySheet, rows: Array<{ studentId: string; scores: EntryRow["scores"]; teacherRemark?: string }>, patch = false) {
     const response = await api<{ progress: SubStatus; skipped: string[] }>("results/saveScores", {
       method: "POST", loading: false,
@@ -319,10 +316,6 @@ export default function ResultsPage() {
     }
   }
 
-  function scoreFileHeader(snapshot: EntrySheet) {
-    return ["Student ID", "Admission number", "Student name", ...snapshot.config.components.map((c) => c.name), ...(snapshot.showTeacherRemarks ? ["Teacher remark"] : [])];
-  }
-
   function downloadScoreFile(snapshot: EntrySheet) {
     const encode = (value: string | number | null | undefined) => {
       const text = String(value ?? "");
@@ -331,7 +324,7 @@ export default function ResultsPage() {
     };
     const rows = [
       ["School score sheet v1", snapshot.classSubject.id, snapshot.termId, snapshot.classSubject.subject, snapshot.classSubject.class],
-      scoreFileHeader(snapshot),
+      ["Student ID", "Admission number", "Student name", ...snapshot.config.components.map((component) => component.name), ...(snapshot.showTeacherRemarks ? ["Teacher remark"] : [])],
       ...snapshot.rows.map((row) => [row.studentId, row.admissionNumber, row.name, ...snapshot.config.components.map(() => ""), ...(snapshot.showTeacherRemarks ? [""] : [])]),
     ];
     const url = URL.createObjectURL(new Blob(["\uFEFF", rows.map((row) => row.map(encode).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
@@ -342,53 +335,6 @@ export default function ResultsPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async function uploadScoreFile(file: File, snapshot: EntrySheet) {
-    await changeEntrySheet(async () => {
-      if (file.size > 2_000_000) throw new Error("The score sheet must be under 2 MB.");
-      const [identity, header, ...records] = parseCsv(await file.text());
-      const expected = scoreFileHeader(snapshot);
-      if (identity?.[0] !== "School score sheet v1" || identity[1] !== snapshot.classSubject.id || identity[2] !== snapshot.termId ||
-          header?.length !== expected.length || expected.some((name, index) => header[index] !== name)) {
-        throw new Error("This CSV does not match the open class, subject, term or score columns. Download a fresh sheet.");
-      }
-      const roster = new Map(snapshot.rows.map((row) => [row.studentId, row]));
-      const seen = new Set<string>();
-      const rows = records.flatMap(([id, , , ...cells], index) => {
-        const student = id && roster.get(id);
-        if (!id || !student || seen.has(id)) throw new Error("Invalid or repeated student on CSV row " + (index + 3) + ".");
-        seen.add(id);
-        if (role === "TEACHER" && student.blocked) return [];
-        const scores: EntryRow["scores"] = {};
-        snapshot.config.components.forEach((component, column) => {
-          const cell = cells[column];
-          if (!cell || snapshot.lockedComponents.includes(component.name)) return;
-          const score = Number(cell);
-          if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(cell) || !Number.isFinite(score) || score > component.max) {
-            throw new Error(student.name + " — " + component.name + " must be between 0 and " + component.max + ".");
-          }
-          scores[component.name] = score;
-        });
-        const teacherRemark = snapshot.showTeacherRemarks ? cells[snapshot.config.components.length]?.trim() || undefined : undefined;
-        if (teacherRemark && teacherRemark.length > 500) throw new Error(student.name + " — remark must be 500 characters or fewer.");
-        return Object.keys(scores).length || teacherRemark ? [{ studentId: id, scores, teacherRemark }] : [];
-      });
-      if (!rows.length) throw new Error("There are no editable scores to upload.");
-      const result = await persistScores(snapshot, rows, true);
-      const skipped = new Set(result.skipped);
-      const updates = new Map(rows.filter((row) => !skipped.has(row.studentId)).map((row) => [row.studentId, row]));
-      const next = { ...snapshot, rows: snapshot.rows.map((row) => {
-        const changes = updates.get(row.studentId);
-        if (!changes) return row;
-        const scores = { ...row.scores, ...changes.scores };
-        const totals = computeTotals({ ...row, scores }, snapshot.config);
-        return { ...row, scores, teacherRemark: changes.teacherRemark ?? row.teacherRemark, caTotal: totals.ca, examTotal: totals.exam, total: totals.total };
-      }) };
-      lastSavedSheet.current = next;
-      setSheet(next);
-      setAutoSaveStatus("saved");
-      setRankMsg("Saved imported scores for " + updates.size + " students." + (result.skipped.length ? " Skipped " + result.skipped.length + " blocked students." : ""));
-    });
-  }
   // Everything the report sheet renderer needs for one card. The section
   // comes from the student's own class (never the admin's section filter),
   // so a Unicorn card always prints as Unicorn and a Prime Rose card as
@@ -997,6 +943,9 @@ export default function ResultsPage() {
           title={`${sheet.classSubject.subject} — ${sheet.classSubject.class}`}
           actions={
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {role === "OWNER" && autoSaveStatus === "saving" && <Badge tone="info">Saving scores…</Badge>}
+              {role === "OWNER" && autoSaveStatus === "saved" && <Badge tone="success">Saved</Badge>}
+              {role === "OWNER" && autoSaveStatus === "error" && <Badge tone="danger">Save failed</Badge>}
               {(role === "ADMIN" || role === "OWNER") && (
                 sheet.submitted ? (
                   <Badge tone="success">Fully locked</Badge>
@@ -1096,7 +1045,7 @@ export default function ResultsPage() {
                 </tbody>
               </table>
               <div style={{ marginTop: 10, fontSize: 12.5, color: "var(--duga-muted)" }}>
-                CA ties at {sheet.config.caCap} across its components; Exam at {sheet.config.examCap}. Lock a component independently, or reopen one you've already locked — the rest stay untouched either way.
+                CA ties at {sheet.config.caCap} across its components; Exam at {sheet.config.examCap}. Lock a component independently, or reopen one already locked — the rest stay untouched either way.
               </div>
             </div>
           )}
