@@ -6,6 +6,7 @@ import { api } from "@/lib/client/api";
 import { useSection } from "@/components/SectionContext";
 import "./results-responsive.css";
 import {
+  downloadClassReportCardsPdf,
   downloadReportCardPdf,
   renderReportCardPreviewUrl,
   sampleReportCard,
@@ -241,6 +242,7 @@ export default function ResultsPage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadingClass, setDownloadingClass] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ rc: ReportCard; url: string | null } | null>(null);
   const [previewTerm, setPreviewTerm] = useState(3);
 
@@ -357,7 +359,7 @@ export default function ResultsPage() {
           formMasterName: rc.formMasterName ?? null,
           formMasterSignatureUrl: rc.formMasterSignatureUrl ?? null,
           principalComment: rc.principalComment ?? null,
-          principalName: rc.principalName ?? null,
+          principalName: reportCardConfig?.signatoryName?.trim() || null,
           principalDesignation: rc.principalDesignation ?? null,
           principalSignatureUrl: rc.principalSignatureUrl ?? null,
     };
@@ -372,6 +374,26 @@ export default function ResultsPage() {
       alert((e as Error).message);
     } finally {
       setDownloadingId(null);
+    }
+  }
+
+  async function downloadClassPdf(className: string, rows: ReportCard[]) {
+    if (!school || !reportCardConfig) return alert("Report card settings are still loading — try again in a moment.");
+    if (!rows.length) return alert("There are no report cards to download for this class.");
+    setDownloadingClass(className);
+    try {
+      await downloadClassReportCardsPdf(
+        school,
+        reportCardConfig,
+        rows.map((row) => sheetData(row)),
+        `${className}-${printTermId ? rows[0]?.term?.name ?? "term" : "all-terms"}-report-cards`,
+        config?.components,
+        gradingScale.length ? gradingScale : undefined,
+      );
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setDownloadingClass(null);
     }
   }
 
@@ -412,6 +434,7 @@ export default function ResultsPage() {
         town: null,
         state: null,
         sectionLabel: null,
+        signatoryName: null,
       },
     );
     closePreview();
@@ -422,7 +445,7 @@ export default function ResultsPage() {
     if (!builderDraft) return;
     setBuilderSaving(true);
     try {
-      await api("results/saveReportCardConfig", { method: "POST", body: builderDraft });
+      await api("results/saveReportCardConfig", { method: "POST", body: { ...builderDraft, section: section ?? "" } });
       setReportCardConfig(builderDraft);
       setBuilderOpen(false);
       closePreview();
@@ -445,7 +468,7 @@ export default function ResultsPage() {
       const url = await renderReportCardPreviewUrl(
         school,
         builderDraft,
-        { ...sampleReportCard(section, previewTerm), resultCaps: config ? { caCap: config.caCap, examCap: config.examCap } : null },
+        { ...sampleReportCard(section, previewTerm), principalName: builderDraft.signatoryName?.trim() || null, resultCaps: config ? { caCap: config.caCap, examCap: config.examCap } : null },
         config?.components,
         gradingScale.length ? gradingScale : undefined,
       );
@@ -1203,6 +1226,13 @@ export default function ResultsPage() {
                     </Button>
                   </div>
                 )}
+                {(role === "ADMIN" || role === "OWNER" || (role === "TEACHER" && rows.every((row) => row.isFormTeacher || isHeadTeacher))) && (
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+                    <Button size="sm" variant="outline" loading={downloadingClass === className} onClick={() => downloadClassPdf(className, rows)}>
+                      Download class results (PDF)
+                    </Button>
+                  </div>
+                )}
                 <div style={{ marginTop: 8 }}>
                   <Table headers={["Student", "Term", "Average", "Position", "Status", ""]}>
                     {rows.map((rc) => (
@@ -1304,6 +1334,11 @@ export default function ResultsPage() {
           }
         >
           <p className="results-config-note">School branding, term columns, score limits, and grading scale are applied automatically.</p>
+          <div style={{ maxWidth: 460, marginTop: 14 }}>
+            <Field label="Administrative signatory name" hint="This exact name will appear on the report card. Leave blank to hide the administrative name.">
+              <Input value={builderDraft.signatoryName ?? ""} onChange={(e) => setBuilderDraft({ ...builderDraft, signatoryName: e.target.value })} placeholder="Enter the name to print on report cards" />
+            </Field>
+          </div>
           <div style={{ display: "flex", gap: 10, alignItems: "end", flexWrap: "wrap", marginTop: 14 }}>
             <Field label="Preview as">
               <Select value={String(previewTerm)} onChange={(e) => setPreviewTerm(Number(e.target.value))}>

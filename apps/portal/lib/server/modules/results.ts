@@ -47,6 +47,7 @@ export async function schoolAndReportCardConfig(schoolId: string, section?: stri
       town: row?.town ?? null,
       state: row?.state ?? null,
       sectionLabel: row?.sectionLabel ?? (section ? `${section} Section`.toUpperCase() : null),
+      signatoryName: row?.signatoryName ?? null,
     },
   };
 }
@@ -861,6 +862,7 @@ export const resultsModule: Module = {
         town: str(ctx.body.town) ?? null,
         state: str(ctx.body.state) ?? null,
         sectionLabel: str(ctx.body.sectionLabel) ?? null,
+        signatoryName: str(ctx.body.signatoryName) ?? null,
         signatureLabels: signatureLabels.length ? (signatureLabels as never) : (["Class Teacher", "Principal"] as never),
       };
       const config = await prisma.reportCardConfig.upsert({

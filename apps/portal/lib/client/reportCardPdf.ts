@@ -37,6 +37,7 @@ export interface ReportCardPdfConfig {
   town: string | null;
   state: string | null;
   sectionLabel: string | null;
+  signatoryName?: string | null;
 }
 
 export interface ReportCardPdfComponent {
@@ -789,6 +790,35 @@ export async function downloadReportCardPdf(
 ): Promise<void> {
   const { doc, name } = await buildReportCardDoc(school, config, card, components, gradeBands);
   doc.save(`report-sheet-${(card.student.admissionNumber ?? name).replace(/[\s/]+/g, "-")}-${(card.term?.name ?? "term").replace(/\s+/g, "-")}.pdf`);
+}
+
+export async function downloadClassReportCardsPdf(
+  school: ReportCardPdfSchool,
+  config: ReportCardPdfConfig,
+  cards: ReportCardPdfData[],
+  filename: string,
+  components: ReportCardPdfComponent[] = SAMPLE_REPORT_COMPONENTS,
+  gradeBands: ReportCardPdfGradeBand[] = SAMPLE_GRADE_BANDS,
+): Promise<void> {
+  if (!cards.length) throw new Error("There are no report cards to download for this class.");
+  const { jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+  for (let index = 0; index < cards.length; index++) {
+    const canvas = await buildReportCardCanvas(school, config, cards[index]!, components, gradeBands);
+    if (index > 0) doc.addPage("a4", "portrait");
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const imgData = canvas.toDataURL("image/jpeg", 0.95);
+    const imgHeight = (canvas.height * pageWidth) / canvas.width;
+    if (imgHeight <= pageHeight + 0.5) {
+      doc.addImage(imgData, "JPEG", 0, 0, pageWidth, imgHeight);
+    } else {
+      const scale = pageHeight / imgHeight;
+      const width = pageWidth * scale;
+      doc.addImage(imgData, "JPEG", (pageWidth - width) / 2, 0, width, pageHeight);
+    }
+  }
+  doc.save(`${filename.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-|-$/g, "")}.pdf`);
 }
 
 // Renders the sheet and returns an object URL for a high-resolution PNG of

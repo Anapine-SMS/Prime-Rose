@@ -1429,6 +1429,9 @@ model ReportCardConfig {
   // Printed under the school name, e.g. "SECONDARY SECTION". Falls back to
   // `${section} SECTION` when unset.
   sectionLabel    String?
+  // Administrative signatory name is explicitly chosen by the school admin;
+  // do not infer the printed name from a staff designation.
+  signatoryName   String?
   // Ordered list of signature line labels, e.g. ["Class Teacher","Principal"].
   signatureLabels Json     @default("[\"Class Teacher\", \"Principal\"]")
   createdAt       DateTime @default(now())
