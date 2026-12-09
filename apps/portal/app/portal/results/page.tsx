@@ -49,6 +49,7 @@ interface ReportCard {
   term: { name: string; startDate?: string | null; endDate?: string | null; session?: { name: string } | null } | null;
   student: { id: string; photoUrl?: string | null; admissionNumber?: string; gender?: "MALE" | "FEMALE" | null; user: { firstName: string; lastName: string } };
   classGroup: { level: { name: string; section: string }; name: string } | null;
+  isFormTeacher?: boolean;
   access?: "granted" | "locked";
   gatedReason?: string | null;
   sheet?: ReportSheetExtras | null;
@@ -210,6 +211,7 @@ export default function ResultsPage() {
   const [collateClassId, setCollateClassId] = useState("");
   const [collateTermId, setCollateTermId] = useState("");
   const [collating, setCollating] = useState(false);
+  const [isHeadTeacher, setIsHeadTeacher] = useState(false);
   const { section } = useSection();
 
   // Report card details editor: class-teacher comment and admin-only details.
@@ -462,7 +464,7 @@ export default function ResultsPage() {
       principalComment: rc.principalComment ?? "",
       feesOwed: rc.feesOwed !== undefined && rc.feesOwed !== null ? String(rc.feesOwed) : "",
       nextTermFees: rc.nextTermFees !== undefined && rc.nextTermFees !== null ? String(rc.nextTermFees) : "",
-      feesPayableBy: rc.feesPayableBy ? rc.feesPayableBy.slice(0, 10) : "",
+      feesPayableBy: (rc.feesPayableBy ?? rc.sheet?.nextTermBegins)?.slice(0, 10) ?? "",
     };
   }
 
@@ -477,8 +479,12 @@ export default function ResultsPage() {
     setDetailsSaving(true);
     try {
       const body = {
-        remark: detailsForm.remark,
-        ...(role === "TEACHER" ? {} : {
+        ...(role === "TEACHER" ? {
+          remark: detailsForm.remark,
+          feesPayableBy: detailsForm.feesPayableBy || undefined,
+          ...(isHeadTeacher ? { principalComment: detailsForm.principalComment } : {}),
+        } : {
+          remark: detailsForm.remark,
           principalComment: detailsForm.principalComment,
           feesOwed: detailsForm.feesOwed === "" ? undefined : Number(detailsForm.feesOwed),
           nextTermFees: detailsForm.nextTermFees === "" ? undefined : Number(detailsForm.nextTermFees),
@@ -565,7 +571,7 @@ export default function ResultsPage() {
         },
       });
       setRemarkNotice(d.source === "score-based" ? "AI is temporarily unavailable. This draft uses the recorded score; please review it before saving." : null);
-      setDetailsForm((f) => ({ ...f, remark: d.reply }));
+      setDetailsForm((f) => ({ ...f, remark: d.reply.split(/(?<=[.!?])\s+/)[0] ?? d.reply }));
     } catch (e) {
       alert((e as Error).message);
     }
@@ -585,7 +591,7 @@ export default function ResultsPage() {
         },
       });
       setRemarkNotice(d.source === "score-based" ? "AI is temporarily unavailable. This draft uses the recorded score; please review it before saving." : null);
-      setDetailsForm((f) => ({ ...f, principalComment: d.reply }));
+      setDetailsForm((f) => ({ ...f, principalComment: d.reply.split(/(?<=[.!?])\s+/)[0] ?? d.reply }));
     } catch (e) {
       alert((e as Error).message);
     }
@@ -595,6 +601,7 @@ export default function ResultsPage() {
     void section;
     api<{
       role: string;
+      isHeadTeacher?: boolean;
       reportCards?: ReportCard[];
       classSubjects?: TeacherClassSubject[];
       classes?: ResultClassOption[];
@@ -608,6 +615,7 @@ export default function ResultsPage() {
     }>("results")
       .then((d) => {
         setRole(d.role);
+        setIsHeadTeacher(Boolean(d.isHeadTeacher));
         setCards(d.reportCards ?? []);
         setClassSubjects(d.classSubjects ?? []);
         setResultClasses(d.classes ?? []);
@@ -1207,14 +1215,14 @@ export default function ResultsPage() {
                         </td>
                         <td>
                           <div className="results-row-actions">
-                            <Button size="sm" onClick={() => viewSheet(rc)}>View</Button>
-                            <Button size="sm" variant="outline" loading={downloadingId === rc.id} onClick={() => downloadPdf(rc)}>PDF</Button>
+                            <Button size="sm" onClick={() => viewSheet(rc)}>{role === "TEACHER" ? "View PDF" : "View"}</Button>
+                            {role !== "TEACHER" && <Button size="sm" variant="outline" loading={downloadingId === rc.id} onClick={() => downloadPdf(rc)}>PDF</Button>}
                             {!rc.isPublished && (role === "ADMIN" || role === "OWNER") && rc.termId && (
                               <Button size="sm" variant="accent" onClick={() => publishStudent(rc)}>Publish</Button>
                             )}
-                            {(role === "TEACHER" || role === "ADMIN" || role === "OWNER") && <Button size="sm" variant="ghost" onClick={() => openDetails(rc)}>{role === "TEACHER" ? "Comments & behaviour" : "Comments & fees"}</Button>}
-                            {(role === "TEACHER" || role === "ADMIN" || role === "OWNER") && <Button size="sm" variant="outline" onClick={() => draftRemark(rc)}>Draft remark</Button>}
-                            {role === "TEACHER" && (
+                            {(role === "ADMIN" || role === "OWNER" || (role === "TEACHER" && (rc.isFormTeacher || isHeadTeacher))) && <Button size="sm" variant="ghost" onClick={() => openDetails(rc)}>{role === "TEACHER" ? "Teacher's comment" : "Comments & fees"}</Button>}
+                            {role !== "TEACHER" && <Button size="sm" variant="outline" onClick={() => draftRemark(rc)}>Draft remark</Button>}
+                            {role === "TEACHER" && rc.isFormTeacher && (
                               <Button size="sm" variant="accent" loading={submittingCardId === rc.id} onClick={() => submitCardToAdmin(rc)}>
                                 {rc.teacherSubmittedAt ? "Re-submit to admin" : "Submit to admin"}
                               </Button>
@@ -1389,19 +1397,19 @@ export default function ResultsPage() {
               {Object.entries(detailsTarget.psychomotor ?? {}).map(([trait, grade]) => <div key={trait}>{trait}: {grade}</div>)}
             </Field>}
           </>}
-          <Field
+          {(role !== "TEACHER" || detailsTarget.isFormTeacher) && <Field
             label="Class Teacher's Comment"
             hint={detailsTarget.formMasterName ? `Signed by ${detailsTarget.formMasterName}.` : "Assign a form teacher to add their signature."}
           >
             <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
               <Textarea rows={2} value={detailsForm.remark} onChange={(e) => setDetailsForm({ ...detailsForm, remark: e.target.value })} style={{ flexGrow: 1 }} />
-              <Button variant="outline" size="sm" onClick={draftClassTeacherComment}>Draft</Button>
+              <Button variant="outline" size="sm" onClick={draftClassTeacherComment}>Draft with AI</Button>
             </div>
-          </Field>
-          {role !== "TEACHER" && <>
+          </Field>}
+          {(role !== "TEACHER" || isHeadTeacher) && <>
             <Field
-              label={`${detailsTarget.principalDesignation || "Principal"}'s Comment`}
-              hint={detailsTarget.principalName ? `Signed by ${detailsTarget.principalName}.` : "Add a principal designation and signature on Profile."}
+              label={`${detailsTarget.principalDesignation || "Head Teacher"}'s Comment`}
+              hint={detailsTarget.principalName ? `Signed by ${detailsTarget.principalName}.` : "Assign a head-teacher designation and signature on Profile."}
             >
               <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
                 <Textarea rows={2} value={detailsForm.principalComment} onChange={(e) => setDetailsForm({ ...detailsForm, principalComment: e.target.value })} style={{ flexGrow: 1 }} />
@@ -1415,11 +1423,14 @@ export default function ResultsPage() {
               <Field label="Next term's fees (₦)" hint="Auto-computed from next term's fee structure.">
                 <Input type="number" min={0} value={detailsForm.nextTermFees} onChange={(e) => setDetailsForm({ ...detailsForm, nextTermFees: e.target.value })} />
               </Field>
-              <Field label="Resumption date" hint="Printed on the report sheet (also the fees due date). Filled in automatically from the next term's start date.">
+              <Field label="Resumption date" hint="Pre-filled from the next term when available; enter or correct it here if needed.">
                 <Input type="date" value={detailsForm.feesPayableBy} onChange={(e) => setDetailsForm({ ...detailsForm, feesPayableBy: e.target.value })} />
               </Field>
             </div>
           </>}
+          {role === "TEACHER" && detailsTarget.isFormTeacher && <Field label="Resumption date" hint="Filled automatically when available. Enter or correct it if the next term date has not been configured yet.">
+            <Input type="date" value={detailsForm.feesPayableBy} onChange={(e) => setDetailsForm({ ...detailsForm, feesPayableBy: e.target.value })} />
+          </Field>}
         </Modal>
       )}
     </div>

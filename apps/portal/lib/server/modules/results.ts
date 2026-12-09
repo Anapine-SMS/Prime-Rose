@@ -2,7 +2,7 @@ import { prisma } from "@duga/core/server";
 import { collateReportCards, resolveResultsAccess, logAudit, dispatchToMany, getDefaultGradingScale } from "@duga/core/server";
 import { getResultConfig, computeScoreTotals, type ResultComponent } from "@duga/core/server";
 import type { Module } from ".";
-import { can, str, num, studentScope, parentLinksWhere, resolveSection } from "../helpers";
+import { can, str, num, studentScope, parentLinksWhere, resolveSection, sectionsOfTeacher } from "../helpers";
 import { ciContains } from "../dbFilters";
 import { assessmentWindowOpen } from "./calendar";
 
@@ -175,9 +175,14 @@ async function resolveSignatories(
   formTeachersByClassGroup: Map<string, { name: string; signatureUrl: string | null }>;
 }> {
   const uniqueIds = [...new Set(classGroupIds.filter((id): id is string => Boolean(id)))];
-  const [principalMatch, classGroups] = await Promise.all([
+  const [principalMatch, headTeacherMatch, classGroups] = await Promise.all([
     prisma.admin.findFirst({
       where: { schoolId, designation: ciContains("principal") },
+      orderBy: { createdAt: "asc" },
+      include: { user: { select: { firstName: true, lastName: true } } },
+    }),
+    prisma.teacher.findFirst({
+      where: { schoolId, designation: ciContains("head teacher") },
       orderBy: { createdAt: "asc" },
       include: { user: { select: { firstName: true, lastName: true } } },
     }),
@@ -203,9 +208,11 @@ async function resolveSignatories(
     formTeachersByClassGroup.set(cg.id, { name: `${cg.formTeacher.user.firstName} ${cg.formTeacher.user.lastName}`, signatureUrl: cg.formTeacher.signatureUrl });
   }
   return {
-    principalName: principalAdmin ? `${principalAdmin.user.firstName} ${principalAdmin.user.lastName}` : null,
-    principalDesignation: principalMatch?.designation || "Principal",
-    principalSignatureUrl: principalAdmin?.signatureUrl ?? null,
+    principalName: headTeacherMatch
+      ? `${headTeacherMatch.user.firstName} ${headTeacherMatch.user.lastName}`
+      : principalAdmin ? `${principalAdmin.user.firstName} ${principalAdmin.user.lastName}` : null,
+    principalDesignation: headTeacherMatch?.designation || principalMatch?.designation || "Head Teacher",
+    principalSignatureUrl: headTeacherMatch?.signatureUrl ?? principalAdmin?.signatureUrl ?? null,
     formTeachersByClassGroup,
   };
 }
@@ -275,6 +282,8 @@ export const resultsModule: Module = {
     // Entry grid for teachers: return class subjects with class students
     if (role === "TEACHER") {
       const teacher = ctx.session.user.teacher!;
+      const isHeadTeacher = /head\s*teacher|head\s*of\s*school/i.test(teacher.designation ?? "");
+      const headTeacherSections = isHeadTeacher ? await sectionsOfTeacher(teacher.id) : [];
       const classSubjects = await prisma.classSubject.findMany({
         where: { teacherId: teacher.id, ...(section ? { classGroup: { level: { section } } } : {}) },
         include: { subject: true, classGroup: { include: { level: true, students: { where: { schoolId, status: "ACTIVE" }, include: { user: { select: { firstName: true, lastName: true, id: true } } } } } } },
@@ -292,9 +301,19 @@ export const resultsModule: Module = {
       // isn't a class teacher gets no report cards here, only their own
       // subjects' score entry above.
       const formClasses = await prisma.classGroup.findMany({ where: { schoolId, formTeacherId: teacher.id }, select: { id: true } });
-      const classCards = formClasses.length
+      const headTeacherClasses = isHeadTeacher
+        ? await prisma.classGroup.findMany({
+            where: {
+              schoolId,
+              ...(section ? { level: { section } } : headTeacherSections.length ? { level: { section: { in: headTeacherSections } } } : {}),
+            },
+            select: { id: true },
+          })
+        : [];
+      const visibleClassGroupIds = [...new Set([...formClasses, ...headTeacherClasses].map((group) => group.id))];
+      const classCards = visibleClassGroupIds.length
         ? await prisma.reportCard.findMany({
-            where: { schoolId, classGroupId: { in: formClasses.map((c) => c.id) } },
+            where: { schoolId, classGroupId: { in: visibleClassGroupIds } },
             include: {
               term: { include: { session: true } },
               student: { select: { id: true, photoUrl: true, admissionNumber: true, gender: true, user: { select: { firstName: true, lastName: true } } } },
@@ -306,8 +325,12 @@ export const resultsModule: Module = {
           })
         : [];
       const signatories = await resolveSignatories(schoolId, classCards.map((rc) => rc.classGroupId));
-      const reportCards = applySignatories(await attachSheetExtras(schoolId, classCards.map((rc) => ({ ...rc, gpa: gpaOf(rc.items) }))), signatories);
-      return { role, classSubjects, terms, config, submissions, activeTermId: activeTerm?.id, school, reportCardConfig, gradingScale, reportCards, isClassTeacher: formClasses.length > 0 };
+      const reportCards = applySignatories(await attachSheetExtras(schoolId, classCards.map((rc) => ({
+        ...rc,
+        isFormTeacher: rc.classGroup?.formTeacherId === teacher.id,
+        gpa: gpaOf(rc.items),
+      }))), signatories);
+      return { role, classSubjects, terms, config, submissions, activeTermId: activeTerm?.id, school, reportCardConfig, gradingScale, reportCards, isClassTeacher: formClasses.length > 0, isHeadTeacher };
     }
 
     if (role === "STUDENT" || role === "PARENT") {
@@ -495,11 +518,28 @@ export const resultsModule: Module = {
       const card = await prisma.reportCard.findFirst({ where: { id: ctx.id, schoolId: ctx.session.user.schoolId } });
       if (!card) throw new Error("Report card not found");
       const role = ctx.session.user.role;
+      let isClassTeacher = false;
+      let isHeadTeacher = false;
       if (role === "TEACHER") {
         const teacherId = ctx.session.user.teacher?.id;
-        const classGroup = card.classGroupId && await prisma.classGroup.findFirst({ where: { id: card.classGroupId, formTeacherId: teacherId }, select: { id: true } });
-        if (!classGroup) {
-          const err = new Error("Only the class teacher can add overall report-card comments") as Error & { status?: number };
+        if (!teacherId) throw new Error("Teacher profile not found");
+        const [classGroup, teacher, cardGroup] = await Promise.all([
+          card.classGroupId ? prisma.classGroup.findFirst({ where: { id: card.classGroupId, formTeacherId: teacherId }, select: { id: true } }) : null,
+          prisma.teacher.findFirst({ where: { id: teacherId, schoolId: ctx.session.user.schoolId }, select: { designation: true } }),
+          card.classGroupId ? prisma.classGroup.findFirst({ where: { id: card.classGroupId }, select: { level: { select: { section: true } } } }) : null,
+        ]);
+        isClassTeacher = Boolean(classGroup);
+        isHeadTeacher = /head\s*teacher|head\s*of\s*school/i.test(teacher?.designation ?? "");
+        if (isHeadTeacher) {
+          const assignedSections = await sectionsOfTeacher(teacherId);
+          if (assignedSections.length && !assignedSections.some((assigned) => assigned.toLowerCase() === cardGroup?.level.section.toLowerCase())) {
+            const err = new Error("This report card is outside your assigned school section") as Error & { status?: number };
+            err.status = 403;
+            throw err;
+          }
+        }
+        if (!isClassTeacher && !isHeadTeacher) {
+          const err = new Error("Only the class teacher or designated head teacher can update report-card comments") as Error & { status?: number };
           err.status = 403;
           throw err;
         }
@@ -513,7 +553,13 @@ export const resultsModule: Module = {
       const updated = await prisma.reportCard.update({
         where: { id: card.id },
         data: role === "TEACHER"
-          ? { remark: str(ctx.body.remark) }
+          ? {
+              ...(isClassTeacher ? {
+                remark: str(ctx.body.remark),
+                feesPayableBy: str(ctx.body.feesPayableBy) ? new Date(String(ctx.body.feesPayableBy)) : undefined,
+              } : {}),
+              ...(isHeadTeacher ? { principalComment: str(ctx.body.principalComment) } : {}),
+            }
           : {
               psychomotor,
               coCurricular,

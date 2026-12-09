@@ -257,6 +257,13 @@ export default function StaffPage() {
 
       <Modal open={open} onClose={() => { setOpen(false); setEditing(null); }} title={editing ? `Edit staff — ${editing.firstName} ${editing.lastName}` : "Add staff member"}>
         {!editing && <Alert tone="info" >Staff can sign in with email, phone, or staff ID.</Alert>}
+        <datalist id="staff-designation-options">
+          <option value="Teacher" />
+          <option value="Class Teacher" />
+          <option value="Head Teacher" />
+          <option value="Head of School" />
+          <option value="Senior Teacher" />
+        </datalist>
         <div className="duga-form-grid" style={{ marginTop: 14 }}>
           {!editing ? (
             <>
@@ -269,8 +276,8 @@ export default function StaffPage() {
                   {currentRole === "OWNER" && <option value="BURSAR">Bursar</option>}
                 </Select>
               </Field>
-              <Field label="Designation">
-                <Input value={form.designation ?? ""} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="e.g. Senior Teacher" />
+              <Field label="Designation / role duty" hint="Enter Head Teacher to allow this teacher to add the head-of-school report-card comment.">
+                <Input list="staff-designation-options" value={form.designation ?? ""} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="e.g. Head Teacher" />
               </Field>
               <Field label="First name" required>
                 <Input value={form.firstName ?? ""} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
@@ -300,8 +307,8 @@ export default function StaffPage() {
                   </Select>
                 </Field>
               )}
-              <Field label="Designation">
-                <Input value={form.designation ?? ""} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="e.g. Senior Teacher" />
+              <Field label="Designation / role duty" hint="Enter Head Teacher to allow this teacher to add the head-of-school report-card comment.">
+                <Input list="staff-designation-options" value={form.designation ?? ""} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="e.g. Head Teacher" />
               </Field>
               <Field label="First name" required>
                 <Input value={form.firstName ?? ""} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
