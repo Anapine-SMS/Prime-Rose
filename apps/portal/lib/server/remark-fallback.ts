@@ -8,6 +8,6 @@ export function scoreBasedRemark(average?: string, grade?: string, subject?: str
   if (valid ? score >= 75 : /^A/.test(band)) return `Excellent academic performance${area}. Keep practising and build on this strong foundation.`;
   if (valid ? score >= 65 : /^B/.test(band)) return `Good academic performance${area}. Regular revision and careful practice can help you improve further.`;
   if (valid ? score >= 50 : /^C/.test(band)) return `Satisfactory academic performance${area}. Focus on difficult topics and ask for help where needed.`;
-  if (valid || /^[DEF]/.test(band)) return `Further improvement is needed${area}. Review the basic concepts regularly and seek support from your teacher.`;
+  if (valid || /^[DEF]/.test(band)) return `You can do better${area}. Regular practice and asking your teacher for help can help you improve further.`;
   return "Continue practising the topics covered and ask your teacher for help with areas you find difficult.";
 }

@@ -17,6 +17,34 @@ const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || "";
 function geminiAvailable(): boolean { return GOOGLE_API_KEY.length > 0; }
 const generateGemini = generateText;
 
+function gradeKeyComment(name: string, gradeRemark: string | undefined): string {
+  const studentName = name.trim() || "The student";
+  const key = gradeRemark?.trim().replace(/\s+/g, " ") ?? "";
+  const normalized = key.toLowerCase();
+  if (/poor|fail|weak|unsatisfactory|below average|very poor|disappoint/i.test(normalized)) {
+    return `${studentName} can do better with extra effort and regular practice; keep going and work towards a stronger result next term.`;
+  }
+  if (/excellent|outstanding/i.test(normalized)) {
+    return `${studentName} achieved an excellent performance this term; keep it up and continue working hard to do even better.`;
+  }
+  if (/very good/i.test(normalized)) {
+    return `${studentName} achieved a very good performance this term; keep it up and continue working hard to improve further.`;
+  }
+  if (/\bgood\b/i.test(normalized)) {
+    return `${studentName} achieved a good performance this term; keep it up and extra practice can help you do even better.`;
+  }
+  if (/\bcredit\b/i.test(normalized)) {
+    return `${studentName} earned a credit grade this term; keep working steadily and you can improve further.`;
+  }
+  if (/\bpass\b/i.test(normalized)) {
+    return `${studentName} earned a pass this term; with extra effort and regular practice, you can do even better.`;
+  }
+  if (/fair|satisfactory|average/i.test(normalized)) {
+    return `${studentName} achieved a ${normalized} performance this term; with extra effort, you can do even better.`;
+  }
+  return `${studentName} can do better with extra effort and regular practice; keep working towards a stronger result next term.`;
+}
+
 // Gemini's embedding model — used to semantically match a lesson-draft
 // request (subject/topic/level) against a textbook's chunked pages (see
 // textbooks.ts's findTextbookChunks), which a short keyword match can't do
@@ -316,6 +344,7 @@ export const aiModule: Module = {
       const reportCardId = str(ctx.body.reportCardId);
       let resultContext = "";
       let fallbackStudentName = "the student";
+      let overallGradeRemark: string | undefined;
       let fallbackAverage = average;
       let fallbackGrade = grade;
       let fallbackSubjects: Array<{ name: string; total: number; grade: string | null }> = [];
@@ -362,6 +391,7 @@ export const aiModule: Module = {
         const gradingScale = await getDefaultGradingScale(ctx.session.user.schoolId, card.classGroup?.level.section);
         const overallBand = card.average == null ? undefined : gradingScale.find((band) => card.average! >= band.min && card.average! <= band.max);
         fallbackGrade = overallBand?.grade;
+        overallGradeRemark = overallBand?.remark;
         fallbackSubjects = card.items
           .filter((item) => item.total != null)
           .map((item) => ({ name: item.subject.name || item.subjectName, total: item.total!, grade: item.grade }));
@@ -385,6 +415,13 @@ export const aiModule: Module = {
           "Recorded subject results:",
           subjects,
         ].join("\n");
+
+        // Report-card comments are generated from the school's own overall
+        // grade key. Deterministic wording keeps low results encouraging and
+        // prevents the assistant from labeling a child as poor or a failure.
+        if (fallbackAverage != null) {
+          return { reply: gradeKeyComment(fallbackStudentName, overallGradeRemark), source: "grading-key" };
+        }
       }
 
       const detail = [
@@ -401,7 +438,7 @@ export const aiModule: Module = {
       const system =
         "You write concise, parent-facing Nigerian school report-card comments grounded only in the supplied academic record. " +
         "Address the child by the supplied name. Make the comment formative: accurately describe this term's performance, recognize a real strength when present, and give one practical way to improve based on weaker marks. " +
-        "For high marks, praise the excellent result and encourage the child to sustain it or strengthen a weaker subject; for middle marks, say the result is satisfactory/fair and encourage focused improvement; for low marks, be kind and direct that more support and regular practice are needed. " +
+        "For high marks, praise the excellent result and encourage the child to sustain it; for middle marks, encourage focused improvement; for low marks, say the child can do better with extra effort and regular practice. Never call a child's result poor, very poor, weak, a failure, or disappointing. " +
         "Explain clearly whether performance is strong, satisfactory, or needs improvement using the school's supplied grade band, overall average, class position, and actual subject strengths or gaps when available. " +
         "Do not invent personality, conduct, politeness, effort, attendance, or classroom behaviour; do not use generic praise unrelated to marks. " +
         "If data is missing, do not imply an assessment that is not recorded. Output exactly one clear sentence, no greeting, no signature, no bullet points.";

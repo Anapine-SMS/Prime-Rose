@@ -150,6 +150,11 @@ function computeTotals(r: EntryRow, config: ResultConfig) {
   return { ca, exam, total: ca + exam };
 }
 
+function remarkForScore(score: number, scale: ReportCardPdfGradeBand[]): string {
+  const roundedScore = Math.round(score);
+  return scale.find((band) => roundedScore >= band.min && roundedScore <= band.max)?.remark ?? "";
+}
+
 // Orders class names like "Primary 1 A", "Primary 10 A" the way a human
 // would (numerically), rather than the lexicographic sort that would put
 // "Primary 10" before "Primary 2".
@@ -257,7 +262,7 @@ export default function ResultsPage() {
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const lastSavedSheet = useRef<EntrySheet | null>(null);
 
-  async function persistScores(snapshot: EntrySheet, rows: Array<{ studentId: string; scores: EntryRow["scores"]; teacherRemark?: string }>, patch = false) {
+  async function persistScores(snapshot: EntrySheet, rows: Array<{ studentId: string; scores: EntryRow["scores"] }>, patch = false) {
     const response = await api<{ progress: SubStatus; skipped: string[] }>("results/saveScores", {
       method: "POST", loading: false,
       body: { classSubjectId: snapshot.classSubject.id, termId: snapshot.termId, rows, patch },
@@ -267,7 +272,7 @@ export default function ResultsPage() {
   }
 
   function queueScoreSave(snapshot: EntrySheet): Promise<void> {
-    const save = () => persistScores(snapshot, snapshot.rows.map(({ studentId, scores, teacherRemark }) => ({ studentId, scores, teacherRemark: snapshot.showTeacherRemarks ? teacherRemark ?? "" : undefined })))
+    const save = () => persistScores(snapshot, snapshot.rows.map(({ studentId, scores }) => ({ studentId, scores })))
       .then(() => { lastSavedSheet.current = snapshot; });
     const next = saveQueue.current.catch(() => undefined).then(save);
     saveQueue.current = next;
@@ -316,8 +321,8 @@ export default function ResultsPage() {
     };
     const rows = [
       ["School score sheet v1", snapshot.classSubject.id, snapshot.termId, snapshot.classSubject.subject, snapshot.classSubject.class],
-      ["Student ID", "Admission number", "Student name", ...snapshot.config.components.map((component) => component.name), ...(snapshot.showTeacherRemarks ? ["Teacher remark"] : [])],
-      ...snapshot.rows.map((row) => [row.studentId, row.admissionNumber, row.name, ...snapshot.config.components.map(() => ""), ...(snapshot.showTeacherRemarks ? [""] : [])]),
+      ["Student ID", "Admission number", "Student name", ...snapshot.config.components.map((component) => component.name)],
+      ...snapshot.rows.map((row) => [row.studentId, row.admissionNumber, row.name, ...snapshot.config.components.map(() => "")]),
     ];
     const url = URL.createObjectURL(new Blob(["\uFEFF", rows.map((row) => row.map(encode).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
@@ -1003,7 +1008,7 @@ export default function ResultsPage() {
                       );
                     })}
                     <th>Total</th>
-                    {sheet.showTeacherRemarks && <th style={{ minWidth: 200 }}>Teacher remark</th>}
+                    {sheet.showTeacherRemarks && <th style={{ minWidth: 160 }}>Remark</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -1036,13 +1041,11 @@ export default function ResultsPage() {
                         ))}
                         <td style={{ fontWeight: 700 }}>{totals.total || "—"}</td>
                         {sheet.showTeacherRemarks && <td>
-                          <Textarea aria-label={"Remark for " + r.name} rows={2} maxLength={500}
-                            disabled={sheet.submitted || r.blocked}
-                            value={r.teacherRemark ?? ""}
-                            onChange={(event) => {
-                              const teacherRemark = event.target.value;
-                              setSheet((current) => current && { ...current, rows: current.rows.map((row) => row.studentId === r.studentId ? { ...row, teacherRemark } : row) });
-                            }} />
+                          <span aria-label={`Grade-based remark for ${r.name}`}>
+                            {Object.values(r.scores).some((value) => typeof value === "number" && Number.isFinite(value))
+                              ? remarkForScore(totals.total, gradingScale) || "—"
+                              : "—"}
+                          </span>
                         </td>}
                       </tr>
                     );
