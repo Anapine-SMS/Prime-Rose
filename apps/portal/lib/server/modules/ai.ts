@@ -2,11 +2,11 @@
 import { generateText, generateImageText, AIUnavailableError, type ChatTurn } from "../ai-generation";
 import { scoreBasedRemark } from "../remark-fallback";
 import type { Module } from ".";
-import { can, str, num } from "../helpers";
+import { can, str, num, sectionsOfTeacher } from "../helpers";
 import { generateSmartTimetable } from "./timetable";
 import { findSchemeChunks } from "./scheme";
 import { findTextbookChunks } from "./textbooks";
-import { checkRateLimit } from "@duga/core/server";
+import { checkRateLimit, prisma, getDefaultGradingScale } from "@duga/core/server";
 import { hasPermission, type Role } from "@duga/core";
 import type { Ctx } from "@/app/api/v1/[...path]/route";
 import { uploadPublicFile } from "@/lib/server/storage";
@@ -306,7 +306,6 @@ export const aiModule: Module = {
     remark: async (ctx) => {
       can(ctx, "ai:use");
       assertAiRateLimit(ctx);
-      const student = str(ctx.body.studentName) ?? "the student";
       const subject = str(ctx.body.subject);
       const average = str(ctx.body.average);
       const grade = str(ctx.body.grade);
@@ -314,35 +313,114 @@ export const aiModule: Module = {
       const focus = str(ctx.body.focus); // optional area to improve/mention
       const voice = str(ctx.body.voice) === "principal" ? "principal" : "teacher";
 
+      const reportCardId = str(ctx.body.reportCardId);
+      let resultContext = "";
+      let fallbackAverage = average;
+      let fallbackGrade = grade;
+      let fallbackSubjects: Array<{ name: string; total: number; grade: string | null }> = [];
+      if (reportCardId) {
+        const card = await prisma.reportCard.findFirst({
+          where: { id: reportCardId, schoolId: ctx.session.user.schoolId },
+          include: {
+            term: { select: { name: true } },
+            classGroup: { include: { level: { select: { name: true, section: true } } } },
+            items: { include: { subject: { select: { name: true } } }, orderBy: { position: "asc" } },
+          },
+        });
+        if (!card) throw new Error("Report card not found");
+        if (ctx.session.user.role === "TEACHER") {
+          const teacherId = ctx.session.user.teacher?.id;
+          if (!teacherId) throw new Error("Teacher profile not found");
+          if (voice === "principal") {
+            const teacher = await prisma.teacher.findFirst({ where: { id: teacherId, schoolId: ctx.session.user.schoolId }, select: { designation: true } });
+            if (!/head\s*teacher|head\s*of\s*school/i.test(teacher?.designation ?? "")) {
+              const err = new Error("Only the designated Head Teacher can draft the head-of-school comment") as Error & { status?: number };
+              err.status = 403;
+              throw err;
+            }
+            const sections = await sectionsOfTeacher(teacherId);
+            if (sections.length && !sections.some((assigned) => assigned.toLowerCase() === card.classGroup?.level.section.toLowerCase())) {
+              const err = new Error("This report card is outside your assigned school section") as Error & { status?: number };
+              err.status = 403;
+              throw err;
+            }
+          } else {
+            const formClass = card.classGroupId
+              ? await prisma.classGroup.findFirst({ where: { id: card.classGroupId, formTeacherId: teacherId }, select: { id: true } })
+              : null;
+            if (!formClass) {
+              const err = new Error("Only the class teacher can draft this overall comment") as Error & { status?: number };
+              err.status = 403;
+              throw err;
+            }
+          }
+        }
+        fallbackAverage = card.average == null ? undefined : String(card.average);
+        const gradingScale = await getDefaultGradingScale(ctx.session.user.schoolId, card.classGroup?.level.section);
+        const overallBand = card.average == null ? undefined : gradingScale.find((band) => card.average! >= band.min && card.average! <= band.max);
+        fallbackGrade = overallBand?.grade;
+        fallbackSubjects = card.items
+          .filter((item) => item.total != null)
+          .map((item) => ({ name: item.subject.name || item.subjectName, total: item.total!, grade: item.grade }));
+        const classPosition = card.position && card.classSize ? `${card.position} of ${card.classSize}` : card.position ? String(card.position) : "not recorded";
+        const subjects = card.items.length
+          ? card.items.map((item) => {
+              const mark = item.total == null ? "no mark recorded" : `${item.total}/100`;
+              const gradeText = item.grade ? `, grade ${item.grade}` : "";
+              const averageText = item.classAverage == null ? "" : `, class average ${Number(item.classAverage).toFixed(1)}`;
+              const placeText = item.position == null ? "" : `, class position ${item.position}`;
+              return `- ${item.subject.name || item.subjectName}: ${mark}${gradeText}${averageText}${placeText}`;
+            }).join("\n")
+          : "No subject marks have been recorded.";
+        resultContext = [
+          `Term: ${card.term.name}`,
+          `Class: ${card.classGroup ? `${card.classGroup.level.name} ${card.classGroup.name}` : "not recorded"}`,
+          `Overall average: ${card.average == null ? "not recorded" : `${Number(card.average).toFixed(1)}%`}`,
+          `Overall grade: ${overallBand ? `${overallBand.grade} (${overallBand.remark})` : "not recorded"}`,
+          `Overall class position: ${classPosition}`,
+          "Recorded subject results:",
+          subjects,
+        ].join("\n");
+      }
+
       const detail = [
         subject ? `Subject: ${subject}` : "",
-        average ? `Overall average: ${average}%` : "",
-        grade ? `Grade: ${grade}` : "",
+        fallbackAverage ? `Overall average: ${fallbackAverage}%` : "",
+        fallbackGrade ? `Overall grade: ${fallbackGrade}` : "",
         classInfo ? `Class: ${classInfo}` : "",
+        resultContext,
         focus ? `Area to mention: ${focus}` : "",
       ]
         .filter(Boolean)
         .join("\n");
 
       const system =
-        voice === "principal"
-          ? "You write warm, professional Nigerian school report card remarks from the school Principal's perspective — a brief, dignified overall comment on the term, not a subject-by-subject breakdown. " +
-            "Output ONLY the remark (2-3 sentences), first-person principal voice, no greeting or signature."
-          : "You write warm, professional Nigerian school report card remarks. " +
-            "Output ONLY the remark (2-4 sentences), first-person teacher voice, no greeting or signature.";
+        "You write concise, parent-facing Nigerian school report-card comments grounded only in the supplied academic record. " +
+        "Explain clearly whether performance is strong, satisfactory, or needs improvement using the school's supplied grade band, overall average, class position, and actual subject strengths or gaps when available. " +
+        "Do not invent personality, conduct, politeness, effort, attendance, or classroom behaviour; do not use generic praise unrelated to marks. " +
+        "If data is missing, do not imply an assessment that is not recorded. Output exactly one clear sentence, no greeting, no signature, no bullet points.";
       try {
       const reply = await generate(
         system,
-        voice === "principal"
-          ? `Write the Principal's overall comment for ${student}'s report card.\n${detail}\n\nKeep it brief and encouraging, reflecting the student's overall performance.`
-          : `Write a report card remark for ${student}.\n${detail}\n\nMake it encouraging, mention strengths and one specific area to improve.`,
-        0.8,
-        400,
+        `Write the ${voice === "principal" ? "Head Teacher's" : "Class Teacher's"} report-card comment using this child's recorded results only. Mention the most relevant result evidence and a practical next step if marks show an area to improve.\n${detail}`,
+        0.2,
+        220,
       );
-      return { reply, source: "ai" };
+      return { reply: reply.split(/(?<=[.!?])\s+/)[0] ?? reply, source: "ai" };
       } catch (error) {
         if (!(error instanceof AIUnavailableError)) throw error;
-        return { reply: scoreBasedRemark(average, grade, subject), source: "score-based" };
+        if (fallbackSubjects.length) {
+          const ranked = [...fallbackSubjects].sort((a, b) => b.total - a.total);
+          const strongest = ranked[0]!;
+          const weakest = ranked[ranked.length - 1]!;
+          const overall = fallbackAverage ? `The overall average is ${Number(fallbackAverage).toFixed(1)}%` : "Recorded subject marks show";
+          const comparison = strongest.name === weakest.name
+            ? `with ${strongest.name} at ${strongest.total}/100`
+            : `with strongest performance in ${strongest.name} (${strongest.total}/100) and ${weakest.name} (${weakest.total}/100) needing the most attention`;
+          return { reply: `${overall}, ${comparison}; regular revision of weaker topics will support further progress.`, source: "score-based" };
+        }
+        if (!fallbackAverage) return { reply: "No results have been recorded for this child yet, so a performance comment cannot be drafted.", source: "score-based" };
+        return { reply: scoreBasedRemark(fallbackAverage, fallbackGrade, subject).split(/(?<=[.!?])\s+/)[0]!, source: "score-based" };
       }
     },
 

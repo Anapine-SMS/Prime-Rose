@@ -539,6 +539,7 @@ export default function ResultsPage() {
       const d = await api<{ reply: string; source?: string }>("ai/remark", {
         method: "POST",
         body: {
+          reportCardId: rc.id,
           studentName: `${rc.student.user.firstName} ${rc.student.user.lastName}`,
           className: rc.classGroup ? `${rc.classGroup.level.name} ${rc.classGroup.name}` : undefined,
           average: rc.average != null ? String(Number(rc.average).toFixed(1)) : undefined,
@@ -564,6 +565,7 @@ export default function ResultsPage() {
       const d = await api<{ reply: string; source?: string }>("ai/remark", {
         method: "POST",
         body: {
+          reportCardId: detailsTarget.id,
           studentName: `${detailsTarget.student.user.firstName} ${detailsTarget.student.user.lastName}`,
           className: detailsTarget.classGroup ? `${detailsTarget.classGroup.level.name} ${detailsTarget.classGroup.name}` : undefined,
           average: detailsTarget.average != null ? String(Number(detailsTarget.average).toFixed(1)) : undefined,
@@ -583,6 +585,7 @@ export default function ResultsPage() {
       const d = await api<{ reply: string; source?: string }>("ai/remark", {
         method: "POST",
         body: {
+          reportCardId: detailsTarget.id,
           studentName: `${detailsTarget.student.user.firstName} ${detailsTarget.student.user.lastName}`,
           className: detailsTarget.classGroup ? `${detailsTarget.classGroup.level.name} ${detailsTarget.classGroup.name}` : undefined,
           average: detailsTarget.average != null ? String(Number(detailsTarget.average).toFixed(1)) : undefined,
