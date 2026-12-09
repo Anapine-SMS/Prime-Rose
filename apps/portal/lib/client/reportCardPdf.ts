@@ -211,6 +211,10 @@ function gradeOf(score: number | null | undefined, bands: ReportCardPdfGradeBand
   return gradeBandOf(score, bands)?.grade ?? "";
 }
 
+function remarkOf(score: number | null | undefined, bands: ReportCardPdfGradeBand[]): string {
+  return gradeBandOf(score, bands)?.remark ?? "";
+}
+
 // ---------------------------------------------------------------------------
 // Sheet stylesheet — namespaced so it can't leak into the live app while the
 // off-screen render is briefly attached to document.body.
@@ -410,7 +414,7 @@ function buildSheetHtml(
         ${blank(esc(item.grade || gradeOf(item.total, bands)), "calc")}${blank(ordinal(item.position))}
         ${termCells}
         ${blank(fmt1(cumulative), "calc")}${blank(esc(gradeOf(cumulative, bands)), "calc")}
-        ${showRemark ? blank(esc(item.teacherRemark)) : ""}
+        ${showRemark ? blank(esc(item.remark || remarkOf(item.total, bands))) : ""}
       </tr>`;
     })
     .join("");
