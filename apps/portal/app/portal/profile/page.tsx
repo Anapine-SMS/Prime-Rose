@@ -18,6 +18,7 @@ interface Me {
   photoUrl?: string | null;
   mustChangePassword: boolean;
   teacherSignatureUrl?: string | null;
+  teacherDesignation?: string | null;
   adminDesignation?: string | null;
   adminSignatureUrl?: string | null;
 }
@@ -40,7 +41,7 @@ export default function ProfilePage() {
 
   const canEditPhoto = me ? me.role !== "STUDENT" : false;
   const photo = canEditPhoto ? avatarUrl : (me?.photoUrl ?? me?.avatarUrl ?? "");
-  const isSignatory = me ? me.role === "TEACHER" || me.role === "ADMIN" || me.role === "OWNER" : false;
+  const isSignatory = Boolean(me && (me.role === "TEACHER" || me.teacherDesignation));
   const isPrincipalCandidate = me ? me.role === "ADMIN" || me.role === "OWNER" : false;
 
   useEffect(() => {
@@ -195,9 +196,9 @@ export default function ProfilePage() {
               <Field
                 label="Signature"
                 hint={
-                  me.role === "TEACHER"
-                    ? "Uploaded once, auto-attached to every report card for your class."
-                    : "Uploaded once, auto-attached to every report card school-wide if your designation above is Principal."
+                  /head\s*teacher|head\s*of\s*school/i.test(me.teacherDesignation ?? "")
+                    ? "Your signature is used for the Head Teacher / Head of School signatory on report cards in your assigned section; its background is removed automatically."
+                    : "Uploaded once, auto-attached to every report card for your class; its background is removed and the ink is cropped to fit."
                 }
               >
                 <div style={{ display: "flex", gap: 10, alignItems: "center" }}>

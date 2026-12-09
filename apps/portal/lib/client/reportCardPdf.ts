@@ -37,7 +37,6 @@ export interface ReportCardPdfConfig {
   town: string | null;
   state: string | null;
   sectionLabel: string | null;
-  signatoryName?: string | null;
 }
 
 export interface ReportCardPdfComponent {
@@ -300,7 +299,7 @@ const SHEET_CSS = `
 .${ROOT} .signs{ display:flex; flex-direction:column; justify-content:flex-end; gap:5mm; min-height:30mm; padding-top:2mm; }
 .${ROOT} .sign{ text-align:center; font-size:10px; }
 .${ROOT} .sign .line{ border-bottom:1px solid var(--line); height:13mm; display:flex; align-items:flex-end; justify-content:center; }
-.${ROOT} .sign .line img{ max-height:12mm; max-width:40mm; object-fit:contain; }
+.${ROOT} .sign .line img{ width:40mm; height:12mm; object-fit:contain; }
 .${ROOT} .sign .who{ margin-top:2px; font-weight:700; color:var(--rose); }
 .${ROOT} .sign .name{ font-size:9.5px; color:#555; }
 
@@ -599,6 +598,86 @@ async function toDataUrl(url: string | null | undefined): Promise<string | null>
   }
 }
 
+// Reprocess legacy signature uploads at render time too, so signatures saved
+// before upload-time background cleanup are cleaned and enlarged in PDFs.
+async function signatureToDataUrl(url: string | null | undefined): Promise<string | null> {
+  const source = await toDataUrl(url);
+  if (!source) return null;
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const loaded = new Image();
+      loaded.onload = () => resolve(loaded);
+      loaded.onerror = reject;
+      loaded.src = source;
+    });
+    const scale = Math.min(1, 1400 / image.naturalWidth, 700 / image.naturalHeight);
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const originalCanvas = document.createElement("canvas");
+    originalCanvas.width = width;
+    originalCanvas.height = height;
+    const originalContext = originalCanvas.getContext("2d", { willReadFrequently: true });
+    if (!originalContext) return source;
+    originalContext.drawImage(image, 0, 0, width, height);
+    const original = originalContext.getImageData(0, 0, width, height);
+
+    const backgroundCanvas = document.createElement("canvas");
+    backgroundCanvas.width = width;
+    backgroundCanvas.height = height;
+    const backgroundContext = backgroundCanvas.getContext("2d", { willReadFrequently: true });
+    if (!backgroundContext) return source;
+    backgroundContext.filter = `blur(${Math.max(5, Math.min(width, height) * 0.025)}px)`;
+    backgroundContext.drawImage(image, 0, 0, width, height);
+    backgroundContext.filter = "none";
+    const background = backgroundContext.getImageData(0, 0, width, height);
+
+    const output = originalContext.createImageData(width, height);
+    let left = width;
+    let top = height;
+    let right = -1;
+    let bottom = -1;
+    for (let i = 0; i < original.data.length; i += 4) {
+      const contrast = Math.max(
+        Math.abs(original.data[i]! - background.data[i]!),
+        Math.abs(original.data[i + 1]! - background.data[i + 1]!),
+        Math.abs(original.data[i + 2]! - background.data[i + 2]!),
+      );
+      const inkAlpha = Math.max(0, Math.min(255, Math.round(((contrast - 14) / 42) * 255)));
+      const alpha = Math.round(original.data[i + 3]! * inkAlpha / 255);
+      output.data[i] = original.data[i]!;
+      output.data[i + 1] = original.data[i + 1]!;
+      output.data[i + 2] = original.data[i + 2]!;
+      output.data[i + 3] = alpha;
+      if (alpha > 22) {
+        const pixel = i / 4;
+        const x = pixel % width;
+        const y = Math.floor(pixel / width);
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    if (right < left || bottom < top) return source;
+    const padding = Math.max(5, Math.round(Math.max(right - left + 1, bottom - top + 1) * 0.04));
+    left = Math.max(0, left - padding);
+    top = Math.max(0, top - padding);
+    right = Math.min(width - 1, right + padding);
+    bottom = Math.min(height - 1, bottom + padding);
+    originalContext.putImageData(output, 0, 0);
+
+    const cropWidth = right - left + 1;
+    const cropHeight = bottom - top + 1;
+    const cleaned = document.createElement("canvas");
+    cleaned.width = cropWidth;
+    cleaned.height = cropHeight;
+    cleaned.getContext("2d")?.drawImage(originalCanvas, left, top, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+    return cleaned.toDataURL("image/png");
+  } catch {
+    return source;
+  }
+}
+
 // The sheet's typefaces (Lora for headings, Nunito Sans for body) are loaded
 // once, on first render; html2canvas draws with whatever the page has loaded,
 // so we wait for them — but never more than a few seconds, falling back to
@@ -760,8 +839,8 @@ async function buildReportCardCanvas(
   const [logo, photo, formSig, headSig, watermark] = await Promise.all([
     config.showLogo ? toDataUrl(school.sectionLogos?.[sectionKey] ?? school.logoUrl ?? brand.logo) : Promise.resolve(null),
     toDataUrl(card.student.photoUrl ?? null),
-    toDataUrl(card.formMasterSignatureUrl ?? null),
-    toDataUrl(card.principalSignatureUrl ?? null),
+    signatureToDataUrl(card.formMasterSignatureUrl ?? null),
+    signatureToDataUrl(card.principalSignatureUrl ?? null),
     config.showWatermark ? toDataUrl(school.sectionLogos?.[sectionKey] ?? brand.logo).then((image) => image ?? toDataUrl(brand.logo)) : Promise.resolve(null),
   ]);
   const html = buildSheetHtml(school, config, card, components, gradeBands, { logo, photo, formSig, headSig, watermark });

@@ -212,33 +212,69 @@ async function compressIfImage(mime: string, buffer: Buffer, news = false): Prom
   }
 }
 
-/** Convert the white paper around a scanned signature into transparency. */
+/** Remove paper/shadows from signature photos, then crop and enlarge only the ink. */
 async function makeSignatureTransparent(buffer: Buffer): Promise<{ mime: string; buffer: Buffer }> {
   try {
     const sharp = (await import("sharp")).default;
-    const { data, info } = await sharp(buffer)
+    const source = sharp(buffer)
       .rotate()
-      .resize({ width: 1800, height: 800, fit: "inside", withoutEnlargement: true })
-      .ensureAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
+      .toColourspace("srgb")
+      .resize({ width: 1400, height: 700, fit: "inside", withoutEnlargement: true });
+    const [{ data, info }, background] = await Promise.all([
+      source.clone().ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
+      source.clone().flatten({ background: "#ffffff" }).blur(12).removeAlpha().toColourspace("srgb").raw().toBuffer(),
+    ]);
 
+    let left = info.width;
+    let top = info.height;
+    let right = -1;
+    let bottom = -1;
     for (let i = 0; i < data.length; i += info.channels) {
       const red = data[i]!;
       const green = data[i + 1]!;
       const blue = data[i + 2]!;
-      const spread = Math.max(red, green, blue) - Math.min(red, green, blue);
-      const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-      const paperOpacity = spread <= 42 ? Math.max(0, Math.min(255, Math.round((242 - luminance) * 12))) : 255;
-      data[i + 3] = Math.round(data[i + 3]! * paperOpacity / 255);
+      const bgRed = background[(i / info.channels) * 3]!;
+      const bgGreen = background[(i / info.channels) * 3 + 1]!;
+      const bgBlue = background[(i / info.channels) * 3 + 2]!;
+      const contrast = Math.max(Math.abs(red - bgRed), Math.abs(green - bgGreen), Math.abs(blue - bgBlue));
+      // Local contrast removes uneven lighting and paper texture as well as
+      // plain white backgrounds; the soft ramp preserves antialiased ink.
+      const opacity = Math.max(0, Math.min(255, Math.round(((contrast - 14) / 42) * 255)));
+      data[i + 3] = Math.round(data[i + 3]! * opacity / 255);
+      if (data[i + 3]! > 22) {
+        const pixel = i / info.channels;
+        const x = pixel % info.width;
+        const y = Math.floor(pixel / info.width);
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
     }
+    if (right < left || bottom < top) throw new Error("No signature ink detected");
 
-    const output = await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
-      .webp({ quality: 90, alphaQuality: 100 })
+    const padding = Math.max(8, Math.round(Math.max(right - left + 1, bottom - top + 1) * 0.04));
+    left = Math.max(0, left - padding);
+    top = Math.max(0, top - padding);
+    right = Math.min(info.width - 1, right + padding);
+    bottom = Math.min(info.height - 1, bottom + padding);
+    const cropped = await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
+      .extract({ left, top, width: right - left + 1, height: bottom - top + 1 })
+      .resize({ width: 1680, height: 480, fit: "inside", withoutEnlargement: false })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+    const output = await sharp({
+      create: { width: 1800, height: 540, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    })
+      .composite([{ input: cropped.data, left: Math.round((1800 - cropped.info.width) / 2), top: Math.round((540 - cropped.info.height) / 2) }])
+      .webp({ quality: 94, alphaQuality: 100 })
       .toBuffer();
     return { mime: "image/webp", buffer: output };
-  } catch {
-    const err = new Error("This signature image could not be processed. Please upload a JPG, PNG, or WebP image.") as Error & { status?: number };
+  } catch (cause) {
+    const message = cause instanceof Error && cause.message === "No signature ink detected"
+      ? "We could not isolate a clear signature. Upload a closer, well-lit image of the signature on paper."
+      : "This signature image could not be processed. Please upload a JPG, PNG, or WebP image.";
+    const err = new Error(message) as Error & { status?: number };
     err.status = 400;
     throw err;
   }

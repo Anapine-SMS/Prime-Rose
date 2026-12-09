@@ -47,7 +47,6 @@ export async function schoolAndReportCardConfig(schoolId: string, section?: stri
       town: row?.town ?? null,
       state: row?.state ?? null,
       sectionLabel: row?.sectionLabel ?? (section ? `${section} Section`.toUpperCase() : null),
-      signatoryName: row?.signatoryName ?? null,
     },
   };
 }
@@ -161,61 +160,49 @@ export async function attachSheetExtras<T extends { studentId: string; termId: s
   });
 }
 
-// Resolves the two auto-signing identities printed on a report card: the
-// class's own form teacher (their name + uploaded signature) and the
-// school's Principal (whichever Admin's designation contains "principal",
-// or the longest-standing Admin account if none has set one) — replacing
-// the old free-text Name fields admins used to retype by hand on every card.
+// Resolves the class teacher and the teacher explicitly assigned the
+// Head Teacher / Head of School duty. No unrelated admin account is used as
+// an automatic report-card signatory.
 async function resolveSignatories(
   schoolId: string,
   classGroupIds: Array<string | null | undefined>,
 ): Promise<{
-  principalName: string | null;
-  principalDesignation: string;
-  principalSignatureUrl: string | null;
+  headTeachersByClassGroup: Map<string, { name: string; designation: string | null; signatureUrl: string | null }>;
   formTeachersByClassGroup: Map<string, { name: string; signatureUrl: string | null }>;
 }> {
   const uniqueIds = [...new Set(classGroupIds.filter((id): id is string => Boolean(id)))];
-  const [principalMatch, headTeacherMatch, classGroups] = await Promise.all([
-    prisma.admin.findFirst({
-      where: { schoolId, designation: ciContains("principal") },
+  const [headTeacherCandidates, classGroups] = await Promise.all([
+    prisma.teacher.findMany({
+      where: { schoolId, OR: [{ designation: ciContains("head teacher") }, { designation: ciContains("head of school") }] },
       orderBy: { createdAt: "asc" },
-      include: { user: { select: { firstName: true, lastName: true } } },
-    }),
-    prisma.teacher.findFirst({
-      where: { schoolId, designation: ciContains("head teacher") },
-      orderBy: { createdAt: "asc" },
-      include: { user: { select: { firstName: true, lastName: true } } },
+      select: { designation: true, sections: true, signatureUrl: true, user: { select: { firstName: true, lastName: true } } },
     }),
     uniqueIds.length
       ? prisma.classGroup.findMany({
           where: { id: { in: uniqueIds } },
-          select: { id: true, formTeacher: { select: { signatureUrl: true, user: { select: { firstName: true, lastName: true } } } } },
+          select: { id: true, level: { select: { section: true } }, formTeacher: { select: { signatureUrl: true, user: { select: { firstName: true, lastName: true } } } } },
         })
       : Promise.resolve([]),
   ]);
-  // Only an admin who actually claimed the "Principal" designation lends
-  // their title to the label. Falling back to just the longest-standing
-  // admin account (so cards aren't blank before anyone's set that up) must
-  // NOT also adopt whatever unrelated designation that account happens to
-  // already hold (e.g. a legacy "Administrator" value) — the printed label
-  // always defaults to "Principal" in that case.
-  const principalAdmin =
-    principalMatch ??
-    (await prisma.admin.findFirst({ where: { schoolId }, orderBy: { createdAt: "asc" }, include: { user: { select: { firstName: true, lastName: true } } } }));
+  const headTeachersByClassGroup = new Map<string, { name: string; designation: string | null; signatureUrl: string | null }>();
   const formTeachersByClassGroup = new Map<string, { name: string; signatureUrl: string | null }>();
   for (const cg of classGroups) {
-    if (!cg.formTeacher) continue;
-    formTeachersByClassGroup.set(cg.id, { name: `${cg.formTeacher.user.firstName} ${cg.formTeacher.user.lastName}`, signatureUrl: cg.formTeacher.signatureUrl });
+    if (cg.formTeacher) {
+      formTeachersByClassGroup.set(cg.id, { name: `${cg.formTeacher.user.firstName} ${cg.formTeacher.user.lastName}`, signatureUrl: cg.formTeacher.signatureUrl });
+    }
+    const section = cg.level.section.trim().toLowerCase();
+    const matchesSection = headTeacherCandidates.filter((candidate) => Array.isArray(candidate.sections) && candidate.sections.some((item) => typeof item === "string" && item.trim().toLowerCase() === section));
+    const schoolWide = headTeacherCandidates.filter((candidate) => !Array.isArray(candidate.sections) || candidate.sections.length === 0);
+    const selected = matchesSection.length === 1 ? matchesSection[0] : matchesSection.length > 1 ? undefined : schoolWide.length === 1 ? schoolWide[0] : undefined;
+    if (selected) {
+      headTeachersByClassGroup.set(cg.id, {
+        name: `${selected.user.firstName} ${selected.user.lastName}`,
+        designation: selected.designation,
+        signatureUrl: selected.signatureUrl,
+      });
+    }
   }
-  return {
-    principalName: headTeacherMatch
-      ? `${headTeacherMatch.user.firstName} ${headTeacherMatch.user.lastName}`
-      : principalAdmin ? `${principalAdmin.user.firstName} ${principalAdmin.user.lastName}` : null,
-    principalDesignation: headTeacherMatch?.designation || principalMatch?.designation || "Head Teacher",
-    principalSignatureUrl: headTeacherMatch?.signatureUrl ?? principalAdmin?.signatureUrl ?? null,
-    formTeachersByClassGroup,
-  };
+  return { headTeachersByClassGroup, formTeachersByClassGroup };
 }
 
 function applySignatories<T extends { classGroupId?: string | null }>(
@@ -224,13 +211,14 @@ function applySignatories<T extends { classGroupId?: string | null }>(
 ): Array<T & { formMasterName: string | null; formMasterSignatureUrl: string | null; principalName: string | null; principalDesignation: string; principalSignatureUrl: string | null }> {
   return cards.map((rc) => {
     const ft = rc.classGroupId ? signatories.formTeachersByClassGroup.get(rc.classGroupId) : undefined;
+    const headTeacher = rc.classGroupId ? signatories.headTeachersByClassGroup.get(rc.classGroupId) : undefined;
     return {
       ...rc,
       formMasterName: ft?.name ?? null,
       formMasterSignatureUrl: ft?.signatureUrl ?? null,
-      principalName: signatories.principalName,
-      principalDesignation: signatories.principalDesignation,
-      principalSignatureUrl: signatories.principalSignatureUrl,
+      principalName: headTeacher?.name ?? null,
+      principalDesignation: headTeacher?.designation ?? "Head Teacher",
+      principalSignatureUrl: headTeacher?.signatureUrl ?? null,
     };
   });
 }
@@ -862,7 +850,6 @@ export const resultsModule: Module = {
         town: str(ctx.body.town) ?? null,
         state: str(ctx.body.state) ?? null,
         sectionLabel: str(ctx.body.sectionLabel) ?? null,
-        signatoryName: str(ctx.body.signatoryName) ?? null,
         signatureLabels: signatureLabels.length ? (signatureLabels as never) : (["Class Teacher", "Principal"] as never),
       };
       const config = await prisma.reportCardConfig.upsert({

@@ -359,7 +359,7 @@ export default function ResultsPage() {
           formMasterName: rc.formMasterName ?? null,
           formMasterSignatureUrl: rc.formMasterSignatureUrl ?? null,
           principalComment: rc.principalComment ?? null,
-          principalName: reportCardConfig?.signatoryName?.trim() || null,
+          principalName: rc.principalName ?? null,
           principalDesignation: rc.principalDesignation ?? null,
           principalSignatureUrl: rc.principalSignatureUrl ?? null,
     };
@@ -434,7 +434,6 @@ export default function ResultsPage() {
         town: null,
         state: null,
         sectionLabel: null,
-        signatoryName: null,
       },
     );
     closePreview();
@@ -468,7 +467,7 @@ export default function ResultsPage() {
       const url = await renderReportCardPreviewUrl(
         school,
         builderDraft,
-        { ...sampleReportCard(section, previewTerm), principalName: builderDraft.signatoryName?.trim() || null, resultCaps: config ? { caCap: config.caCap, examCap: config.examCap } : null },
+        { ...sampleReportCard(section, previewTerm), resultCaps: config ? { caCap: config.caCap, examCap: config.examCap } : null },
         config?.components,
         gradingScale.length ? gradingScale : undefined,
       );
@@ -1334,11 +1333,6 @@ export default function ResultsPage() {
           }
         >
           <p className="results-config-note">School branding, term columns, score limits, and grading scale are applied automatically.</p>
-          <div style={{ maxWidth: 460, marginTop: 14 }}>
-            <Field label="Administrative signatory name" hint="This exact name will appear on the report card. Leave blank to hide the administrative name.">
-              <Input value={builderDraft.signatoryName ?? ""} onChange={(e) => setBuilderDraft({ ...builderDraft, signatoryName: e.target.value })} placeholder="Enter the name to print on report cards" />
-            </Field>
-          </div>
           <div style={{ display: "flex", gap: 10, alignItems: "end", flexWrap: "wrap", marginTop: 14 }}>
             <Field label="Preview as">
               <Select value={String(previewTerm)} onChange={(e) => setPreviewTerm(Number(e.target.value))}>

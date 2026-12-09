@@ -52,7 +52,9 @@ async function computeSections(user: User): Promise<{ sections: Section[]; canSw
 // "My Class" (a homeroom performance dashboard) only means something for
 // a teacher who is actually the form/class teacher of at least one class.
 async function computeIsClassTeacher(user: User): Promise<boolean> {
-  if (user.role !== "TEACHER" || !user.teacher) return false;
+  // Admins and owners may also be assigned as a class teacher. Their primary
+  // role should not hide the class workspace attached to their teacher profile.
+  if (!user.teacher) return false;
   const formClassCount = await prisma.classGroup.count({ where: { schoolId: user.schoolId, formTeacherId: user.teacher.id } });
   return formClassCount > 0;
 }

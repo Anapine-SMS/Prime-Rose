@@ -315,6 +315,7 @@ export const aiModule: Module = {
 
       const reportCardId = str(ctx.body.reportCardId);
       let resultContext = "";
+      let fallbackStudentName = "the student";
       let fallbackAverage = average;
       let fallbackGrade = grade;
       let fallbackSubjects: Array<{ name: string; total: number; grade: string | null }> = [];
@@ -322,12 +323,14 @@ export const aiModule: Module = {
         const card = await prisma.reportCard.findFirst({
           where: { id: reportCardId, schoolId: ctx.session.user.schoolId },
           include: {
+            student: { include: { user: { select: { firstName: true, lastName: true } } } },
             term: { select: { name: true } },
             classGroup: { include: { level: { select: { name: true, section: true } } } },
             items: { include: { subject: { select: { name: true } } }, orderBy: { position: "asc" } },
           },
         });
         if (!card) throw new Error("Report card not found");
+        fallbackStudentName = `${card.student.user.firstName} ${card.student.user.lastName}`.trim() || "the student";
         if (ctx.session.user.role === "TEACHER") {
           const teacherId = ctx.session.user.teacher?.id;
           if (!teacherId) throw new Error("Teacher profile not found");
@@ -373,6 +376,7 @@ export const aiModule: Module = {
             }).join("\n")
           : "No subject marks have been recorded.";
         resultContext = [
+          `Student name: ${fallbackStudentName}`,
           `Term: ${card.term.name}`,
           `Class: ${card.classGroup ? `${card.classGroup.level.name} ${card.classGroup.name}` : "not recorded"}`,
           `Overall average: ${card.average == null ? "not recorded" : `${Number(card.average).toFixed(1)}%`}`,
@@ -396,13 +400,15 @@ export const aiModule: Module = {
 
       const system =
         "You write concise, parent-facing Nigerian school report-card comments grounded only in the supplied academic record. " +
+        "Address the child by the supplied name. Make the comment formative: accurately describe this term's performance, recognize a real strength when present, and give one practical way to improve based on weaker marks. " +
+        "For high marks, praise the excellent result and encourage the child to sustain it or strengthen a weaker subject; for middle marks, say the result is satisfactory/fair and encourage focused improvement; for low marks, be kind and direct that more support and regular practice are needed. " +
         "Explain clearly whether performance is strong, satisfactory, or needs improvement using the school's supplied grade band, overall average, class position, and actual subject strengths or gaps when available. " +
         "Do not invent personality, conduct, politeness, effort, attendance, or classroom behaviour; do not use generic praise unrelated to marks. " +
         "If data is missing, do not imply an assessment that is not recorded. Output exactly one clear sentence, no greeting, no signature, no bullet points.";
       try {
       const reply = await generate(
         system,
-        `Write the ${voice === "principal" ? "Head Teacher's" : "Class Teacher's"} report-card comment using this child's recorded results only. Mention the most relevant result evidence and a practical next step if marks show an area to improve.\n${detail}`,
+        `Write the ${voice === "principal" ? "Head Teacher's" : "Class Teacher's"} report-card comment for ${fallbackStudentName}, using this child's recorded results only. Mention the most relevant result evidence and one practical next step. Do not describe personality.\n${detail}`,
         0.2,
         220,
       );
@@ -413,14 +419,20 @@ export const aiModule: Module = {
           const ranked = [...fallbackSubjects].sort((a, b) => b.total - a.total);
           const strongest = ranked[0]!;
           const weakest = ranked[ranked.length - 1]!;
-          const overall = fallbackAverage ? `The overall average is ${Number(fallbackAverage).toFixed(1)}%` : "Recorded subject marks show";
+          const overall = fallbackAverage
+            ? `achieved an overall average of ${Number(fallbackAverage).toFixed(1)}%`
+            : "has recorded subject marks";
           const comparison = strongest.name === weakest.name
             ? `with ${strongest.name} at ${strongest.total}/100`
             : `with strongest performance in ${strongest.name} (${strongest.total}/100) and ${weakest.name} (${weakest.total}/100) needing the most attention`;
-          return { reply: `${overall}, ${comparison}; regular revision of weaker topics will support further progress.`, source: "score-based" };
+          const improvement = strongest.name === weakest.name
+            ? `continued practice in ${strongest.name} can help maintain this result`
+            : `more focused revision in ${weakest.name} can help improve further`;
+          return { reply: `${fallbackStudentName} ${overall}, ${comparison}; ${improvement}.`, source: "score-based" };
         }
-        if (!fallbackAverage) return { reply: "No results have been recorded for this child yet, so a performance comment cannot be drafted.", source: "score-based" };
-        return { reply: scoreBasedRemark(fallbackAverage, fallbackGrade, subject).split(/(?<=[.!?])\s+/)[0]!, source: "score-based" };
+        if (!fallbackAverage) return { reply: `No results have been recorded for ${fallbackStudentName} yet, so a performance comment cannot be drafted.`, source: "score-based" };
+        const scoreComment = scoreBasedRemark(fallbackAverage, fallbackGrade, subject).split(/(?<=[.!?])\s+/)[0]!;
+        return { reply: `${fallbackStudentName}: ${scoreComment}`, source: "score-based" };
       }
     },
 

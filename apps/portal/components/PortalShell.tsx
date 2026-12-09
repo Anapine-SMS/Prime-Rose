@@ -119,6 +119,7 @@ const STAFF_NAV: NavSection[] = [
     items: [
       { href: "/portal/teacher", label: "Teaching Overview", icon: "home", perm: "learning:manage", feature: "learning", roles: ["TEACHER"] },
       { href: "/portal/teacher/subjects", label: "My Subjects", icon: "classes", perm: "learning:manage", feature: "learning", roles: ["TEACHER"] },
+      { href: "/portal/results", label: "Results", icon: "results", perm: "results:view", feature: "results", roles: ["TEACHER"] },
       // Only for a teacher who is actually the class/form teacher of at
       // least one class — everyone else has no "class" of their own to see.
       { href: "/portal/teacher/class", label: "My Class", icon: "students", perm: "classes:view", feature: "learning", roles: ["TEACHER"], classTeacherOnly: true },

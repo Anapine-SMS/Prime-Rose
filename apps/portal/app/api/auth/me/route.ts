@@ -25,6 +25,7 @@ export async function GET() {
       teacherId: user.teacher?.id ?? null,
       parentId: user.parent?.id ?? null,
       teacherSignatureUrl: user.teacher?.signatureUrl ?? null,
+      teacherDesignation: user.teacher?.designation ?? null,
       adminDesignation: user.admin?.designation ?? null,
       adminSignatureUrl: user.admin?.signatureUrl ?? null,
     },
