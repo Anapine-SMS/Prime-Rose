@@ -7,6 +7,7 @@ import { api } from "@/lib/client/api";
 import { useSection } from "@/components/SectionContext";
 import { downloadIdCardsPdf, DEFAULT_ID_CARD_CONFIG, type IdCardSchool, type IdCardStudent, type IdCardConfig } from "@/lib/client/idCards";
 import { BulkStudentImport } from "./BulkStudentImport";
+import "./students-responsive.css";
 
 interface FeeInfo {
   feeAmount: string;
@@ -606,7 +607,7 @@ export default function StudentsPage() {
           </div>
 
           <Card key={view.className} title={view.className} className="students-group-card">
-            <div style={{ marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
+            <div className="students-class-tools" style={{ marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
               <Badge tone="neutral">{activeClassStudents.length} student{activeClassStudents.length === 1 ? "" : "s"}</Badge>
               {activeClassStudents.length > 0 && (
                 <Button
@@ -653,7 +654,7 @@ export default function StudentsPage() {
                     )}
                   </td>
                   <td>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <div className="students-row-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       {canManage && <Button size="sm" variant="ghost" onClick={() => openEdit(s)}>Edit</Button>}
                       {canManage && <Button size="sm" variant="ghost" onClick={() => { setPasswordTarget(s); setPasswordError(null); }}>Reset password</Button>}
                       {canSetFee && <Button size="sm" variant="outline" onClick={() => { setFeeTarget(s); setFeeForm({}); }}>Set school fees</Button>}
@@ -981,6 +982,7 @@ export default function StudentsPage() {
       </Modal>
 
       <Modal open={themeOpen} onClose={() => setThemeOpen(false)} title="Customize ID card">
+        <div className="students-id-theme-content">
         <div style={{ marginBottom: 12 }}>
           <Alert tone="info">These settings apply to every ID card printed for this school.</Alert>
         </div>
@@ -1052,6 +1054,7 @@ export default function StudentsPage() {
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
           <Button variant="ghost" onClick={() => setThemeOpen(false)}>Cancel</Button>
           <Button onClick={saveTheme} loading={themeSaving}>Save</Button>
+        </div>
         </div>
       </Modal>
     </div>

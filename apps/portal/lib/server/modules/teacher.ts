@@ -19,10 +19,13 @@ export const teacherModule: Module = {
     const role = ctx.session.user.role;
     const schoolId = ctx.session.user.schoolId;
     const section = await resolveSection(ctx);
+    const teacherIds = role === "OWNER" || role === "ADMIN"
+      ? []
+      : await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher?.id);
 
     const where = {
       schoolId,
-      ...(role === "OWNER" || role === "ADMIN" ? {} : { teacherId: teacher?.id ?? "none" }),
+      ...(role === "OWNER" || role === "ADMIN" ? {} : { teacherId: { in: teacherIds.length ? teacherIds : ["none"] } }),
       ...(section ? { classGroup: { level: { section } } } : {}),
     };
     const classSubjects = await prisma.classSubject.findMany({

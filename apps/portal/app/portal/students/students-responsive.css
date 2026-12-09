@@ -1,0 +1,45 @@
+.students-class-tools {
+  flex-wrap: wrap;
+}
+
+.students-row-actions {
+  min-width: 0;
+}
+
+.students-row-actions > * {
+  flex: 0 0 auto;
+}
+
+.students-id-theme-content {
+  max-height: min(75vh, 720px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 2px 4px;
+}
+
+@media (max-width: 640px) {
+  .students-class-tools {
+    align-items: stretch !important;
+  }
+
+  .students-class-tools > button {
+    flex: 1 1 180px;
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  .students-row-actions {
+    flex-wrap: nowrap !important;
+    max-width: min(76vw, 420px);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    padding: 2px 0 6px;
+    scrollbar-width: thin;
+  }
+
+  .students-id-theme-content {
+    max-height: 68vh;
+  }
+}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader, Card, Button, Select, Input, Alert, EmptyState } from "@duga/ui";
 import { api } from "@/lib/client/api";
+import "@/app/portal/attendance-responsive.css";
 
 interface ClassOption {
   id: string;
@@ -166,19 +167,19 @@ export default function TeacherAttendancePage() {
               </div>
 
               <div className="duga-table-wrap">
-                <table className="duga-table">
+                <table className="duga-table attendance-mark-table">
                   <thead>
                     <tr><th>Student</th><th>Adm No.</th><th colSpan={4}>Status</th></tr>
                   </thead>
                   <tbody>
                     {rows.map((r) => (
                       <tr key={r.studentId}>
-                        <td style={{ fontWeight: 600 }}>
+                        <td className="attendance-name-cell" style={{ fontWeight: 600 }}>
                           {r.name}
                         </td>
-                        <td>{r.admissionNumber}</td>
-                        <td colSpan={4}>
-                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <td className="attendance-admission-cell">{r.admissionNumber}</td>
+                        <td className="attendance-status-cell" colSpan={4}>
+                          <div className="attendance-status-choices" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                             {STATUSES.map((s) => {
                               const active = statuses[r.studentId] === s;
                               return (

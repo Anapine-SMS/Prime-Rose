@@ -1,0 +1,59 @@
+@media (max-width: 640px) {
+  .attendance-mark-table {
+    display: block;
+    width: 100%;
+  }
+
+  .attendance-mark-table thead {
+    display: none;
+  }
+
+  .attendance-mark-table tbody {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .attendance-mark-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    overflow: hidden;
+    border: 1px solid var(--duga-border);
+    border-radius: 12px;
+    background: var(--duga-surface, #fff);
+  }
+
+  .attendance-mark-table tbody td {
+    display: block;
+    min-width: 0;
+    border: 0;
+    padding: 9px 12px;
+    white-space: normal;
+  }
+
+  .attendance-mark-table tbody .attendance-name-cell {
+    padding-bottom: 2px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  .attendance-mark-table tbody .attendance-admission-cell {
+    display: none;
+  }
+
+  .attendance-mark-table tbody .attendance-status-cell {
+    padding-top: 4px;
+  }
+
+  .attendance-status-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .attendance-status-choices > button {
+    flex: 0 0 auto;
+    min-width: 76px;
+  }
+}

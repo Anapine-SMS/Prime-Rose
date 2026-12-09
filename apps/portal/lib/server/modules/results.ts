@@ -2,7 +2,7 @@ import { prisma } from "@duga/core/server";
 import { collateReportCards, resolveResultsAccess, logAudit, dispatchToMany, getDefaultGradingScale } from "@duga/core/server";
 import { getResultConfig, computeScoreTotals, type ResultComponent } from "@duga/core/server";
 import type { Module } from ".";
-import { can, str, num, studentScope, parentLinksWhere, resolveSection, sectionsOfTeacher } from "../helpers";
+import { can, str, num, studentScope, parentLinksWhere, resolveSection, sectionsOfTeacher, teacherProfileIdsForUser } from "../helpers";
 import { ciContains } from "../dbFilters";
 import { assessmentWindowOpen } from "./calendar";
 
@@ -271,10 +271,11 @@ export const resultsModule: Module = {
     // Entry grid for teachers: return class subjects with class students
     if (role === "TEACHER") {
       const teacher = ctx.session.user.teacher!;
+      const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher.id);
       const isHeadTeacher = /head\s*teacher|head\s*of\s*school/i.test(teacher.designation ?? "");
       const headTeacherSections = isHeadTeacher ? await sectionsOfTeacher(teacher.id) : [];
       const classSubjects = await prisma.classSubject.findMany({
-        where: { teacherId: teacher.id, ...(section ? { classGroup: { level: { section } } } : {}) },
+        where: { teacherId: { in: teacherIds.length ? teacherIds : ["none"] }, ...(section ? { classGroup: { level: { section } } } : {}) },
         include: { subject: true, classGroup: { include: { level: true, students: { where: { schoolId, status: "ACTIVE" }, include: { user: { select: { firstName: true, lastName: true, id: true } } } } } } },
       });
       const terms = await prisma.term.findMany({ where: { schoolId }, include: { session: true }, orderBy: [{ session: { createdAt: "desc" } }, { termNumber: "asc" }] });
@@ -613,8 +614,9 @@ export const resultsModule: Module = {
       const rows = Array.isArray(ctx.body.rows) ? (ctx.body.rows as Array<{ studentId: string; scores?: Record<string, unknown>; teacherRemark?: unknown }>) : [];
       if (!classSubjectId || rows.length === 0 || !termId) throw new Error("classSubjectId, termId and rows required");
 
+      const teacherIds = teacher ? await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher.id) : [];
       const classSubject = await prisma.classSubject.findFirst({
-        where: { id: classSubjectId, schoolId, ...(teacher ? { teacherId: teacher.id } : {}) },
+        where: { id: classSubjectId, schoolId, ...(teacher ? { teacherId: { in: teacherIds.length ? teacherIds : ["none"] } } : {}) },
         select: { id: true, classGroupId: true, classGroup: { select: { level: { select: { section: true } } } } },
       });
       if (!classSubject) throw Object.assign(new Error(teacher ? "You can only enter scores for your own subjects" : "Class subject not found"), { status: teacher ? 403 : 404 });
@@ -703,9 +705,12 @@ export const resultsModule: Module = {
       const componentParam = str(ctx.body.component);
       if (!classSubjectId || !termId) throw new Error("classSubjectId and termId required");
 
+      const teacher = ctx.session.user.role === "TEACHER" ? ctx.session.user.teacher : null;
+      const teacherIds = teacher ? await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher.id) : [];
+
       const cs = await prisma.classSubject.findFirst({
-        where: { id: classSubjectId, schoolId },
-        select: { id: true, subject: { select: { name: true } }, classGroup: { select: { name: true, level: { select: { name: true, section: true } } } } },
+        where: { id: classSubjectId, schoolId, ...(teacher ? { teacherId: { in: teacherIds.length ? teacherIds : ["none"] } } : {}) },
+        select: { id: true, classGroupId: true, subject: { select: { name: true } }, classGroup: { select: { name: true, level: { select: { name: true, section: true } } } } },
       });
       if (!cs) throw new Error("Class subject not found");
 
@@ -728,6 +733,18 @@ export const resultsModule: Module = {
       const fullyLocked = compNames.length > 0 && compNames.every((n) => nowLocked.has(n));
       if (fullyLocked) {
         await prisma.subjectScore.updateMany({ where: { schoolId, classSubjectId, termId }, data: { submitted: true, submittedAt: new Date() } });
+
+        // Keep the class report-card snapshot in sync as each subject finishes
+        // submission. The next submitted subject refreshes the same class card,
+        // so teachers and admins do not have to manually re-collate after every
+        // subject's marks are saved.
+        await collateReportCards({
+          schoolId,
+          termId,
+          classGroupId: cs.classGroupId,
+          publishedBy: ctx.session.user.id,
+          publish: false,
+        });
 
         // Let the admin/owner team know a subject is ready for review — they
         // previously had no signal that a teacher had submitted scores.
@@ -870,7 +887,8 @@ export const resultsModule: Module = {
       const teacher = ctx.session.user.role === "TEACHER" ? ctx.session.user.teacher : null;
       if (!classSubjectId || !termId) throw new Error("classSubjectId and termId required");
       if (teacher) {
-        const own = await prisma.classSubject.findFirst({ where: { id: classSubjectId, teacherId: teacher.id } });
+        const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher.id);
+        const own = await prisma.classSubject.findFirst({ where: { id: classSubjectId, schoolId, teacherId: { in: teacherIds.length ? teacherIds : ["none"] } } });
         if (!own) throw Object.assign(new Error("Not your subject"), { status: 403 });
       }
       const cs = await prisma.classSubject.findFirst({
