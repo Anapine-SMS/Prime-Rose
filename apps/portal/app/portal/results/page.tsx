@@ -644,15 +644,23 @@ export default function ResultsPage() {
       gradingScale?: ReportCardPdfGradeBand[];
     }>("results")
       .then((d) => {
+        const nextCards = d.reportCards ?? [];
+        const nextClasses = d.classes ?? [];
+        const nextTerms = d.terms ?? [];
         setRole(d.role);
         setIsHeadTeacher(Boolean(d.isHeadTeacher));
-        setCards(d.reportCards ?? []);
+        setCards(nextCards);
         setClassSubjects(d.classSubjects ?? []);
-        setResultClasses(d.classes ?? []);
-        setTerms(d.terms ?? []);
+        setResultClasses(nextClasses);
+        setTerms(nextTerms);
         setActiveTermId(d.activeTermId ?? "");
-        setCollateClassId((current) => current || d.classes?.[0]?.id || "");
-        setCollateTermId((current) => current || d.activeTermId || d.terms?.[0]?.id || "");
+        // The selected class must belong to the newly loaded section. Keeping
+        // a Primary class ID after switching to Secondary leaves the select
+        // pointing at a missing option and can prepare/filter the wrong arm.
+        setCollateClassId((current) => nextClasses.some((group) => group.id === current) ? current : nextClasses[0]?.id ?? "");
+        setCollateTermId((current) => nextTerms.some((term) => term.id === current) ? current : d.activeTermId || nextTerms[0]?.id || "");
+        setPrintClassId((current) => !current || nextCards.some((card) => card.classGroupId === current) ? current : "");
+        setPrintTermId((current) => !current || nextCards.some((card) => card.termId === current) ? current : "");
         setConfig(d.config ?? null);
         setSubmissions(d.submissions ?? {});
         setSchool(d.school ?? null);
