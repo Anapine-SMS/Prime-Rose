@@ -82,6 +82,12 @@ function reportItemWasScored(item: { componentScores: unknown; total: number | n
   return item.total !== null && item.total !== 0;
 }
 
+function averageFromReportItems(items: Array<{ componentScores: unknown; total: number | null }> | null | undefined): number | null {
+  const scored = items?.filter(reportItemWasScored) ?? [];
+  if (!scored.length) return null;
+  return Math.round((scored.reduce((sum, item) => sum + (item.total ?? 0), 0) / scored.length) * 100) / 100;
+}
+
 export async function attachSheetExtras<T extends { studentId: string; termId: string; sessionId?: string | null; classGroupId?: string | null }>(
   schoolId: string,
   cards: T[],
@@ -361,6 +367,7 @@ export const resultsModule: Module = {
       const signatories = await resolveSignatories(schoolId, classCards.map((rc) => rc.classGroupId));
       const reportCards = applySignatories(await attachSheetExtras(schoolId, classCards.map((rc) => ({
         ...rc,
+        average: averageFromReportItems(rc.items),
         isFormTeacher: rc.classGroup?.formTeacherId === teacher.id,
         gpa: gpaOf(rc.items),
       }))), signatories);
@@ -390,6 +397,7 @@ export const resultsModule: Module = {
         const items = access.allowed ? await prisma.reportCardItem.findMany({ where: { reportCardId: rc.id }, include: { subject: true }, orderBy: { position: "asc" } }) : null;
         gated.push({
           ...rc,
+          average: access.allowed ? averageFromReportItems(items) : null,
           access: access.allowed ? "granted" : "locked",
           gatedReason: access.reason,
           gpa: gpaOf(items),
@@ -437,7 +445,11 @@ export const resultsModule: Module = {
     // teachers had submitted.
     return {
       role,
-      reportCards: applySignatories(await attachSheetExtras(schoolId, reportCards.map((rc) => ({ ...rc, gpa: gpaOf(rc.items) }))), signatories),
+      reportCards: applySignatories(await attachSheetExtras(schoolId, reportCards.map((rc) => ({
+        ...rc,
+        average: averageFromReportItems(rc.items),
+        gpa: gpaOf(rc.items),
+      }))), signatories),
       classSubjects,
       classes: classes.map((group) => ({ id: group.id, name: `${group.level.name} ${group.name}`, section: group.level.section })),
       config,
@@ -540,9 +552,9 @@ export const resultsModule: Module = {
           signatories,
         )[0];
       }
-      return applySignatories([{ ...rc, feesOwed: null, nextTermFees: null, feesPayableBy: null, sheet, gpa: (await gpaCalculator(ctx.session.user.schoolId))(rc.items), school, reportCardConfig, config, gradingScale }], signatories)[0];
+      return applySignatories([{ ...rc, average: averageFromReportItems(rc.items), feesOwed: null, nextTermFees: null, feesPayableBy: null, sheet, gpa: (await gpaCalculator(ctx.session.user.schoolId))(rc.items), school, reportCardConfig, config, gradingScale }], signatories)[0];
     }
-    return applySignatories([{ ...rc, feesOwed: null, nextTermFees: null, feesPayableBy: null, sheet, gpa: (await gpaCalculator(ctx.session.user.schoolId))(rc.items), school, reportCardConfig, config, gradingScale }], signatories)[0];
+    return applySignatories([{ ...rc, average: averageFromReportItems(rc.items), feesOwed: null, nextTermFees: null, feesPayableBy: null, sheet, gpa: (await gpaCalculator(ctx.session.user.schoolId))(rc.items), school, reportCardConfig, config, gradingScale }], signatories)[0];
   },
 
   actions: {
