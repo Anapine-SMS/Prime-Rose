@@ -20,30 +20,37 @@ const generateGemini = generateText;
 function gradeKeyComment(
   name: string,
   gradeRemark: string | undefined,
-  average?: number,
-  position?: number | null,
-  classSize?: number | null,
-  subjects: Array<{ name: string; total: number; grade: string | null }> = [],
+  totals: number[] = [],
+  voice: "teacher" | "principal" = "teacher",
 ): string {
   const studentName = name.trim() || "The student";
   const key = gradeRemark?.trim().replace(/\s+/g, " ") ?? "";
   const normalized = key.toLowerCase();
-  const detail = typeof average === "number" ? `, with an average of ${average.toFixed(1)}%` : "";
-  const place = position && classSize ? ` and placed ${position} of ${classSize}` : position ? ` and placed ${position}` : "";
-  const weakest = [...subjects].sort((a, b) => a.total - b.total)[0];
-  const strongest = [...subjects].sort((a, b) => b.total - a.total)[0];
-  const nextStep = weakest ? `focused practice in ${weakest.name} can help strengthen the next result` : "short, regular revision can help strengthen the next result";
-  const strength = strongest ? `continued focus in ${strongest.name} can help sustain this progress` : "continued steady effort can help sustain this progress";
+  const validTotals = totals.filter(Number.isFinite);
+  const strongCount = validTotals.filter((total) => total >= 75).length;
+  const developingCount = validTotals.filter((total) => total < 50).length;
+  const pattern = validTotals.length > 1 && strongCount >= validTotals.length * 0.75
+    ? "This strength has been consistent across the work assessed"
+    : validTotals.length > 1 && developingCount > 0
+      ? "There are encouraging signs of progress, and regular practice will help make learning more secure"
+      : "This shows a sound and growing understanding";
   if (/excellent|outstanding/i.test(normalized)) {
-    return `${studentName} achieved an excellent result${detail}${place}; ${strength}.`;
+    if (voice === "principal") return "An outstanding result; keep it up.";
+    return `${studentName} has achieved an outstanding performance this term. ${pattern}; keep it up and continue approaching new learning with confidence.`;
   }
-  if (/very good|\bgood\b|credit/i.test(normalized)) {
-    return `${studentName} made very good progress${detail}${place}; ${nextStep}.`;
+  if (/very good/i.test(normalized)) {
+    if (voice === "principal") return "A very good result; keep up the good work.";
+    return `${studentName} has had a very good term and is showing a strong grasp of the work. ${pattern}; continued effort will help this progress grow even further.`;
   }
-  if (average != null && average >= 50) {
-    return `${studentName} is making steady progress${detail}${place}; ${nextStep}.`;
+  if (/\bgood\b|credit/i.test(normalized)) {
+    if (voice === "principal") return "A good result; keep working hard to improve further.";
+    return `${studentName} has made pleasing progress and is developing a sound understanding of the work. Regular practice and asking questions when unsure will help build greater confidence.`;
   }
-  return `${studentName} is making progress${detail}${place}; ${nextStep}. Keep going, as regular practice can bring further improvement.`;
+  if (voice === "principal") return `${studentName} can make stronger progress with steady effort next term.`;
+  if (/fair|pass/i.test(normalized) || (validTotals.length > 0 && developingCount >= validTotals.length / 2)) {
+    return `${studentName} is continuing to develop and can make stronger progress with regular practice. Encouragement, careful revision, and asking for help when needed will build confidence next term.`;
+  }
+  return `${studentName} is making progress and showing a growing understanding of the work. With steady effort and regular practice, even greater progress is within reach.`;
 }
 
 // Gemini's embedding model — used to semantically match a lesson-draft
@@ -343,13 +350,10 @@ export const aiModule: Module = {
       const voice = str(ctx.body.voice) === "principal" ? "principal" : "teacher";
 
       const reportCardId = str(ctx.body.reportCardId);
-      let resultContext = "";
       let fallbackStudentName = "the student";
       let overallGradeRemark: string | undefined;
       let fallbackAverage = average;
       let fallbackGrade = grade;
-      let fallbackPosition: number | null = null;
-      let fallbackClassSize: number | null = null;
       let fallbackSubjects: Array<{ name: string; total: number; grade: string | null }> = [];
       if (reportCardId) {
         const card = await prisma.reportCard.findFirst({
@@ -391,45 +395,27 @@ export const aiModule: Module = {
           }
         }
         fallbackAverage = card.average == null ? undefined : String(card.average);
-        fallbackPosition = card.position;
-        fallbackClassSize = card.classSize;
         const gradingScale = await getDefaultGradingScale(ctx.session.user.schoolId, card.classGroup?.level.section);
         const overallBand = card.average == null ? undefined : gradingScale.find((band) => card.average! >= band.min && card.average! <= band.max);
         fallbackGrade = overallBand?.grade;
         overallGradeRemark = overallBand?.remark;
         fallbackSubjects = card.items
-          .filter((item) => item.total != null)
+          .filter((item) => {
+            if (item.total == null) return false;
+            if (item.componentScores && typeof item.componentScores === "object" && !Array.isArray(item.componentScores)) {
+              return Object.values(item.componentScores as Record<string, unknown>).some((value) =>
+                (typeof value === "number" && Number.isFinite(value)) ||
+                (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))),
+              );
+            }
+            return item.total !== 0;
+          })
           .map((item) => ({ name: item.subject.name || item.subjectName, total: item.total!, grade: item.grade }));
-        const classPosition = card.position && card.classSize ? `${card.position} of ${card.classSize}` : card.position ? String(card.position) : "not recorded";
-        const subjects = card.items.length
-          ? card.items.map((item) => {
-              const mark = item.total == null ? "no mark recorded" : `${item.total}/100`;
-              const gradeText = item.grade ? `, grade ${item.grade}` : "";
-              const averageText = item.classAverage == null ? "" : `, class average ${Number(item.classAverage).toFixed(1)}`;
-              const placeText = item.position == null ? "" : `, class position ${item.position}`;
-              return `- ${item.subject.name || item.subjectName}: ${mark}${gradeText}${averageText}${placeText}`;
-            }).join("\n")
-          : "No subject marks have been recorded.";
-        resultContext = [
-          `Student name: ${fallbackStudentName}`,
-          `Term: ${card.term.name}`,
-          `Class: ${card.classGroup ? `${card.classGroup.level.name} ${card.classGroup.name}` : "not recorded"}`,
-          `Overall average: ${card.average == null ? "not recorded" : `${Number(card.average).toFixed(1)}%`}`,
-          `Overall grade: ${overallBand ? `${overallBand.grade} (${overallBand.remark})` : "not recorded"}`,
-          `Overall class position: ${classPosition}`,
-          "Recorded subject results:",
-          subjects,
-        ].join("\n");
-
         // Report-card comments are generated from the school's own overall
         // grade key. Deterministic wording keeps low results encouraging and
         // prevents the assistant from labeling a child as poor or a failure.
-        if (fallbackAverage != null) {
-          return {
-            reply: gradeKeyComment(fallbackStudentName, overallGradeRemark, Number(fallbackAverage), fallbackPosition, fallbackClassSize, fallbackSubjects),
-            source: "grading-key",
-          };
-        }
+        if (fallbackAverage != null) return { reply: gradeKeyComment(fallbackStudentName, overallGradeRemark, fallbackSubjects.map((item) => item.total), voice), source: "grading-key" };
+        return { reply: `There are not enough recorded results to draft a performance comment for ${fallbackStudentName} yet.`, source: "grading-key" };
       }
 
       const detail = [
@@ -437,29 +423,28 @@ export const aiModule: Module = {
         fallbackAverage ? `Overall average: ${fallbackAverage}%` : "",
         fallbackGrade ? `Overall grade: ${fallbackGrade}` : "",
         classInfo ? `Class: ${classInfo}` : "",
-        resultContext,
         focus ? `Area to mention: ${focus}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n");
+      ].filter(Boolean).join("\n");
 
       const system =
         "You write concise, parent-facing Nigerian school report-card comments grounded only in the supplied academic record. " +
-        "Address the child by the supplied name. Make the comment formative: accurately describe this term's performance, recognize a real strength when present, and give one practical way to improve based on weaker marks. " +
+        "Address the child by the supplied name. Make the comment formative: accurately describe this term's performance, recognize a real strength when present, and give one practical way to improve. " +
         "For high marks, praise the excellent result and encourage the child to sustain it; for middle marks, encourage focused improvement; for low marks, say the child can do better with extra effort and regular practice. Never call a child's result poor, very poor, weak, a failure, or disappointing. " +
-        "Explain clearly whether performance is strong, satisfactory, or needs improvement using the school's supplied grade band, overall average, class position, and actual subject strengths or gaps when available. " +
         "Do not invent personality, conduct, politeness, effort, attendance, or classroom behaviour; do not use generic praise unrelated to marks. " +
         "If data is missing, do not imply an assessment that is not recorded. Output exactly one clear sentence, no greeting, no signature, no bullet points.";
       try {
       const reply = await generate(
         system,
-        `Write the ${voice === "principal" ? "Head Teacher's" : "Class Teacher's"} report-card comment for ${fallbackStudentName}, using this child's recorded results only. Mention the most relevant result evidence and one practical next step. Do not describe personality.\n${detail}`,
+        `Write the ${voice === "principal" ? "Head Teacher's" : "Class Teacher's"} report-card comment using the supplied details.\n${detail}`,
         0.2,
         220,
       );
       return { reply: reply.split(/(?<=[.!?])\s+/)[0] ?? reply, source: "ai" };
       } catch (error) {
         if (!(error instanceof AIUnavailableError)) throw error;
+        if (reportCardId && fallbackAverage != null) {
+          return { reply: gradeKeyComment(fallbackStudentName, overallGradeRemark, fallbackSubjects.map((item) => item.total), voice), source: "grading-key" };
+        }
         if (fallbackSubjects.length) {
           const ranked = [...fallbackSubjects].sort((a, b) => b.total - a.total);
           const strongest = ranked[0]!;
