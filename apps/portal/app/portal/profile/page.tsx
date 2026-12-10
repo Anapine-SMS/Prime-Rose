@@ -32,7 +32,6 @@ export default function ProfilePage() {
   const [avatarUrl, setAvatarUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   const [signatureUrl, setSignatureUrl] = useState("");
-  const [designation, setDesignation] = useState("");
   const [uploadingSig, setUploadingSig] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -41,8 +40,7 @@ export default function ProfilePage() {
 
   const canEditPhoto = me ? me.role !== "STUDENT" : false;
   const photo = canEditPhoto ? avatarUrl : (me?.photoUrl ?? me?.avatarUrl ?? "");
-  const isSignatory = Boolean(me && (me.role === "TEACHER" || me.teacherDesignation));
-  const isPrincipalCandidate = me ? me.role === "ADMIN" || me.role === "OWNER" : false;
+  const isSignatory = Boolean(me && (me.role === "TEACHER" || /principal|head\s*teacher|head\s*of\s*school/i.test(me.adminDesignation ?? me.teacherDesignation ?? "")));
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -55,7 +53,6 @@ export default function ProfilePage() {
         setPhone(j.user.phone ?? "");
         setAvatarUrl(j.user.avatarUrl ?? "");
         setSignatureUrl(j.user.teacherSignatureUrl ?? j.user.adminSignatureUrl ?? "");
-        setDesignation(j.user.adminDesignation ?? "");
       })
       .catch((e) => setError(e.message));
   }, []);
@@ -105,7 +102,6 @@ export default function ProfilePage() {
     try {
       const body: Record<string, unknown> = { firstName, lastName, phone, avatarUrl: avatarUrl || null };
       if (isSignatory) body.signatureUrl = signatureUrl || "";
-      if (me?.role === "ADMIN" || me?.role === "OWNER") body.designation = designation || "";
       await api("profile", { method: "PATCH", body });
       setSaved(true);
       router.refresh();
@@ -188,16 +184,11 @@ export default function ProfilePage() {
           )}
           {isSignatory && (
             <>
-              {isPrincipalCandidate && (
-                <Field label="Designation" hint={'Printed on report cards, e.g. "Principal" or "Head Teacher".'}>
-                  <Input value={designation} onChange={(e) => setDesignation(e.target.value)} placeholder="Principal" />
-                </Field>
-              )}
               <Field
                 label="Signature"
                 hint={
-                  /head\s*teacher|head\s*of\s*school/i.test(me.teacherDesignation ?? "")
-                    ? "Your signature is used for the Head Teacher / Head of School signatory on report cards in your assigned section; its background is removed automatically."
+                  /principal|head\s*teacher|head\s*of\s*school/i.test(me.adminDesignation ?? me.teacherDesignation ?? "")
+                    ? "Your transparent black signature is used for your Principal / Head Teacher signatory on report cards in your assigned section. The school owner assigns this duty."
                     : "Uploaded once, auto-attached to every report card for your class; its background is removed and the ink is cropped to fit."
                 }
               >

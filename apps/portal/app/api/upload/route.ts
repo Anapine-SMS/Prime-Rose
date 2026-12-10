@@ -76,6 +76,31 @@ function matchesSignature(mime: string, buffer: Buffer): boolean {
   }
 }
 
+async function makeSignatureTransparentBlack(buffer: Buffer): Promise<Buffer> {
+  const { default: sharp } = await import("sharp");
+  const { data, info } = await sharp(buffer)
+    .rotate()
+    .resize({ width: 1600, height: 800, fit: "inside", withoutEnlargement: true })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const rgba = Buffer.from(data);
+  for (let i = 0; i < rgba.length; i += 4) {
+    const luminance = 0.2126 * rgba[i]! + 0.7152 * rgba[i + 1]! + 0.0722 * rgba[i + 2]!;
+    const darkness = Math.max(0, (255 - luminance) / 255);
+    const alpha = Math.round(255 * Math.pow(darkness, 1.25) * (rgba[i + 3]! / 255));
+    rgba[i] = 0;
+    rgba[i + 1] = 0;
+    rgba[i + 2] = 0;
+    rgba[i + 3] = alpha < 18 ? 0 : alpha;
+  }
+  return sharp(rgba, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 8 })
+    .extend({ left: 28, right: 28, top: 18, bottom: 18, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .png()
+    .toBuffer();
+}
+
 export async function POST(request: NextRequest) {
   const crossSite = rejectCrossSite(request);
   if (crossSite) return crossSite;
@@ -174,13 +199,15 @@ export async function POST(request: NextRequest) {
     if (!matchesSignature(mime, buffer)) {
       return NextResponse.json({ ok: false, error: "This file's contents don't match its claimed type." }, { status: 400 });
     }
-    const name = `${crypto.randomUUID()}.${ext(mime, purpose)}`;
+    const storedBuffer = purpose === "signature" ? await makeSignatureTransparentBlack(buffer) : buffer;
+    const storedMime = purpose === "signature" ? "image/png" : mime;
+    const name = `${crypto.randomUUID()}.${purpose === "signature" ? "png" : ext(mime, purpose)}`;
     const folder = purpose === "library" ? "library" : purpose === "scheme" ? "scheme" : purpose === "textbook" ? "textbooks" : purpose === "lesson-doc" ? "lesson-docs" : purpose === "family-corner-doc" ? "family-corner-docs" : purpose === "family-corner-image" ? "family-corner" : purpose === "paper-exam" ? "paper-exams" : purpose === "avatar" ? "avatars" : purpose === "student-photo" ? "students" : purpose === "school-logo" ? "school" : purpose === "clock-photo" ? "clock" : purpose === "signature" ? "signatures" : purpose === "news" ? "news" : "gallery";
     const { url: fileUrl, key, bucket } = await uploadPublicFile({
       folder,
       name,
-      mime,
-      buffer,
+      mime: storedMime,
+      buffer: storedBuffer,
     });
 
     const upload = await prisma.fileUpload.create({
@@ -190,13 +217,13 @@ export async function POST(request: NextRequest) {
         bucket,
         key,
         url: fileUrl,
-        mime,
-        size: file.size,
+        mime: storedMime,
+        size: storedBuffer.length,
         purpose,
       },
     });
 
-    return NextResponse.json({ ok: true, data: { url: fileUrl, id: upload.id, key, size: file.size, mime } });
+    return NextResponse.json({ ok: true, data: { url: fileUrl, id: upload.id, key, size: storedBuffer.length, mime: storedMime } });
   } catch (e) {
     const err = e as Error & { status?: number };
     const status = err.status ?? (err.name === "ForbiddenError" ? 403 : 500);

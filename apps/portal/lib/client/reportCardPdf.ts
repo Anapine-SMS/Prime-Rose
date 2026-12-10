@@ -302,8 +302,8 @@ const SHEET_CSS = `
 
 .${ROOT} .signs{ display:flex; flex-direction:column; justify-content:flex-end; gap:5mm; min-height:30mm; padding-top:2mm; }
 .${ROOT} .sign{ text-align:center; font-size:10px; }
-.${ROOT} .sign .line{ border-bottom:1px solid var(--line); height:13mm; display:flex; align-items:flex-end; justify-content:center; }
-.${ROOT} .sign .line img{ width:40mm; height:12mm; object-fit:contain; }
+.${ROOT} .sign .line{ border-bottom:1px solid var(--line); height:15mm; display:flex; align-items:flex-end; justify-content:center; }
+.${ROOT} .sign .line img{ width:48mm; height:14mm; object-fit:contain; }
 .${ROOT} .sign .who{ margin-top:2px; font-weight:700; color:var(--rose); }
 .${ROOT} .sign .name{ font-size:9.5px; color:#555; }
 
@@ -648,9 +648,9 @@ async function signatureToDataUrl(url: string | null | undefined): Promise<strin
       );
       const inkAlpha = Math.max(0, Math.min(255, Math.round(((contrast - 14) / 42) * 255)));
       const alpha = Math.round(original.data[i + 3]! * inkAlpha / 255);
-      output.data[i] = original.data[i]!;
-      output.data[i + 1] = original.data[i + 1]!;
-      output.data[i + 2] = original.data[i + 2]!;
+      output.data[i] = 0;
+      output.data[i + 1] = 0;
+      output.data[i + 2] = 0;
       output.data[i + 3] = alpha;
       if (alpha > 22) {
         const pixel = i / 4;

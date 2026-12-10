@@ -268,6 +268,7 @@ export default function ResultsPage() {
       body: { classSubjectId: snapshot.classSubject.id, termId: snapshot.termId, rows, patch },
     });
     setSubmissions((current) => ({ ...current, [snapshot.classSubject.id]: response.progress }));
+    if (role === "TEACHER") void loadData();
     return response;
   }
 
@@ -541,6 +542,19 @@ export default function ResultsPage() {
     }
   }
 
+  async function returnCardToTeacher(rc: ReportCard) {
+    if (!window.confirm(`Return ${rc.student.user.firstName} ${rc.student.user.lastName}'s result to the class teacher for correction?`)) return;
+    setSubmittingCardId(rc.id);
+    try {
+      await api(`results/${rc.id}/returnToTeacher`, { method: "POST" });
+      setCards((old) => old.map((card) => card.id === rc.id ? { ...card, teacherSubmittedAt: null } : card));
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setSubmittingCardId(null);
+    }
+  }
+
   function downloadClassResultsCsv(className: string, rows: ReportCard[]) {
     const subjects = Array.from(new Set(rows.flatMap((rc) => rc.items?.map((item) => item.subject.name) ?? []))).sort((a, b) => a.localeCompare(b));
     const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
@@ -601,27 +615,6 @@ export default function ResultsPage() {
       });
       setRemarkNotice(d.source === "score-based" ? "AI is temporarily unavailable. This draft uses the recorded score; please review it before saving." : null);
       setDetailsForm((f) => ({ ...f, remark: d.reply.split(/(?<=[.!?])\s+/)[0] ?? d.reply }));
-    } catch (e) {
-      alert((e as Error).message);
-    }
-  }
-
-  async function draftPrincipalComment() {
-    if (!detailsTarget) return;
-    try {
-      const d = await api<{ reply: string; source?: string }>("ai/remark", {
-        method: "POST",
-        body: {
-          reportCardId: detailsTarget.id,
-          studentName: `${detailsTarget.student.user.firstName} ${detailsTarget.student.user.lastName}`,
-          className: detailsTarget.classGroup ? `${detailsTarget.classGroup.level.name} ${detailsTarget.classGroup.name}` : undefined,
-          average: detailsTarget.average != null ? String(Number(detailsTarget.average).toFixed(1)) : undefined,
-          grade: detailsTarget.average != null ? gradeFromScale(Number(detailsTarget.average), gradingScale) : undefined,
-          voice: "principal",
-        },
-      });
-      setRemarkNotice(d.source === "score-based" ? "AI is temporarily unavailable. This draft uses the recorded score; please review it before saving." : null);
-      setDetailsForm((f) => ({ ...f, principalComment: d.reply.split(/(?<=[.!?])\s+/)[0] ?? d.reply }));
     } catch (e) {
       alert((e as Error).message);
     }
@@ -1236,7 +1229,7 @@ export default function ResultsPage() {
                     </Button>
                   </div>
                 )}
-                {(role === "ADMIN" || role === "OWNER" || (role === "TEACHER" && rows.every((row) => row.isFormTeacher || isHeadTeacher))) && (
+                {(role === "ADMIN" || role === "OWNER") && (
                   <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
                     <Button size="sm" variant="outline" loading={downloadingClass === className} onClick={() => downloadClassPdf(className, rows)}>
                       Download class results (PDF)
@@ -1258,17 +1251,19 @@ export default function ResultsPage() {
                         </td>
                         <td>
                           <div className="results-row-actions">
-                            <Button size="sm" onClick={() => viewSheet(rc)}>{role === "TEACHER" ? "View PDF" : "View"}</Button>
+                            <Button size="sm" onClick={() => viewSheet(rc)}>View</Button>
                             {role !== "TEACHER" && <Button size="sm" variant="outline" loading={downloadingId === rc.id} onClick={() => downloadPdf(rc)}>PDF</Button>}
                             {!rc.isPublished && (role === "ADMIN" || role === "OWNER") && rc.termId && (
                               <Button size="sm" variant="accent" onClick={() => publishStudent(rc)}>Publish</Button>
                             )}
                             {(role === "ADMIN" || role === "OWNER" || (role === "TEACHER" && (rc.isFormTeacher || isHeadTeacher))) && <Button size="sm" variant="ghost" onClick={() => openDetails(rc)}>{role === "TEACHER" ? "Teacher's comment" : "Comments & fees"}</Button>}
                             {role !== "TEACHER" && <Button size="sm" variant="outline" onClick={() => draftRemark(rc)}>Draft remark</Button>}
-                            {role === "TEACHER" && rc.isFormTeacher && (
-                              <Button size="sm" variant="accent" loading={submittingCardId === rc.id} onClick={() => submitCardToAdmin(rc)}>
-                                {rc.teacherSubmittedAt ? "Re-submit to admin" : "Submit to admin"}
-                              </Button>
+                            {role === "TEACHER" && rc.isFormTeacher && (rc.teacherSubmittedAt
+                              ? <Badge tone="info">Submitted — locked for editing</Badge>
+                              : <Button size="sm" variant="accent" loading={submittingCardId === rc.id} onClick={() => submitCardToAdmin(rc)}>Submit to admin</Button>
+                            )}
+                            {(role === "ADMIN" || role === "OWNER") && !rc.isPublished && rc.teacherSubmittedAt && (
+                              <Button size="sm" variant="outline" loading={submittingCardId === rc.id} onClick={() => returnCardToTeacher(rc)}>Return to teacher</Button>
                             )}
                           </div>
                         </td>
@@ -1398,16 +1393,22 @@ export default function ResultsPage() {
           footer={
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <Button variant="ghost" onClick={closeViewer}>Close</Button>
-              <Button loading={downloadingId === viewing.rc.id} onClick={() => downloadPdf(viewing.rc)}>Download PDF</Button>
+              {role !== "TEACHER" && <Button loading={downloadingId === viewing.rc.id} onClick={() => downloadPdf(viewing.rc)}>Download PDF</Button>}
             </div>
           }
         >
           {viewing.url ? (
             <div className="rc-sheet-view">
-              <a href={viewing.url} target="_blank" rel="noopener noreferrer" title="Open full size">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={viewing.url} alt={`Report sheet for ${viewing.rc.student.user.firstName} ${viewing.rc.student.user.lastName}`} />
-              </a>
+              {role === "TEACHER" ? (
+                // Teacher view stays inside the portal with no download/open link.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={viewing.url} alt={`Report sheet for ${viewing.rc.student.user.firstName} ${viewing.rc.student.user.lastName}`} draggable={false} onContextMenu={(event) => event.preventDefault()} />
+              ) : (
+                <a href={viewing.url} target="_blank" rel="noopener noreferrer" title="Open full size">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={viewing.url} alt={`Report sheet for ${viewing.rc.student.user.firstName} ${viewing.rc.student.user.lastName}`} />
+                </a>
+              )}
             </div>
           ) : (
             <div style={{ display: "grid", placeItems: "center", padding: "60px 0", gap: 12, color: "var(--duga-muted)" }}>
@@ -1426,8 +1427,8 @@ export default function ResultsPage() {
           wide
           footer={
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <Button variant="ghost" onClick={() => setDetailsTarget(null)}>Cancel</Button>
-              <Button onClick={saveDetails} loading={detailsSaving}>Save</Button>
+              <Button variant="ghost" onClick={() => setDetailsTarget(null)}>{role === "TEACHER" && detailsTarget.teacherSubmittedAt ? "Close" : "Cancel"}</Button>
+              {!(role === "TEACHER" && detailsTarget.teacherSubmittedAt) && <Button onClick={saveDetails} loading={detailsSaving}>Save</Button>}
             </div>
           }
         >
@@ -1445,19 +1446,16 @@ export default function ResultsPage() {
             hint={detailsTarget.formMasterName ? `Signed by ${detailsTarget.formMasterName}.` : "Assign a form teacher to add their signature."}
           >
             <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-              <Textarea rows={2} value={detailsForm.remark} onChange={(e) => setDetailsForm({ ...detailsForm, remark: e.target.value })} style={{ flexGrow: 1 }} />
-              <Button variant="outline" size="sm" onClick={draftClassTeacherComment}>Draft with AI</Button>
+              <Textarea rows={2} readOnly={role === "TEACHER" && Boolean(detailsTarget.teacherSubmittedAt)} value={detailsForm.remark} onChange={(e) => setDetailsForm({ ...detailsForm, remark: e.target.value })} style={{ flexGrow: 1 }} />
+              {!(role === "TEACHER" && detailsTarget.teacherSubmittedAt) && <Button variant="outline" size="sm" onClick={draftClassTeacherComment}>Draft with AI</Button>}
             </div>
           </Field>}
           {(role !== "TEACHER" || isHeadTeacher) && <>
             <Field
               label={`${detailsTarget.principalDesignation || "Head Teacher"}'s Comment`}
-              hint={detailsTarget.principalName ? `Signed by ${detailsTarget.principalName}.` : "Assign a head-teacher designation and signature on Profile."}
+              hint={`Automatically updated from the latest scores and grading key.${detailsTarget.principalName ? ` Signed by ${detailsTarget.principalName}.` : " Assign the Principal/Head Teacher duty to a staff member to add the signatory."}`}
             >
-              <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                <Textarea rows={2} value={detailsForm.principalComment} onChange={(e) => setDetailsForm({ ...detailsForm, principalComment: e.target.value })} style={{ flexGrow: 1 }} />
-                <Button variant="outline" size="sm" onClick={draftPrincipalComment}>Draft</Button>
-              </div>
+              <Textarea rows={2} readOnly value={detailsForm.principalComment} />
             </Field>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 10 }}>
               <Field label="Fees owed (₦)" hint="Auto-computed from this term's invoice; override if needed.">
@@ -1472,7 +1470,7 @@ export default function ResultsPage() {
             </div>
           </>}
           {role === "TEACHER" && detailsTarget.isFormTeacher && <Field label="Resumption date" hint="Filled automatically when available. Enter or correct it if the next term date has not been configured yet.">
-            <Input type="date" value={detailsForm.feesPayableBy} onChange={(e) => setDetailsForm({ ...detailsForm, feesPayableBy: e.target.value })} />
+            <Input type="date" readOnly={Boolean(detailsTarget.teacherSubmittedAt)} value={detailsForm.feesPayableBy} onChange={(e) => setDetailsForm({ ...detailsForm, feesPayableBy: e.target.value })} />
           </Field>}
         </Modal>
       )}

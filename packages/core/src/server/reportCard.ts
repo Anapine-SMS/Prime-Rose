@@ -16,6 +16,7 @@ interface StudentRow {
   dateOfBirth: Date | null;
   feeAmount: unknown;
   feeStartDate: Date | null;
+  user: { firstName: string; lastName: string };
 }
 interface FeeStructureRow {
   classGroupId: string | null;
@@ -31,6 +32,36 @@ interface SubjectScoreRow {
   total: number;
   scores: unknown;
   teacherRemark: string | null;
+}
+
+function positionLabel(position: number): string {
+  const suffix = position % 100 >= 11 && position % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[position % 10] ?? "th";
+  return `${position}${suffix}`;
+}
+
+function formativePrincipalComment(input: {
+  name: string;
+  average: number;
+  gradeRemark: string;
+  position: number;
+  classSize: number;
+  subjects: Array<{ name: string; score: number }>;
+}): string {
+  const { name, average, gradeRemark, position, classSize, subjects } = input;
+  const place = classSize ? ` and placed ${positionLabel(position)} in a class of ${classSize}` : "";
+  const result = `with a term average of ${average.toFixed(1)}%${place}`;
+  const weakest = [...subjects].sort((a, b) => a.score - b.score)[0];
+  const strongest = [...subjects].sort((a, b) => b.score - a.score)[0];
+  const nextStep = weakest
+    ? `regular practice in ${weakest.name} can help build even greater confidence`
+    : "regular revision can help build even greater confidence";
+  if (/excellent|outstanding/i.test(gradeRemark)) {
+    return `${name} achieved an excellent performance ${result}; continued focus in ${strongest?.name ?? "classwork"} will help sustain this progress.`;
+  }
+  if (/very good|good|credit/i.test(gradeRemark)) {
+    return `${name} made good progress ${result}; ${nextStep}.`;
+  }
+  return `${name} is making progress ${result}; ${nextStep}. Keep going, as steady effort can bring further improvement.`;
 }
 interface ReportCardRow {
   id: string;
@@ -195,6 +226,7 @@ export async function collateReportCards(opts: CollateOptions) {
 
   const students = await prisma.student.findMany({
     where: { schoolId, currentClassGroupId: classGroupId, status: "ACTIVE" },
+    include: { user: { select: { firstName: true, lastName: true } } },
     orderBy: { admissionNumber: "asc" },
   });
 
@@ -346,6 +378,13 @@ export async function collateReportCards(opts: CollateOptions) {
     const schoolFee = schoolFeeLedger.get(student.id);
     const nextTermFees = nextTermFeesByStudent.get(student.id);
     const existing = existingByStudent.get(student.id);
+    const studentName = `${student.user.firstName} ${student.user.lastName}`.trim();
+    const studentAverage = Math.round(average * 100) / 100;
+    const gradeRemark = scale.find((band) => studentAverage >= band.min && studentAverage <= band.max)?.remark ?? "";
+    const subjectResults = Object.entries(subjectsInReport).map(([subjectId, info]) => ({
+      name: info.name,
+      score: subjectScoreRows[subjectId]?.get(student.id)?.total ?? 0,
+    }));
 
     const commonData = {
       total: Math.round(studentTotals[student.id] ?? 0),
@@ -353,6 +392,14 @@ export async function collateReportCards(opts: CollateOptions) {
       position: overallPosition,
       classSize: students.length,
       subjectCount: Object.keys(subjectsInReport).length,
+      principalComment: formativePrincipalComment({
+        name: studentName,
+        average: studentAverage,
+        gradeRemark,
+        position: overallPosition,
+        classSize: students.length,
+        subjects: subjectResults,
+      }),
       classGroupId,
       sessionId: term.sessionId,
       studentAge: ageAsOf(student.dateOfBirth),

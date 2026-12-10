@@ -20,6 +20,13 @@ function teacherSections(value: unknown): string[] {
   return sectionArray(value);
 }
 
+function assertOwnerAssignedLeadership(actorRole: string, designation: unknown, currentDesignation?: string | null) {
+  const leadership = (value: unknown) => typeof value === "string" && /principal|head\s*teacher|head\s*of\s*school/i.test(value);
+  if (actorRole !== "OWNER" && (leadership(designation) && designation !== currentDesignation || leadership(currentDesignation) && designation !== currentDesignation)) {
+    throw new Error("Only the school owner can assign the Principal or Head Teacher duty");
+  }
+}
+
 // Every staff member gets a staff number (their login ID). Teachers use the
 // STF- prefix; administrators/bursars the ADM- prefix. When one is not given,
 // the next sequential number is generated.
@@ -121,6 +128,7 @@ export const staffModule: Module = {
     can(ctx, "staff:manage");
     const schoolId = ctx.session.user.schoolId;
     const b = ctx.body;
+    assertOwnerAssignedLeadership(ctx.session.user.role, b.designation);
     const role = str(b.role);
     const firstName = str(b.firstName);
     const lastName = str(b.lastName);
@@ -317,6 +325,7 @@ export const staffModule: Module = {
     if (target.role === "OWNER" && ctx.session.user.role !== "OWNER") throw new Error("Only the school owner can update the owner account");
     const data: Record<string, unknown> = {};
     const b = ctx.body;
+    assertOwnerAssignedLeadership(ctx.session.user.role, b.designation, target.teacher?.designation ?? target.admin?.designation);
     if (typeof b.firstName === "string" && b.firstName) data.firstName = String(b.firstName);
     if (typeof b.lastName === "string" && b.lastName) data.lastName = String(b.lastName);
     if (typeof b.email === "string") data.email = b.email ? String(b.email).toLowerCase() : null;

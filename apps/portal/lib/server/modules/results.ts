@@ -171,11 +171,16 @@ async function resolveSignatories(
   formTeachersByClassGroup: Map<string, { name: string; signatureUrl: string | null }>;
 }> {
   const uniqueIds = [...new Set(classGroupIds.filter((id): id is string => Boolean(id)))];
-  const [headTeacherCandidates, classGroups] = await Promise.all([
+  const [teacherCandidates, adminCandidates, classGroups] = await Promise.all([
     prisma.teacher.findMany({
-      where: { schoolId, OR: [{ designation: ciContains("head teacher") }, { designation: ciContains("head of school") }] },
+      where: { schoolId, OR: [{ designation: ciContains("head teacher") }, { designation: ciContains("head of school") }, { designation: ciContains("principal") }] },
       orderBy: { createdAt: "asc" },
-      select: { designation: true, sections: true, signatureUrl: true, user: { select: { firstName: true, lastName: true } } },
+      select: { designation: true, sections: true, signatureUrl: true, user: { select: { id: true, firstName: true, lastName: true } } },
+    }),
+    prisma.admin.findMany({
+      where: { schoolId, OR: [{ designation: ciContains("head teacher") }, { designation: ciContains("head of school") }, { designation: ciContains("principal") }] },
+      orderBy: { createdAt: "asc" },
+      select: { designation: true, sections: true, signatureUrl: true, user: { select: { id: true, firstName: true, lastName: true } } },
     }),
     uniqueIds.length
       ? prisma.classGroup.findMany({
@@ -184,6 +189,10 @@ async function resolveSignatories(
         })
       : Promise.resolve([]),
   ]);
+  const headTeacherCandidates = [
+    ...teacherCandidates,
+    ...adminCandidates.filter((candidate) => !teacherCandidates.some((teacher) => teacher.user.id === candidate.user.id)),
+  ];
   const headTeachersByClassGroup = new Map<string, { name: string; designation: string | null; signatureUrl: string | null }>();
   const formTeachersByClassGroup = new Map<string, { name: string; signatureUrl: string | null }>();
   for (const cg of classGroups) {
@@ -272,7 +281,7 @@ export const resultsModule: Module = {
     if (role === "TEACHER") {
       const teacher = ctx.session.user.teacher!;
       const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher.id);
-      const isHeadTeacher = /head\s*teacher|head\s*of\s*school/i.test(teacher.designation ?? "");
+      const isHeadTeacher = /head\s*teacher|head\s*of\s*school|principal/i.test(teacher.designation ?? "");
       const headTeacherSections = isHeadTeacher ? await sectionsOfTeacher(teacher.id) : [];
       const classSubjects = await prisma.classSubject.findMany({
         where: { teacherId: { in: teacherIds.length ? teacherIds : ["none"] }, ...(section ? { classGroup: { level: { section } } } : {}) },
@@ -508,6 +517,9 @@ export const resultsModule: Module = {
       const card = await prisma.reportCard.findFirst({ where: { id: ctx.id, schoolId: ctx.session.user.schoolId } });
       if (!card) throw new Error("Report card not found");
       const role = ctx.session.user.role;
+      if (role === "TEACHER" && card.teacherSubmittedAt) {
+        throw Object.assign(new Error("This result has been submitted and is locked. Ask the admin to return it for correction."), { status: 409 });
+      }
       let isClassTeacher = false;
       let isHeadTeacher = false;
       if (role === "TEACHER") {
@@ -519,7 +531,7 @@ export const resultsModule: Module = {
           card.classGroupId ? prisma.classGroup.findFirst({ where: { id: card.classGroupId }, select: { level: { select: { section: true } } } }) : null,
         ]);
         isClassTeacher = Boolean(classGroup);
-        isHeadTeacher = /head\s*teacher|head\s*of\s*school/i.test(teacher?.designation ?? "");
+        isHeadTeacher = /head\s*teacher|head\s*of\s*school|principal/i.test(teacher?.designation ?? "");
         if (isHeadTeacher) {
           const assignedSections = await sectionsOfTeacher(teacherId);
           if (assignedSections.length && !assignedSections.some((assigned) => assigned.toLowerCase() === cardGroup?.level.section.toLowerCase())) {
@@ -548,14 +560,12 @@ export const resultsModule: Module = {
                 remark: str(ctx.body.remark),
                 feesPayableBy: str(ctx.body.feesPayableBy) ? new Date(String(ctx.body.feesPayableBy)) : undefined,
               } : {}),
-              ...(isHeadTeacher ? { principalComment: str(ctx.body.principalComment) } : {}),
             }
           : {
               psychomotor,
               coCurricular,
               attendanceRemark: str(ctx.body.attendanceRemark),
               remark: str(ctx.body.remark),
-              principalComment: str(ctx.body.principalComment),
               // These are auto-computed at collation time but stay editable so an
               // admin can correct them (e.g. a manual fee waiver, a corrected DOB).
               feesOwed: num(ctx.body.feesOwed),
@@ -567,16 +577,15 @@ export const resultsModule: Module = {
       return updated;
     },
 
-    // Class teacher flags their comments/behavioral grades as a finished
-    // draft. Purely informational (see the schema comment on
-    // teacherSubmittedAt) — it doesn't lock anything, it just gives the
-    // admin a signal on the report-card list that this one is ready to look
-    // at, and lets the teacher see their own submission status.
+    // A class teacher's submission locks their report-card comments until
+    // the admin explicitly returns the card for correction.
     submitToAdmin: async (ctx) => {
       const card = await prisma.reportCard.findFirst({ where: { id: ctx.id, schoolId: ctx.session.user.schoolId } });
       if (!card) throw new Error("Report card not found");
       const role = ctx.session.user.role;
       if (role === "TEACHER") {
+        if (card.isPublished) throw Object.assign(new Error("This report card is already published."), { status: 409 });
+        if (card.teacherSubmittedAt) throw Object.assign(new Error("This result is already submitted and locked."), { status: 409 });
         const teacherId = ctx.session.user.teacher?.id;
         const classGroup = card.classGroupId && await prisma.classGroup.findFirst({ where: { id: card.classGroupId, formTeacherId: teacherId }, select: { id: true } });
         if (!classGroup) {
@@ -589,6 +598,17 @@ export const resultsModule: Module = {
       }
       const updated = await prisma.reportCard.update({ where: { id: card.id }, data: { teacherSubmittedAt: new Date() } });
       await logAudit({ schoolId: ctx.session.user.schoolId, userId: ctx.session.user.id, action: "results.submittedToAdmin", entityType: "ReportCard", entityId: card.id });
+      return updated;
+    },
+
+    returnToTeacher: async (ctx) => {
+      can(ctx, "results:publish");
+      const card = await prisma.reportCard.findFirst({ where: { id: ctx.id, schoolId: ctx.session.user.schoolId } });
+      if (!card) throw new Error("Report card not found");
+      if (card.isPublished) throw Object.assign(new Error("A published result cannot be returned. Unpublish it before requesting corrections."), { status: 409 });
+      if (!card.teacherSubmittedAt) throw new Error("This result has not been submitted by the teacher.");
+      const updated = await prisma.reportCard.update({ where: { id: card.id }, data: { teacherSubmittedAt: null } });
+      await logAudit({ schoolId: ctx.session.user.schoolId, userId: ctx.session.user.id, action: "results.returnedToTeacher", entityType: "ReportCard", entityId: card.id });
       return updated;
     },
 
@@ -685,6 +705,16 @@ export const resultsModule: Module = {
           });
         }
       }, { timeout: 60_000, isolationLevel: "Serializable" });
+      // Keep report cards and the automatically generated principal comment
+      // synchronized with each debounced score save. This removes the old
+      // requirement for an admin to manually prepare the same class again.
+      await collateReportCards({
+        schoolId,
+        termId,
+        classGroupId: classSubject.classGroupId,
+        publishedBy: ctx.session.user.id,
+        publish: false,
+      });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "results.scoresEntered", entityType: "ClassSubject", entityId: classSubjectId, meta: { termId, rows: rows.length, skipped: skipped.length } });
       const summary = await submissionSummary(schoolId, [{ id: classSubjectId, classGroup: { students: roster } }], termId);
       return { count: rows.length - skipped.length, skipped, progress: summary[classSubjectId] };
@@ -733,18 +763,6 @@ export const resultsModule: Module = {
       const fullyLocked = compNames.length > 0 && compNames.every((n) => nowLocked.has(n));
       if (fullyLocked) {
         await prisma.subjectScore.updateMany({ where: { schoolId, classSubjectId, termId }, data: { submitted: true, submittedAt: new Date() } });
-
-        // Keep the class report-card snapshot in sync as each subject finishes
-        // submission. The next submitted subject refreshes the same class card,
-        // so teachers and admins do not have to manually re-collate after every
-        // subject's marks are saved.
-        await collateReportCards({
-          schoolId,
-          termId,
-          classGroupId: cs.classGroupId,
-          publishedBy: ctx.session.user.id,
-          publish: false,
-        });
 
         // Let the admin/owner team know a subject is ready for review — they
         // previously had no signal that a teacher had submitted scores.

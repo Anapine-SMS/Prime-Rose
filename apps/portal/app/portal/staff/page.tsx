@@ -269,17 +269,18 @@ export default function StaffPage() {
                   {currentRole === "OWNER" && <option value="BURSAR">Bursar</option>}
                 </Select>
               </Field>
-              <Field label="Designation / role duty" hint="Choose Head Teacher or Head of School to print this teacher's name and uploaded signature on report cards.">
+              {currentRole === "OWNER" && <Field label="Designation / role duty" hint="The school owner assigns Principal or Head Teacher signatory duties here.">
                 <Select value={form.designation ?? ""} onChange={(e) => setForm({ ...form, designation: e.target.value })}>
                   <option value="">Select a role duty…</option>
                   <option value="Teacher">Teacher</option>
                   <option value="Class Teacher">Class Teacher</option>
                   <option value="Head Teacher">Head Teacher</option>
                   <option value="Head of School">Head of School</option>
+                  <option value="Principal">Principal</option>
                   <option value="Senior Teacher">Senior Teacher</option>
-                  {form.designation && !["Teacher", "Class Teacher", "Head Teacher", "Head of School", "Senior Teacher"].includes(form.designation) && <option value={form.designation}>{form.designation}</option>}
+                  {form.designation && !["Teacher", "Class Teacher", "Head Teacher", "Head of School", "Principal", "Senior Teacher"].includes(form.designation) && <option value={form.designation}>{form.designation}</option>}
                 </Select>
-              </Field>
+              </Field>}
               <Field label="First name" required>
                 <Input value={form.firstName ?? ""} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
               </Field>
@@ -308,17 +309,18 @@ export default function StaffPage() {
                   </Select>
                 </Field>
               )}
-              <Field label="Designation / role duty" hint="Choose Head Teacher or Head of School to print this teacher's name and uploaded signature on report cards.">
+              {currentRole === "OWNER" && <Field label="Designation / role duty" hint="The school owner assigns Principal or Head Teacher signatory duties here.">
                 <Select value={form.designation ?? ""} onChange={(e) => setForm({ ...form, designation: e.target.value })}>
                   <option value="">Select a role duty…</option>
                   <option value="Teacher">Teacher</option>
                   <option value="Class Teacher">Class Teacher</option>
                   <option value="Head Teacher">Head Teacher</option>
                   <option value="Head of School">Head of School</option>
+                  <option value="Principal">Principal</option>
                   <option value="Senior Teacher">Senior Teacher</option>
-                  {form.designation && !["Teacher", "Class Teacher", "Head Teacher", "Head of School", "Senior Teacher"].includes(form.designation) && <option value={form.designation}>{form.designation}</option>}
+                  {form.designation && !["Teacher", "Class Teacher", "Head Teacher", "Head of School", "Principal", "Senior Teacher"].includes(form.designation) && <option value={form.designation}>{form.designation}</option>}
                 </Select>
-              </Field>
+              </Field>}
               <Field label="First name" required>
                 <Input value={form.firstName ?? ""} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
               </Field>

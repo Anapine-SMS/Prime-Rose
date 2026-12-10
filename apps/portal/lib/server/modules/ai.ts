@@ -17,32 +17,33 @@ const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || "";
 function geminiAvailable(): boolean { return GOOGLE_API_KEY.length > 0; }
 const generateGemini = generateText;
 
-function gradeKeyComment(name: string, gradeRemark: string | undefined): string {
+function gradeKeyComment(
+  name: string,
+  gradeRemark: string | undefined,
+  average?: number,
+  position?: number | null,
+  classSize?: number | null,
+  subjects: Array<{ name: string; total: number; grade: string | null }> = [],
+): string {
   const studentName = name.trim() || "The student";
   const key = gradeRemark?.trim().replace(/\s+/g, " ") ?? "";
   const normalized = key.toLowerCase();
-  if (/poor|fail|weak|unsatisfactory|below average|very poor|disappoint/i.test(normalized)) {
-    return `${studentName} can do better with extra effort and regular practice; keep going and work towards a stronger result next term.`;
-  }
+  const detail = typeof average === "number" ? `, with an average of ${average.toFixed(1)}%` : "";
+  const place = position && classSize ? ` and placed ${position} of ${classSize}` : position ? ` and placed ${position}` : "";
+  const weakest = [...subjects].sort((a, b) => a.total - b.total)[0];
+  const strongest = [...subjects].sort((a, b) => b.total - a.total)[0];
+  const nextStep = weakest ? `focused practice in ${weakest.name} can help strengthen the next result` : "short, regular revision can help strengthen the next result";
+  const strength = strongest ? `continued focus in ${strongest.name} can help sustain this progress` : "continued steady effort can help sustain this progress";
   if (/excellent|outstanding/i.test(normalized)) {
-    return `${studentName} achieved an excellent performance this term; keep it up and continue working hard to do even better.`;
+    return `${studentName} achieved an excellent result${detail}${place}; ${strength}.`;
   }
-  if (/very good/i.test(normalized)) {
-    return `${studentName} achieved a very good performance this term; keep it up and continue working hard to improve further.`;
+  if (/very good|\bgood\b|credit/i.test(normalized)) {
+    return `${studentName} made very good progress${detail}${place}; ${nextStep}.`;
   }
-  if (/\bgood\b/i.test(normalized)) {
-    return `${studentName} achieved a good performance this term; keep it up and extra practice can help you do even better.`;
+  if (average != null && average >= 50) {
+    return `${studentName} is making steady progress${detail}${place}; ${nextStep}.`;
   }
-  if (/\bcredit\b/i.test(normalized)) {
-    return `${studentName} earned a credit grade this term; keep working steadily and you can improve further.`;
-  }
-  if (/\bpass\b/i.test(normalized)) {
-    return `${studentName} earned a pass this term; with extra effort and regular practice, you can do even better.`;
-  }
-  if (/fair|satisfactory|average/i.test(normalized)) {
-    return `${studentName} achieved a ${normalized} performance this term; with extra effort, you can do even better.`;
-  }
-  return `${studentName} can do better with extra effort and regular practice; keep working towards a stronger result next term.`;
+  return `${studentName} is making progress${detail}${place}; ${nextStep}. Keep going, as regular practice can bring further improvement.`;
 }
 
 // Gemini's embedding model — used to semantically match a lesson-draft
@@ -347,6 +348,8 @@ export const aiModule: Module = {
       let overallGradeRemark: string | undefined;
       let fallbackAverage = average;
       let fallbackGrade = grade;
+      let fallbackPosition: number | null = null;
+      let fallbackClassSize: number | null = null;
       let fallbackSubjects: Array<{ name: string; total: number; grade: string | null }> = [];
       if (reportCardId) {
         const card = await prisma.reportCard.findFirst({
@@ -365,7 +368,7 @@ export const aiModule: Module = {
           if (!teacherId) throw new Error("Teacher profile not found");
           if (voice === "principal") {
             const teacher = await prisma.teacher.findFirst({ where: { id: teacherId, schoolId: ctx.session.user.schoolId }, select: { designation: true } });
-            if (!/head\s*teacher|head\s*of\s*school/i.test(teacher?.designation ?? "")) {
+            if (!/head\s*teacher|head\s*of\s*school|principal/i.test(teacher?.designation ?? "")) {
               const err = new Error("Only the designated Head Teacher can draft the head-of-school comment") as Error & { status?: number };
               err.status = 403;
               throw err;
@@ -388,6 +391,8 @@ export const aiModule: Module = {
           }
         }
         fallbackAverage = card.average == null ? undefined : String(card.average);
+        fallbackPosition = card.position;
+        fallbackClassSize = card.classSize;
         const gradingScale = await getDefaultGradingScale(ctx.session.user.schoolId, card.classGroup?.level.section);
         const overallBand = card.average == null ? undefined : gradingScale.find((band) => card.average! >= band.min && card.average! <= band.max);
         fallbackGrade = overallBand?.grade;
@@ -420,7 +425,10 @@ export const aiModule: Module = {
         // grade key. Deterministic wording keeps low results encouraging and
         // prevents the assistant from labeling a child as poor or a failure.
         if (fallbackAverage != null) {
-          return { reply: gradeKeyComment(fallbackStudentName, overallGradeRemark), source: "grading-key" };
+          return {
+            reply: gradeKeyComment(fallbackStudentName, overallGradeRemark, Number(fallbackAverage), fallbackPosition, fallbackClassSize, fallbackSubjects),
+            source: "grading-key",
+          };
         }
       }
 
