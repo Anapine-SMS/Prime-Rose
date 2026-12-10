@@ -42,10 +42,40 @@ export async function assessmentWindowOpen(
   return relevant.some((w) => now >= w.startDate && now <= w.endDate);
 }
 
+function lagosDateEnd(now: Date): Date {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  const date = `${part("year")}-${part("month")}-${part("day")}`;
+  // Term dates are calendar dates stored at UTC midnight. Comparing through
+  // the end of the current Lagos date makes activation happen on the chosen
+  // day, including at local midnight, instead of one hour late.
+  return new Date(`${date}T23:59:59.999Z`);
+}
+
+/** Activate the latest scheduled term whose start date has arrived in Lagos. */
+export async function activateDueTermForSchool(schoolId: string, now = new Date()) {
+  const due = await prisma.term.findFirst({
+    where: { schoolId, status: "UPCOMING", startDate: { lte: lagosDateEnd(now) } },
+    orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
+  });
+  if (!due) return null;
+  await prisma.$transaction(async (tx) => {
+    await tx.term.updateMany({ where: { schoolId, status: "ACTIVE" }, data: { status: "CLOSED" } });
+    await tx.term.update({ where: { id: due.id }, data: { status: "ACTIVE" } });
+  });
+  return due;
+}
+
 export const calendarModule: Module = {
   async list(ctx) {
     can(ctx, "calendar:view");
     const schoolId = ctx.session.user.schoolId;
+    await activateDueTermForSchool(schoolId);
     const section = await resolveSection(ctx);
     const termId = ctx.query.get("termId");
     const events = await prisma.calendarEvent.findMany({
@@ -57,7 +87,12 @@ export const calendarModule: Module = {
       include: { term: { select: { id: true, name: true } } },
       orderBy: { startDate: "asc" },
     });
-    const terms = await prisma.term.findMany({ where: { schoolId }, orderBy: { name: "asc" }, take: 100 });
+    const terms = await prisma.term.findMany({
+      where: { schoolId },
+      include: { session: { select: { name: true, createdAt: true } } },
+      orderBy: [{ session: { createdAt: "asc" } }, { termNumber: "asc" }],
+      take: 100,
+    });
 
     // School-wide "days opened" for the selected term (or the active term
     // when none is selected) — every class combined, not scoped to one.
@@ -67,6 +102,73 @@ export const calendarModule: Module = {
     const daysOpened = statsTermId ? await computeDaysSchoolOpened(schoolId, statsTermId) : null;
 
     return { role: ctx.session.user.role, events, terms, statsTermId: statsTermId ?? null, daysOpened };
+  },
+
+  actions: {
+    saveTermDates: async (ctx) => {
+      can(ctx, "calendar:manage");
+      const schoolId = ctx.session.user.schoolId;
+      const termId = str(ctx.body.termId);
+      if (!termId) throw new Error("Term is required");
+      const term = await prisma.term.findFirst({
+        where: { id: termId, schoolId },
+        include: { session: { select: { id: true, name: true, createdAt: true } } },
+      });
+      if (!term) throw new Error("Term not found");
+
+      const readDate = (value: unknown, current: Date | null) => {
+        if (value === undefined) return current;
+        if (value === null || value === "") return null;
+        const date = new Date(String(value));
+        if (Number.isNaN(date.getTime())) throw new Error("Enter a valid term date");
+        return date;
+      };
+      const startDate = readDate(ctx.body.startDate, term.startDate);
+      const endDate = readDate(ctx.body.endDate, term.endDate);
+      const resumptionDate = readDate(ctx.body.resumptionDate, null);
+      if (startDate && endDate && endDate <= startDate) throw new Error("Term end date must be after its start date");
+      if (resumptionDate && endDate && resumptionDate <= endDate) throw new Error("Next term resumption date must be after this term ends");
+
+      let nextTerm = term.termNumber < 3
+        ? await prisma.term.findFirst({ where: { schoolId, sessionId: term.sessionId, termNumber: term.termNumber + 1 } })
+        : null;
+      if (!nextTerm && term.termNumber < 3) {
+        const nextName = `${["", "First", "Second", "Third"][term.termNumber + 1]} Term`;
+        nextTerm = await prisma.term.create({
+          data: { schoolId, sessionId: term.sessionId, termNumber: term.termNumber + 1, name: nextName, status: "UPCOMING" },
+        });
+      }
+      if (!nextTerm && term.termNumber === 3) {
+        const nextSession = await prisma.academicSession.findFirst({
+          where: { schoolId, createdAt: { gt: term.session.createdAt } },
+          orderBy: { createdAt: "asc" },
+          select: { id: true },
+        });
+        if (nextSession) {
+          nextTerm = await prisma.term.findFirst({ where: { schoolId, sessionId: nextSession.id, termNumber: 1 } });
+          if (!nextTerm) {
+            nextTerm = await prisma.term.create({ data: { schoolId, sessionId: nextSession.id, termNumber: 1, name: "First Term", status: "UPCOMING" } });
+          }
+        }
+      }
+      if (resumptionDate && !nextTerm) {
+        throw new Error("Add the next academic session in School Settings before setting its resumption date");
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.term.update({ where: { id: term.id }, data: { startDate, endDate } });
+        if (nextTerm) await tx.term.update({ where: { id: nextTerm.id }, data: { startDate: resumptionDate } });
+      });
+      await logAudit({
+        schoolId,
+        userId: ctx.session.user.id,
+        action: "calendar.termDatesUpdated",
+        entityType: "Term",
+        entityId: term.id,
+        meta: { startDate, endDate, nextTermId: nextTerm?.id ?? null, resumptionDate },
+      });
+      return { ok: true, nextTermId: nextTerm?.id ?? null };
+    },
   },
 
   async create(ctx) {

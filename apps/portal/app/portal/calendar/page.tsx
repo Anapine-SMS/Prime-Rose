@@ -18,6 +18,12 @@ interface CalendarEvent {
 interface TermOption {
   id: string;
   name: string;
+  termNumber: number;
+  sessionId: string;
+  startDate: string | null;
+  endDate: string | null;
+  status: string;
+  session: { name: string; createdAt: string };
 }
 
 interface CalendarData {
@@ -55,6 +61,11 @@ export default function CalendarPage() {
   const [form, setForm] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [termDatesOpen, setTermDatesOpen] = useState(false);
+  const [termDatesTarget, setTermDatesTarget] = useState<TermOption | null>(null);
+  const [termDatesForm, setTermDatesForm] = useState({ startDate: "", endDate: "", resumptionDate: "" });
+  const [termDatesSaving, setTermDatesSaving] = useState(false);
+  const [termDatesError, setTermDatesError] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -95,6 +106,49 @@ export default function CalendarPage() {
     });
     setSaveError(null);
     setOpen(true);
+  }
+
+  function nextTermFor(term: TermOption): TermOption | undefined {
+    const terms = data?.terms ?? [];
+    if (term.termNumber < 3) {
+      return terms.find((candidate) => candidate.sessionId === term.sessionId && candidate.termNumber === term.termNumber + 1);
+    }
+    const laterSessions = [...new Map(terms
+      .filter((candidate) => new Date(candidate.session.createdAt).getTime() > new Date(term.session.createdAt).getTime())
+      .map((candidate) => [candidate.sessionId, candidate.session])).values()]
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    const nextSession = laterSessions[0];
+    return nextSession ? terms.find((candidate) => candidate.sessionId !== term.sessionId && candidate.session.name === nextSession.name && candidate.termNumber === 1) : undefined;
+  }
+
+  function openTermDates(term: TermOption) {
+    const next = nextTermFor(term);
+    setTermDatesTarget(term);
+    setTermDatesForm({
+      startDate: term.startDate?.slice(0, 10) ?? "",
+      endDate: term.endDate?.slice(0, 10) ?? "",
+      resumptionDate: next?.startDate?.slice(0, 10) ?? "",
+    });
+    setTermDatesError(null);
+    setTermDatesOpen(true);
+  }
+
+  async function saveTermDates() {
+    if (!termDatesTarget) return;
+    setTermDatesSaving(true);
+    setTermDatesError(null);
+    try {
+      await api("calendar/saveTermDates", {
+        method: "POST",
+        body: { termId: termDatesTarget.id, ...termDatesForm },
+      });
+      setTermDatesOpen(false);
+      await load();
+    } catch (e) {
+      setTermDatesError((e as Error).message);
+    } finally {
+      setTermDatesSaving(false);
+    }
   }
 
   async function save() {
@@ -154,6 +208,31 @@ export default function CalendarPage() {
             Counts school-day weekdays that aren&apos;t a declared holiday and had attendance actually recorded — a day
             nobody took attendance on is never counted.
           </div>
+        </Card>
+      )}
+
+      {!loading && data && (
+        <Card title="Term schedule" style={{ marginBottom: 18 }}>
+          {data.terms.length ? (
+            <Table headers={["Term", "Session", "Term dates", "Next resumption", "Status", ...(canManage ? [""] : [])]}>
+              {data.terms.map((term) => {
+                const next = nextTermFor(term);
+                return (
+                  <tr key={term.id}>
+                    <td>{term.name}</td>
+                    <td>{term.session.name}</td>
+                    <td>{term.startDate && term.endDate ? `${fmt(term.startDate)} – ${fmt(term.endDate)}` : "Not set"}</td>
+                    <td>{next?.startDate ? `${next.name}: ${fmt(next.startDate)}` : "Not set"}</td>
+                    <td><Badge tone={term.status === "ACTIVE" ? "success" : "neutral"}>{term.status}</Badge></td>
+                    {canManage && <td><Button size="sm" variant="outline" onClick={() => openTermDates(term)}>Edit dates</Button></td>}
+                  </tr>
+                );
+              })}
+            </Table>
+          ) : (
+            <EmptyState title="No terms set up" hint="Add an academic term in School Settings, then set its dates here." />
+          )}
+          {canManage && <p style={{ margin: "10px 0 0", color: "var(--duga-muted)", fontSize: 12.5 }}>A term activates automatically on its start date. The next term’s start date is used as the resumption date on report cards.</p>}
         </Card>
       )}
 
@@ -233,6 +312,28 @@ export default function CalendarPage() {
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
           <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
           <Button loading={saving} onClick={save} disabled={!form.title || !form.startDate || !form.endDate}>Save</Button>
+        </div>
+      </Modal>
+
+      <Modal open={termDatesOpen} onClose={() => setTermDatesOpen(false)} title={`Term dates${termDatesTarget ? ` · ${termDatesTarget.name}` : ""}`}>
+        {termDatesError && <Alert tone="danger">{termDatesError}</Alert>}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: 12 }}>
+          <Field label="Term start date" required>
+            <Input type="date" value={termDatesForm.startDate} onChange={(e) => setTermDatesForm({ ...termDatesForm, startDate: e.target.value })} />
+          </Field>
+          <Field label="Term end date" required>
+            <Input type="date" value={termDatesForm.endDate} onChange={(e) => setTermDatesForm({ ...termDatesForm, endDate: e.target.value })} />
+          </Field>
+        </div>
+        <Field label="Next term resumption date" hint="This sets the next term’s start date, controls automatic activation, and appears on report cards.">
+          <Input type="date" value={termDatesForm.resumptionDate} onChange={(e) => setTermDatesForm({ ...termDatesForm, resumptionDate: e.target.value })} />
+        </Field>
+        {termDatesTarget?.termNumber === 3 && !nextTermFor(termDatesTarget) && (
+          <p style={{ color: "var(--duga-muted)", fontSize: 12.5 }}>Create the next academic session in School Settings before setting a third-term resumption date.</p>
+        )}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+          <Button variant="ghost" onClick={() => setTermDatesOpen(false)}>Cancel</Button>
+          <Button loading={termDatesSaving} disabled={!termDatesForm.startDate || !termDatesForm.endDate} onClick={saveTermDates}>Save dates</Button>
         </div>
       </Modal>
     </div>
