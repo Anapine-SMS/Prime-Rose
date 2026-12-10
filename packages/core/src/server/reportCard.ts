@@ -36,20 +36,19 @@ interface SubjectScoreRow {
 
 function formativePrincipalComment(input: {
   name: string;
+  grade: string;
   gradeRemark: string;
 }): string {
-  const { name, gradeRemark } = input;
-  const grade = gradeRemark.trim().toLowerCase();
-  if (/excellent|outstanding/i.test(grade)) {
-    return `${name} has performed excellently this term. Continued effort will help maintain this wonderful progress. Keep going.`;
-  }
-  if (/very good/i.test(grade)) {
-    return `${name} has had a very good performance this term. Regular practice can help build even greater confidence. Keep going.`;
-  }
-  if (/good|credit/i.test(grade)) {
-    return `${name} is making progress with an average performance. Regular practice can help build even greater confidence. Keep going.`;
-  }
-  return `${name} is making progress this term. Regular practice can help build greater confidence. Keep going.`;
+  const { name, grade: rawGrade, gradeRemark } = input;
+  const grade = rawGrade.trim().toUpperCase().match(/^([A-F])/i)?.[1] ?? "";
+  const remark = gradeRemark.trim().toLowerCase();
+  const key = grade || (/excellent|outstanding/.test(remark) ? "A" : /very good/.test(remark) ? "B" : /good|credit/.test(remark) ? "C" : /fair|pass|poor/.test(remark) ? "D" : /fail/.test(remark) ? "F" : "");
+  if (key === "A") return `${name} has achieved an excellent result this term. Keep up the outstanding effort.`;
+  if (key === "B") return `${name} has achieved a very good result this term. Continued effort will help maintain this progress. Keep it up.`;
+  if (key === "C") return `${name} has achieved a good result this term. Steady effort can lead to even stronger progress. Keep working hard.`;
+  if (key === "D" || key === "E") return `${name} has made a fair start this term. Regular practice and greater effort can lead to stronger results. Keep trying; you can improve next term.`;
+  if (key === "F") return `${name} can work harder and achieve even better results with steady effort. Keep going; you can excel.`;
+  return `${name} is making progress this term. Steady effort and regular practice can help build confidence. Keep going.`;
 }
 interface ReportCardRow {
   id: string;
@@ -372,7 +371,8 @@ export async function collateReportCards(opts: CollateOptions) {
     const existing = existingByStudent.get(student.id);
     const studentName = `${student.user.firstName} ${student.user.lastName}`.trim();
     const studentAverage = Math.round(average * 100) / 100;
-    const gradeRemark = scale.find((band) => studentAverage >= band.min && studentAverage <= band.max)?.remark ?? "";
+    const gradeBand = scale.find((band) => studentAverage >= band.min && studentAverage <= band.max);
+    const gradeRemark = gradeBand?.remark ?? "";
     const commonData = {
       total: Math.round(studentTotals[student.id] ?? 0),
       average: Math.round(average * 100) / 100,
@@ -381,6 +381,7 @@ export async function collateReportCards(opts: CollateOptions) {
       subjectCount: count ?? 0,
       principalComment: formativePrincipalComment({
         name: studentName,
+        grade: gradeBand?.grade ?? "",
         gradeRemark,
       }),
       classGroupId,

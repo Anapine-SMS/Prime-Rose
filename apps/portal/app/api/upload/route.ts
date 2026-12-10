@@ -78,25 +78,80 @@ function matchesSignature(mime: string, buffer: Buffer): boolean {
 
 async function makeSignatureTransparentBlack(buffer: Buffer): Promise<Buffer> {
   const { default: sharp } = await import("sharp");
-  const { data, info } = await sharp(buffer)
+  const originalImage = await sharp(buffer)
     .rotate()
     .resize({ width: 1600, height: 800, fit: "inside", withoutEnlargement: true })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
+  const { data, info } = originalImage;
+  // Estimate the paper/background locally. This removes shadows, colored
+  // paper, and uneven lighting that a simple white-pixel threshold leaves
+  // visible in signatures uploaded from phone photos.
+  const blurred = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .blur(Math.max(5, Math.min(info.width, info.height) * 0.025))
+    .raw()
+    .toBuffer();
   const rgba = Buffer.from(data);
+  let translucentPixels = 0;
+  for (let i = 3; i < rgba.length; i += 4) if (rgba[i]! < 248) translucentPixels++;
+  // A PNG that already has a transparent canvas contains ink alpha directly;
+  // retain that alpha instead of comparing black ink RGB against a blurred
+  // black background (which would erase the signature).
+  const alreadyTransparent = translucentPixels > (info.width * info.height) * 0.02;
+  const columns = new Uint32Array(info.width);
+  const rows = new Uint32Array(info.height);
   for (let i = 0; i < rgba.length; i += 4) {
-    const luminance = 0.2126 * rgba[i]! + 0.7152 * rgba[i + 1]! + 0.0722 * rgba[i + 2]!;
-    const darkness = Math.max(0, (255 - luminance) / 255);
-    const alpha = Math.round(255 * Math.pow(darkness, 1.25) * (rgba[i + 3]! / 255));
+    const contrast = Math.max(
+      Math.abs(rgba[i]! - blurred[i]!),
+      Math.abs(rgba[i + 1]! - blurred[i + 1]!),
+      Math.abs(rgba[i + 2]! - blurred[i + 2]!),
+    );
+    const inkAlpha = alreadyTransparent
+      ? 255
+      : Math.max(0, Math.min(255, Math.round(((contrast - 18) / 48) * 255)));
+    const alpha = Math.round(inkAlpha * (rgba[i + 3]! / 255));
     rgba[i] = 0;
     rgba[i + 1] = 0;
     rgba[i + 2] = 0;
-    rgba[i + 3] = alpha < 18 ? 0 : alpha;
+    rgba[i + 3] = alpha < 28 ? 0 : alpha;
+    if (rgba[i + 3]! >= 52) {
+      const pixel = i / 4;
+      columns[pixel % info.width] = columns[pixel % info.width]! + 1;
+      rows[Math.floor(pixel / info.width)] = rows[Math.floor(pixel / info.width)]! + 1;
+    }
   }
+
+  // Isolated photo specks far from the handwriting used to enlarge the crop
+  // bounds and make some signatures look tiny. Ignore one-pixel outliers in
+  // the bounds while keeping the full strokes and normal punctuation dots.
+  const contentRange = (counts: Uint32Array): [number, number] | null => {
+    const max = Math.max(...counts);
+    if (!max) return null;
+    const threshold = Math.max(2, Math.floor(max * 0.01));
+    const strengthAt = (index: number) => (counts[index - 1] ?? 0) + counts[index]! + (counts[index + 1] ?? 0);
+    let start = -1;
+    let end = -1;
+    for (let i = 0; i < counts.length; i++) {
+      if (strengthAt(i) >= threshold) {
+        if (start < 0) start = i;
+        end = i;
+      }
+    }
+    return start < 0 ? null : [start, end];
+  };
+  const horizontal = contentRange(columns);
+  const vertical = contentRange(rows);
+  if (!horizontal || !vertical) throw new Error("The signature image has no clear ink. Please upload a clearer signature.");
+  const padX = Math.max(12, Math.round((horizontal[1] - horizontal[0] + 1) * 0.06));
+  const padY = Math.max(12, Math.round((vertical[1] - vertical[0] + 1) * 0.08));
+  const left = Math.max(0, horizontal[0] - padX);
+  const top = Math.max(0, vertical[0] - padY);
+  const right = Math.min(info.width - 1, horizontal[1] + padX);
+  const bottom = Math.min(info.height - 1, vertical[1] + padY);
   return sharp(rgba, { raw: { width: info.width, height: info.height, channels: 4 } })
-    .trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 8 })
-    .extend({ left: 28, right: 28, top: 18, bottom: 18, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .extract({ left, top, width: right - left + 1, height: bottom - top + 1 })
+    .extend({ left: 16, right: 16, top: 12, bottom: 12, background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png()
     .toBuffer();
 }

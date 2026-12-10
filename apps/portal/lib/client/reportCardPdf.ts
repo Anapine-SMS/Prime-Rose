@@ -636,38 +636,50 @@ async function signatureToDataUrl(url: string | null | undefined): Promise<strin
     const background = backgroundContext.getImageData(0, 0, width, height);
 
     const output = originalContext.createImageData(width, height);
-    let left = width;
-    let top = height;
-    let right = -1;
-    let bottom = -1;
+    const columns = new Uint32Array(width);
+    const rows = new Uint32Array(height);
     for (let i = 0; i < original.data.length; i += 4) {
       const contrast = Math.max(
         Math.abs(original.data[i]! - background.data[i]!),
         Math.abs(original.data[i + 1]! - background.data[i + 1]!),
         Math.abs(original.data[i + 2]! - background.data[i + 2]!),
       );
-      const inkAlpha = Math.max(0, Math.min(255, Math.round(((contrast - 14) / 42) * 255)));
+      const inkAlpha = Math.max(0, Math.min(255, Math.round(((contrast - 18) / 48) * 255)));
       const alpha = Math.round(original.data[i + 3]! * inkAlpha / 255);
       output.data[i] = 0;
       output.data[i + 1] = 0;
       output.data[i + 2] = 0;
-      output.data[i + 3] = alpha;
-      if (alpha > 22) {
+      output.data[i + 3] = alpha < 28 ? 0 : alpha;
+      if (output.data[i + 3]! >= 52) {
         const pixel = i / 4;
-        const x = pixel % width;
-        const y = Math.floor(pixel / width);
-        left = Math.min(left, x);
-        right = Math.max(right, x);
-        top = Math.min(top, y);
-        bottom = Math.max(bottom, y);
+        columns[pixel % width] = columns[pixel % width]! + 1;
+        rows[Math.floor(pixel / width)] = rows[Math.floor(pixel / width)]! + 1;
       }
     }
-    if (right < left || bottom < top) return source;
-    const padding = Math.max(5, Math.round(Math.max(right - left + 1, bottom - top + 1) * 0.04));
-    left = Math.max(0, left - padding);
-    top = Math.max(0, top - padding);
-    right = Math.min(width - 1, right + padding);
-    bottom = Math.min(height - 1, bottom + padding);
+    const contentRange = (counts: Uint32Array): [number, number] | null => {
+      const max = Math.max(...counts);
+      if (!max) return null;
+      const threshold = Math.max(2, Math.floor(max * 0.01));
+      const strengthAt = (index: number) => (counts[index - 1] ?? 0) + counts[index]! + (counts[index + 1] ?? 0);
+      let start = -1;
+      let end = -1;
+      for (let index = 0; index < counts.length; index++) {
+        if (strengthAt(index) >= threshold) {
+          if (start < 0) start = index;
+          end = index;
+        }
+      }
+      return start < 0 ? null : [start, end];
+    };
+    const horizontal = contentRange(columns);
+    const vertical = contentRange(rows);
+    if (!horizontal || !vertical) return source;
+    const padX = Math.max(8, Math.round((horizontal[1] - horizontal[0] + 1) * 0.06));
+    const padY = Math.max(8, Math.round((vertical[1] - vertical[0] + 1) * 0.08));
+    const left = Math.max(0, horizontal[0] - padX);
+    const top = Math.max(0, vertical[0] - padY);
+    const right = Math.min(width - 1, horizontal[1] + padX);
+    const bottom = Math.min(height - 1, vertical[1] + padY);
     originalContext.putImageData(output, 0, 0);
 
     const cropWidth = right - left + 1;
