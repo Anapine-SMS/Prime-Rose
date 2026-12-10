@@ -14,8 +14,8 @@ interface StaffUser {
   status: string;
   firstName: string;
   lastName: string;
-  teacher?: { staffNumber: string; specialty: string | null; subjectIds?: string[] | null; sections?: string[] | null; designation: string | null; maxPeriodsPerDay?: number | null } | null;
-  admin?: { designation: string | null; sections?: string[] | null; staffNumber?: string | null } | null;
+  teacher?: { staffNumber: string; specialty: string | null; subjectIds?: string[] | null; sections?: string[] | null; designation: string | null; maxPeriodsPerDay?: number | null; signatureUrl?: string | null } | null;
+  admin?: { designation: string | null; sections?: string[] | null; staffNumber?: string | null; signatureUrl?: string | null } | null;
 }
 interface Subject { id: string; name: string; section: string }
 
@@ -33,6 +33,7 @@ export default function StaffPage() {
   const [form, setForm] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [uploadingSignature, setUploadingSignature] = useState(false);
   const [editing, setEditing] = useState<StaffUser | null>(null);
 
   // Reset-password modal
@@ -88,6 +89,27 @@ export default function StaffPage() {
       alert((e as Error).message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function uploadStaffSignature(file: File | undefined) {
+    if (!file || !editing) return;
+    setUploadingSignature(true);
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      const response = await fetch("/api/upload?purpose=signature", { method: "POST", body: data });
+      const json = await response.json();
+      if (!response.ok || !json.ok) throw new Error(json.error || "Signature upload failed");
+      const signatureUrl = String(json.data.url);
+      await api(`staff/${editing.id}`, { method: "PATCH", body: { signatureUrl } });
+      setEditing({ ...editing, teacher: editing.teacher ? { ...editing.teacher, signatureUrl } : null, admin: editing.admin ? { ...editing.admin, signatureUrl } : null });
+      setNotice("Staff signature updated and applied to report cards.");
+      await load();
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setUploadingSignature(false);
     }
   }
 
@@ -366,6 +388,17 @@ export default function StaffPage() {
           {showTeachingFields && (
             <Field label="Max periods per day" hint="Used by the AI timetable generator to spread this teacher's periods out. Leave blank for no extra cap.">
               <Input type="number" min={1} max={12} value={form.maxPeriodsPerDay ?? ""} onChange={(e) => setForm({ ...form, maxPeriodsPerDay: e.target.value })} placeholder="No cap" />
+            </Field>
+          )}
+          {editing && (editing.teacher || editing.admin) && (
+            <Field label="Report card signature" hint="Upload a clear signature image. The app removes the paper background and stores black ink for report card signatories.">
+              <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                {(editing.teacher?.signatureUrl || editing.admin?.signatureUrl) && <img src={editing.teacher?.signatureUrl || editing.admin?.signatureUrl || ""} alt="Staff signature" style={{ height: 42, width: 150, objectFit: "contain", border: "1px solid var(--duga-border)", borderRadius: 6 }} />}
+                <label className="duga-btn duga-btn--outline duga-btn--sm" style={{ cursor: "pointer", margin: 0 }}>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: "none" }} onChange={(e) => uploadStaffSignature(e.target.files?.[0])} />
+                  {uploadingSignature ? "Uploading…" : "Upload / replace signature"}
+                </label>
+              </div>
             </Field>
           )}
           {(showTeachingFields || (currentRole === "OWNER" && [form.role, editing?.role].some((role) => role === "ADMIN" || role === "BURSAR"))) && (

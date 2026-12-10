@@ -358,9 +358,14 @@ export default function ResultsPage() {
           schoolDaysOpened: rc.schoolDaysOpened ?? null,
           daysPresent: rc.daysPresent ?? null,
           daysRecorded: rc.daysRecorded ?? null,
-          feesOwed: rc.feesOwed !== undefined && rc.feesOwed !== null ? Number(rc.feesOwed) : null,
-          nextTermFees: rc.nextTermFees !== undefined && rc.nextTermFees !== null ? Number(rc.nextTermFees) : null,
-          feesPayableBy: rc.feesPayableBy ?? null,
+          // Fee fields were requested removed from the report card. Keep
+          // them out of the data sent to the PDF renderer so they cannot
+          // display stale or unexpected account-holder names/labels there.
+          feesOwed: null,
+          nextTermFees: null,
+          // Keep the resumption date while suppressing the fee labels and
+          // amounts that should no longer print on the report card.
+          feesPayableBy: rc.feesPayableBy ?? rc.sheet?.nextTermBegins ?? null,
           remark: rc.remark ?? null,
           formMasterName: rc.formMasterName ?? null,
           formMasterSignatureUrl: rc.formMasterSignatureUrl ?? null,
@@ -490,8 +495,8 @@ export default function ResultsPage() {
     return {
       remark: remarkOverride ?? rc.remark ?? "",
       principalComment: rc.principalComment ?? "",
-      feesOwed: rc.feesOwed !== undefined && rc.feesOwed !== null ? String(rc.feesOwed) : "",
-      nextTermFees: rc.nextTermFees !== undefined && rc.nextTermFees !== null ? String(rc.nextTermFees) : "",
+      feesOwed: "",
+      nextTermFees: "",
       feesPayableBy: (rc.feesPayableBy ?? rc.sheet?.nextTermBegins)?.slice(0, 10) ?? "",
     };
   }

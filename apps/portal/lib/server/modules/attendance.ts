@@ -89,15 +89,14 @@ async function resolveMarkableClass(schoolId: string, classGroupId: string, role
     include: { level: true, formTeacher: { select: { id: true, userId: true } } },
   });
   if (!classGroup) throw new Error("Class not found");
-  if (role === "OWNER" || role === "ADMIN") return classGroup;
-  if (role === "TEACHER" && teacherUserId) {
+  if ((role === "OWNER" || role === "ADMIN") && !teacherId) return classGroup;
+    if ((role === "TEACHER" || (teacherId && (role === "ADMIN" || role === "OWNER"))) && teacherUserId) {
     const teacherIds = await teacherProfileIdsForUser(schoolId, teacherUserId, teacherId);
     if (classGroup.formTeacher?.id && teacherIds.includes(classGroup.formTeacher.id) || classGroup.formTeacher?.userId === teacherUserId) return classGroup;
-    const assignment = await prisma.classSubject.findFirst({
-      where: { schoolId, classGroupId, teacherId: { in: teacherIds } },
-      select: { id: true },
-    });
-    if (assignment) return classGroup;
+  }
+  if ((role === "ADMIN" || role === "OWNER") && teacherId && teacherUserId) {
+    const teacherIds = await teacherProfileIdsForUser(schoolId, teacherUserId, teacherId);
+    if (classGroup.formTeacher?.id && teacherIds.includes(classGroup.formTeacher.id) || classGroup.formTeacher?.userId === teacherUserId) return classGroup;
   }
   const err = new Error("You can only take attendance for a class assigned to you") as Error & { status?: number };
   err.status = 403;
@@ -153,19 +152,17 @@ export const attendanceModule: Module = {
         where.date = { gte: selectedTerm.startDate, lte: selectedTerm.endDate };
       }
     }
-    if (role === "TEACHER") {
+    if (role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && ctx.session.user.teacher)) {
       const teacher = ctx.session.user.teacher;
       const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher?.id);
-      const [formClasses, subjectClasses] = await Promise.all([
-        prisma.classGroup.findMany({ where: { schoolId, formTeacherId: { in: [...teacherIds, ctx.session.user.id] } }, select: { id: true } }),
-        prisma.classSubject.findMany({ where: { schoolId, teacherId: { in: teacherIds } }, select: { classGroupId: true } }),
-      ]);
-      where.classGroupId = { in: [...new Set([...formClasses.map((c) => c.id), ...subjectClasses.map((c) => c.classGroupId)])] };
+      const formClasses = await prisma.classGroup.findMany({ where: { schoolId, formTeacherId: { in: [...teacherIds, ctx.session.user.id] } }, select: { id: true } });
+      where.classGroupId = { in: formClasses.map((c) => c.id) };
+      if (role === "ADMIN" || role === "OWNER") where.classGroup = { is: { level: { section: { in: await sectionsOfTeacher(teacher!.id) } } } };
     }
 
     // Scope to the active school section (Primary/Secondary) when set.
     const section = await resolveSection(ctx);
-    if (section && role !== "TEACHER") where.classGroup = { is: { level: { section } } };
+    if (section && role !== "TEACHER" && !ctx.session.user.teacher) where.classGroup = { is: { level: { section } } };
 
     const records = await prisma.studentAttendance.findMany({
       where,
@@ -327,7 +324,7 @@ export const attendanceModule: Module = {
         const linked = await prisma.studentParent.findFirst({ where: { ...(await parentLinksWhere(ctx)), studentId } });
         if (!linked) throw new Error("You can only view attendance for your own children");
       }
-      if (role === "TEACHER") {
+      if (role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && ctx.session.user.teacher)) {
         const classGroup = student.currentClassGroupId ? await prisma.classGroup.findFirst({ where: { id: student.currentClassGroupId, formTeacherId: ctx.session.user.teacher!.id } }) : null;
         if (!classGroup) throw new Error("You can only view attendance for students in your class-teacher class");
       }

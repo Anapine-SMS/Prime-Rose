@@ -19,13 +19,13 @@ export const teacherModule: Module = {
     const role = ctx.session.user.role;
     const schoolId = ctx.session.user.schoolId;
     const section = await resolveSection(ctx);
-    const teacherIds = role === "OWNER" || role === "ADMIN"
+    const teacherIds = (role === "OWNER" || role === "ADMIN") && !teacher
       ? []
       : await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher?.id);
 
     const where = {
       schoolId,
-      ...(role === "OWNER" || role === "ADMIN" ? {} : { teacherId: { in: teacherIds.length ? teacherIds : ["none"] } }),
+      ...((role === "OWNER" || role === "ADMIN") && !teacher ? {} : { teacherId: { in: teacherIds.length ? teacherIds : ["none"] } }),
       ...(section ? { classGroup: { level: { section } } } : {}),
     };
     const classSubjects = await prisma.classSubject.findMany({
@@ -50,11 +50,14 @@ export const teacherModule: Module = {
       const role = ctx.session.user.role;
       const schoolId = ctx.session.user.schoolId;
       const section = await resolveSection(ctx);
+      const teacherIds = (role === "OWNER" || role === "ADMIN") && !teacher
+        ? []
+        : await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher?.id);
       const groups = await prisma.classGroup.findMany({
         where:
-          role === "OWNER" || role === "ADMIN"
+          (role === "OWNER" || role === "ADMIN") && !teacher
             ? { schoolId, ...(section ? { level: { section } } : {}) }
-            : { classSubjects: { some: { teacherId: teacher!.id, ...(section ? { classGroup: { level: { section } } } : {}) } } },
+            : { schoolId, classSubjects: { some: { teacherId: { in: teacherIds }, ...(section ? { classGroup: { level: { section } } } : {}) } } },
         include: { level: true, session: true, _count: { select: { students: { where: CURRENT_ROSTER }, classSubjects: true } } },
         orderBy: { createdAt: "asc" },
         take: 100,
@@ -72,14 +75,12 @@ export const teacherModule: Module = {
       const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher?.id);
       const section = role === "OWNER" || role === "ADMIN" ? await resolveSection(ctx) : undefined;
       const groups = await prisma.classGroup.findMany({
-        where: role === "OWNER" || role === "ADMIN"
+        where: (role === "OWNER" || role === "ADMIN") && !teacher
           ? { schoolId, ...(section ? { level: { section } } : {}) }
           : {
               schoolId,
-              OR: [
-                { formTeacherId: { in: [...teacherIds, ctx.session.user.id] } },
-                ...(teacherIds.length ? [{ classSubjects: { some: { teacherId: { in: teacherIds } } } }] : []),
-              ],
+              formTeacherId: { in: [...teacherIds, ctx.session.user.id] },
+              ...(section ? { level: { section } } : {}),
             },
         include: { level: true, _count: { select: { students: { where: CURRENT_ROSTER } } } },
         orderBy: [{ level: { order: "asc" } }, { name: "asc" }],
@@ -96,7 +97,7 @@ export const teacherModule: Module = {
       const role = ctx.session.user.role;
       const teacher = ctx.session.user.teacher;
       const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher?.id);
-      const section = role === "TEACHER" ? undefined : await resolveSection(ctx);
+      const section = role === "TEACHER" || teacher ? undefined : await resolveSection(ctx);
       const classGroupId = str(ctx.body.classGroupId) ?? ctx.query.get("classGroupId") ?? "";
       if (!classGroupId) throw new Error("classGroupId required");
       const classGroup = await prisma.classGroup.findFirst({
@@ -104,13 +105,8 @@ export const teacherModule: Module = {
           id: classGroupId,
           schoolId,
           ...(section ? { level: { section } } : {}),
-          ...(role === "TEACHER"
-            ? {
-                OR: [
-                  { formTeacherId: { in: [...teacherIds, ctx.session.user.id] } },
-                  ...(teacherIds.length ? [{ classSubjects: { some: { teacherId: { in: teacherIds } } } }] : []),
-                ],
-              }
+          ...((role === "TEACHER" || teacher)
+            ? { formTeacherId: { in: [...teacherIds, ctx.session.user.id] } }
             : {}),
         },
       });
@@ -148,8 +144,8 @@ export const teacherModule: Module = {
       const teacher = ctx.session.user.teacher;
       const role = ctx.session.user.role;
       const schoolId = ctx.session.user.schoolId;
-      const section = await resolveSection(ctx);
-      const asTeacher = role === "OWNER" || role === "ADMIN" ? false : true;
+      const section = teacher ? undefined : await resolveSection(ctx);
+      const asTeacher = role === "TEACHER" || Boolean(teacher);
       const tId = asTeacher ? teacher!.id : undefined;
 
       const [distinctSubjects, classCount, students, notesCount, assignmentsCount, testsCount, pendingGrading, contentCount, gameCount, upcomingLive, today] =
@@ -162,7 +158,7 @@ export const teacherModule: Module = {
             select: { subjectId: true },
             distinct: ["subjectId"],
           }),
-          prisma.classGroup.count({ where: tId ? { classSubjects: { some: { teacherId: tId, ...(section ? { classGroup: { level: { section } } } : {}) } } } : { schoolId, ...(section ? { level: { section } } : {}) } }),
+          prisma.classGroup.count({ where: tId ? { schoolId, classSubjects: { some: { teacherId: tId, ...(section ? { classGroup: { level: { section } } } : {}) } } } : { schoolId, ...(section ? { level: { section } } : {}) } }),
           (async () => {
             if (tId) {
               const ids = await taughtClassIds(tId, true);
@@ -184,7 +180,7 @@ export const teacherModule: Module = {
             orderBy: { scheduledAt: "asc" },
             take: 5,
           }),
-          prisma.studentAttendance.count({ where: { schoolId, date: new Date() } }),
+          (tId ? prisma.studentAttendance.count({ where: { schoolId, date: new Date(), classGroupId: { in: await taughtClassIds(tId, true) } } }) : prisma.studentAttendance.count({ where: { schoolId, date: new Date() } })),
         ]);
 
       return {

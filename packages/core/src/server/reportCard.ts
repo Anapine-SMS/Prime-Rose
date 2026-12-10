@@ -34,34 +34,22 @@ interface SubjectScoreRow {
   teacherRemark: string | null;
 }
 
-function positionLabel(position: number): string {
-  const suffix = position % 100 >= 11 && position % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[position % 10] ?? "th";
-  return `${position}${suffix}`;
-}
-
 function formativePrincipalComment(input: {
   name: string;
-  average: number;
   gradeRemark: string;
-  position: number;
-  classSize: number;
-  subjects: Array<{ name: string; score: number }>;
 }): string {
-  const { name, average, gradeRemark, position, classSize, subjects } = input;
-  const place = classSize ? ` and placed ${positionLabel(position)} in a class of ${classSize}` : "";
-  const result = `with a term average of ${average.toFixed(1)}%${place}`;
-  const weakest = [...subjects].sort((a, b) => a.score - b.score)[0];
-  const strongest = [...subjects].sort((a, b) => b.score - a.score)[0];
-  const nextStep = weakest
-    ? `regular practice in ${weakest.name} can help build even greater confidence`
-    : "regular revision can help build even greater confidence";
-  if (/excellent|outstanding/i.test(gradeRemark)) {
-    return `${name} achieved an excellent performance ${result}; continued focus in ${strongest?.name ?? "classwork"} will help sustain this progress.`;
+  const { name, gradeRemark } = input;
+  const grade = gradeRemark.trim().toLowerCase();
+  if (/excellent|outstanding/i.test(grade)) {
+    return `${name} has performed excellently this term. Continued effort will help maintain this wonderful progress. Keep going.`;
   }
-  if (/very good|good|credit/i.test(gradeRemark)) {
-    return `${name} made good progress ${result}; ${nextStep}.`;
+  if (/very good/i.test(grade)) {
+    return `${name} has had a very good performance this term. Regular practice can help build even greater confidence. Keep going.`;
   }
-  return `${name} is making progress ${result}; ${nextStep}. Keep going, as steady effort can bring further improvement.`;
+  if (/good|credit/i.test(grade)) {
+    return `${name} is making progress with an average performance. Regular practice can help build even greater confidence. Keep going.`;
+  }
+  return `${name} is making progress this term. Regular practice can help build greater confidence. Keep going.`;
 }
 interface ReportCardRow {
   id: string;
@@ -328,7 +316,11 @@ export async function collateReportCards(opts: CollateOptions) {
     subjectScoreRows[key] = byStudent;
 
     for (const student of students) {
-      const total = byStudent.get(student.id)?.total ?? 0;
+      const scoreRow = byStudent.get(student.id);
+      // A listed subject without any score entry is still unmarked; it must
+      // not contribute a zero to the student's average or class position.
+      if (!scoreRow) continue;
+      const total = scoreRow.total;
       subjectStudents[key].push(total);
       studentTotals[student.id] = (studentTotals[student.id] ?? 0) + total;
       studentCount[student.id] = (studentCount[student.id] ?? 0) + 1;
@@ -381,24 +373,15 @@ export async function collateReportCards(opts: CollateOptions) {
     const studentName = `${student.user.firstName} ${student.user.lastName}`.trim();
     const studentAverage = Math.round(average * 100) / 100;
     const gradeRemark = scale.find((band) => studentAverage >= band.min && studentAverage <= band.max)?.remark ?? "";
-    const subjectResults = Object.entries(subjectsInReport).map(([subjectId, info]) => ({
-      name: info.name,
-      score: subjectScoreRows[subjectId]?.get(student.id)?.total ?? 0,
-    }));
-
     const commonData = {
       total: Math.round(studentTotals[student.id] ?? 0),
       average: Math.round(average * 100) / 100,
       position: overallPosition,
       classSize: students.length,
-      subjectCount: Object.keys(subjectsInReport).length,
+      subjectCount: count ?? 0,
       principalComment: formativePrincipalComment({
         name: studentName,
-        average: studentAverage,
         gradeRemark,
-        position: overallPosition,
-        classSize: students.length,
-        subjects: subjectResults,
       }),
       classGroupId,
       sessionId: term.sessionId,

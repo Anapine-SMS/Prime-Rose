@@ -9,5 +9,8 @@ export default async function TeacherSectionLayout({ children }: { children: Rea
   if (session.user.role !== "TEACHER" && session.user.role !== "ADMIN" && session.user.role !== "OWNER") {
     redirect("/portal/student");
   }
+  if ((session.user.role === "ADMIN" || session.user.role === "OWNER") && !session.user.teacher) {
+    redirect("/portal/dashboard");
+  }
   return <>{children}</>;
 }

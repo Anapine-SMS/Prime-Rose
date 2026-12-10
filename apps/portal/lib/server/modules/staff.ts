@@ -331,6 +331,12 @@ export const staffModule: Module = {
     if (typeof b.email === "string") data.email = b.email ? String(b.email).toLowerCase() : null;
     if (typeof b.phone === "string") data.phone = b.phone ? String(b.phone) : null;
     if (b.avatarUrl) data.avatarUrl = String(b.avatarUrl);
+    if (typeof b.signatureUrl === "string") {
+      const signatureUrl = b.signatureUrl.trim();
+      if (signatureUrl && !/^https:\/\//i.test(signatureUrl)) throw new Error("Signature must be an uploaded secure image");
+      if (target.teacher) await prisma.teacher.updateMany({ where: { userId: ctx.id, schoolId }, data: { signatureUrl: signatureUrl || null } });
+      if (target.admin) await prisma.admin.updateMany({ where: { userId: ctx.id, schoolId }, data: { signatureUrl: signatureUrl || null } });
+    }
     if (b.status) data.status = String(b.status);
     const newRole = str(b.role);
     if (newRole && ["TEACHER", "ADMIN", "BURSAR", "SECURITY"].includes(newRole) && newRole !== target.role) {

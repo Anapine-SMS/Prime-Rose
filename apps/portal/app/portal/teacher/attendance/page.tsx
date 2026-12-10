@@ -32,6 +32,7 @@ export default function TeacherAttendancePage() {
   const [statuses, setStatuses] = useState<Record<string, Status>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // See attendance/page.tsx's MarkPanel for the same tracking — without
@@ -50,7 +51,7 @@ export default function TeacherAttendancePage() {
       const res = await api<ClassOption[]>("teacher/formClasses", { method: "POST" });
       setClasses(res);
       if (res.length === 0) {
-        setError("No classes are assigned to your account yet. Ask an admin to assign you as the class teacher or a subject teacher.");
+        setError("No classes are assigned to you as a class teacher. Attendance marking is limited to your own class.");
       }
       setLoading(false);
     } catch (e) {
@@ -100,6 +101,23 @@ export default function TeacherAttendancePage() {
       setError((e as Error).message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function clearDay() {
+    if (!classGroupId) return;
+    if (!confirm(`Clear all attendance recorded for this class on ${date}? This cannot be undone.`)) return;
+    setClearing(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const result = await api<{ count: number }>("attendance/clearDay", { method: "POST", body: { date, classGroupId } });
+      setMessage(`Cleared ${result.count} attendance record(s) for ${date}.`);
+      await loadRoster();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setClearing(false);
     }
   }
 
@@ -203,6 +221,7 @@ export default function TeacherAttendancePage() {
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 14 }}>
                 <Button variant="ghost" onClick={cancel}>Cancel</Button>
+                {hasExistingRecords && <Button variant="outline" onClick={clearDay} loading={clearing}>Clear this day</Button>}
                 <Button onClick={save} loading={saving}>Save attendance</Button>
               </div>
             </>

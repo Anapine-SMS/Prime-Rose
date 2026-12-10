@@ -37,6 +37,7 @@ interface Overview {
 
 export default function TeacherHomePage() {
   const [role, setRole] = useState<string | null>(null);
+  const [hasTeacherProfile, setHasTeacherProfile] = useState(false);
   const [subjects, setSubjects] = useState<SubjectRow[]>([]);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,6 +56,7 @@ export default function TeacherHomePage() {
       setSubjects(s);
       setOverview(o);
       setRole(me?.role ?? null);
+      setHasTeacherProfile(Boolean(me?.teacherId));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -67,7 +69,7 @@ export default function TeacherHomePage() {
   }, [load]);
 
   const c = overview?.counts;
-  const isManager = role === "OWNER" || role === "ADMIN";
+  const isManager = (role === "OWNER" || role === "ADMIN") && !(role === "ADMIN" && hasTeacherProfile);
 
   // Institutional view: group every class-subject in the school by the
   // teacher who owns it, so an admin can see at a glance who's behind on

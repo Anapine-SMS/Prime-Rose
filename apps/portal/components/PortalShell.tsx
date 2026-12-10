@@ -117,26 +117,20 @@ const STAFF_NAV: NavSection[] = [
   {
     title: "My Teaching",
     items: [
-      { href: "/portal/teacher", label: "Teaching Overview", icon: "home", perm: "learning:manage", feature: "learning", roles: ["TEACHER"] },
-      { href: "/portal/teacher/subjects", label: "My Subjects", icon: "classes", perm: "learning:manage", feature: "learning", roles: ["TEACHER"] },
-      { href: "/portal/results", label: "Results", icon: "results", perm: "results:view", feature: "results", roles: ["TEACHER"] },
+      { href: "/portal/teacher", label: "Teaching Overview", icon: "home", perm: "learning:manage", feature: "learning", roles: ["TEACHER", "ADMIN"] },
+      { href: "/portal/teacher/subjects", label: "My Subjects", icon: "classes", perm: "learning:manage", feature: "learning", roles: ["TEACHER", "ADMIN"] },
+      { href: "/portal/results", label: "Results", icon: "results", perm: "results:view", feature: "results", roles: ["TEACHER", "ADMIN"] },
       // Only for a teacher who is actually the class/form teacher of at
       // least one class — everyone else has no "class" of their own to see.
-      { href: "/portal/teacher/class", label: "My Class", icon: "students", perm: "classes:view", feature: "learning", roles: ["TEACHER"], classTeacherOnly: true },
-      { href: "/portal/teacher/notes", label: "Lesson Notes", icon: "notes", perm: "learning:manage", feature: "learning", subfeature: "learning:notes", roles: ["TEACHER"] },
-      { href: "/portal/teacher/assignments", label: "Assignments", icon: "assignment", perm: "learning:manage", feature: "learning", subfeature: "learning:assignments", roles: ["TEACHER"] },
-      { href: "/portal/teacher/attendance", label: "Take Attendance", icon: "attendance", perm: "attendance:take", feature: "attendance", roles: ["TEACHER"] },
+      { href: "/portal/teacher/class", label: "My Class", icon: "students", perm: "classes:view", feature: "learning", roles: ["TEACHER", "ADMIN"], classTeacherOnly: true },
+      { href: "/portal/teacher/notes", label: "Lesson Notes", icon: "notes", perm: "learning:manage", feature: "learning", subfeature: "learning:notes", roles: ["TEACHER", "ADMIN"] },
+      { href: "/portal/teacher/assignments", label: "Assignments", icon: "assignment", perm: "learning:manage", feature: "learning", subfeature: "learning:assignments", roles: ["TEACHER", "ADMIN"] },
+      { href: "/portal/teacher/attendance", label: "Take Attendance", icon: "attendance", perm: "attendance:take", feature: "attendance", roles: ["TEACHER", "ADMIN"] },
     ],
   },
   // Owner/Admin get institutional monitoring only — never the teacher's
   // personal workspace (no "My Subjects", no lesson-note/assignment/CBT
   // authoring tools, no "take attendance" for a class they don't teach).
-  {
-    title: "Teaching",
-    items: [
-      { href: "/portal/teacher", label: "Teaching", icon: "home", perm: "learning:manage", feature: "learning", roles: ["OWNER", "ADMIN"] },
-    ],
-  },
   {
     title: "Staff Attendance",
     items: [
@@ -690,7 +684,20 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
   }
 
   const baseNav = user.role === "STUDENT" ? STUDENT_NAV : user.role === "PARENT" ? PARENT_NAV : user.role === "SECURITY" ? SECURITY_NAV : STAFF_NAV;
-  const sections = baseNav
+  const staffNav: NavSection[] = user.hasTeacherProfile && (user.role === "ADMIN" || user.role === "OWNER")
+    ? baseNav.map((section) => section.title === "My Teaching"
+      ? { ...section, items: [
+          { href: "/portal/teacher", label: "Teaching Overview", icon: "home" as const, perm: "learning:manage" as const, feature: "learning", roles: ["TEACHER", "ADMIN", "OWNER"] },
+          { href: "/portal/teacher/subjects", label: "My Subjects", icon: "classes" as const, perm: "learning:manage" as const, feature: "learning", roles: ["TEACHER", "ADMIN", "OWNER"] },
+          { href: "/portal/results", label: "Results", icon: "results" as const, perm: "results:view" as const, feature: "results", roles: ["TEACHER", "ADMIN", "OWNER"] },
+          { href: "/portal/teacher/class", label: "My Class", icon: "students" as const, perm: "classes:view" as const, feature: "learning", roles: ["TEACHER", "ADMIN", "OWNER"], classTeacherOnly: true },
+          { href: "/portal/teacher/notes", label: "Lesson Notes", icon: "notes" as const, perm: "learning:manage" as const, feature: "learning", subfeature: "learning:notes", roles: ["TEACHER", "ADMIN", "OWNER"] },
+          { href: "/portal/teacher/assignments", label: "Assignments", icon: "assignment" as const, perm: "learning:manage" as const, feature: "learning", subfeature: "learning:assignments", roles: ["TEACHER", "ADMIN", "OWNER"] },
+          { href: "/portal/teacher/attendance", label: "Take Attendance", icon: "attendance" as const, perm: "attendance:take" as const, feature: "attendance", roles: ["TEACHER", "ADMIN", "OWNER"] },
+        ] }
+      : section)
+    : baseNav;
+  const sections = staffNav
     .map((s) => ({
       ...s,
       items: s.items.filter(
