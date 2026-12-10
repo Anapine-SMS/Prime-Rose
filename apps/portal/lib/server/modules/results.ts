@@ -65,6 +65,23 @@ export interface SheetExtras {
   subjects: Record<string, { high: number | null; low: number | null; terms: Record<number, number | null> }>;
 }
 
+function hasNumericScoreComponents(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.values(value as Record<string, unknown>).some((score) =>
+    (typeof score === "number" && Number.isFinite(score)) ||
+    (typeof score === "string" && score.trim() !== "" && Number.isFinite(Number(score))),
+  );
+}
+
+function reportItemWasScored(item: { componentScores: unknown; total: number | null }): boolean {
+  if (item.componentScores !== null && item.componentScores !== undefined) {
+    return hasNumericScoreComponents(item.componentScores);
+  }
+  // Older cards may predate component score snapshots. Keep non-zero legacy
+  // results, but don't mistake an unmarked zero row for an entered score.
+  return item.total !== null && item.total !== 0;
+}
+
 export async function attachSheetExtras<T extends { studentId: string; termId: string; sessionId?: string | null; classGroupId?: string | null }>(
   schoolId: string,
   cards: T[],
@@ -95,13 +112,13 @@ export async function attachSheetExtras<T extends { studentId: string; termId: s
     classTermPairs.length
       ? prisma.reportCardItem.findMany({
           where: { reportCard: { schoolId, OR: classTermPairs } },
-          select: { subjectId: true, total: true, reportCard: { select: { classGroupId: true, termId: true } } },
+          select: { subjectId: true, total: true, componentScores: true, reportCard: { select: { classGroupId: true, termId: true } } },
         })
       : Promise.resolve([]),
     studentSessionPairs.length
       ? prisma.reportCard.findMany({
           where: { schoolId, OR: studentSessionPairs },
-          select: { studentId: true, sessionId: true, average: true, term: { select: { termNumber: true } }, items: { select: { subjectId: true, total: true } } },
+          select: { studentId: true, sessionId: true, average: true, term: { select: { termNumber: true } }, items: { select: { subjectId: true, total: true, componentScores: true } } },
         })
       : Promise.resolve([]),
     sessionIds.length
@@ -112,7 +129,7 @@ export async function attachSheetExtras<T extends { studentId: string; termId: s
   // Highest / lowest total per (class, term, subject).
   const bounds = new Map<string, { high: number; low: number }>();
   for (const it of classItems) {
-    if (it.total === null || it.total === undefined) continue;
+    if (it.total === null || !reportItemWasScored(it)) continue;
     const key = `${it.reportCard.classGroupId}|${it.reportCard.termId}|${it.subjectId}`;
     const b = bounds.get(key);
     if (!b) bounds.set(key, { high: it.total, low: it.total });
@@ -130,10 +147,13 @@ export async function attachSheetExtras<T extends { studentId: string; termId: s
     const termAverages: Record<number, number | null> = {};
     const subjects: SheetExtras["subjects"] = {};
     for (const h of earlier) {
-      termAverages[h.term.termNumber] = h.average ?? null;
+      const scoredItems = h.items.filter(reportItemWasScored);
+      termAverages[h.term.termNumber] = scoredItems.length
+        ? scoredItems.reduce((sum, item) => sum + (item.total ?? 0), 0) / scoredItems.length
+        : null;
       for (const it of h.items) {
         const s = (subjects[it.subjectId] ??= { high: null, low: null, terms: {} });
-        s.terms[h.term.termNumber] = it.total ?? null;
+        s.terms[h.term.termNumber] = reportItemWasScored(it) ? it.total ?? null : null;
       }
     }
     for (const [subjectId, s] of Object.entries(subjects)) {

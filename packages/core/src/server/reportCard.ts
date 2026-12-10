@@ -34,6 +34,14 @@ interface SubjectScoreRow {
   teacherRemark: string | null;
 }
 
+function hasEnteredMarks(scores: unknown): boolean {
+  if (!scores || typeof scores !== "object" || Array.isArray(scores)) return false;
+  return Object.values(scores as Record<string, unknown>).some((value) =>
+    (typeof value === "number" && Number.isFinite(value)) ||
+    (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))),
+  );
+}
+
 function formativePrincipalComment(input: {
   name: string;
   grade: string;
@@ -316,30 +324,31 @@ export async function collateReportCards(opts: CollateOptions) {
 
     for (const student of students) {
       const scoreRow = byStudent.get(student.id);
-      // A listed subject without any score entry is still unmarked; it must
-      // not contribute a zero to the student's average or class position.
-      if (!scoreRow) continue;
+      // Autosave creates an empty SubjectScore row even when every component
+      // is blank. Only a numeric component entry (including an intentional
+      // zero) makes this subject count toward averages or positions.
+      if (!scoreRow || !hasEnteredMarks(scoreRow.scores)) continue;
       const total = scoreRow.total;
       subjectStudents[key].push(total);
       studentTotals[student.id] = (studentTotals[student.id] ?? 0) + total;
       studentCount[student.id] = (studentCount[student.id] ?? 0) + 1;
     }
   }
-  const classAverageBySubject: Record<string, number> = {};
+  const classAverageBySubject: Record<string, number | null> = {};
   // Highest-first copy of each subject's totals — a subject position is the
   // score's place in this list (ties share a place), not its index in the
   // class-register order subjectStudents is built in.
   const rankedBySubject: Record<string, number[]> = {};
   for (const [key, totals] of Object.entries(subjectStudents)) {
-    classAverageBySubject[key] = totals.length ? Math.round((totals.reduce((a: number, b: number) => a + b, 0) / totals.length) * 100) / 100 : 0;
+    classAverageBySubject[key] = totals.length ? Math.round((totals.reduce((a: number, b: number) => a + b, 0) / totals.length) * 100) / 100 : null;
     rankedBySubject[key] = [...totals].sort((a: number, b: number) => b - a);
   }
 
   const allAverages = students.map((s: StudentRow) => {
     const total = studentTotals[s.id];
     const count = studentCount[s.id];
-    return count ? (total ?? 0) / count : 0;
-  });
+    return count ? (total ?? 0) / count : null;
+  }).filter((average): average is number => average !== null);
   const ranked = [...allAverages].sort((a: number, b: number) => b - a);
 
   const shouldPublish = (studentId: string) => {
@@ -363,19 +372,19 @@ export async function collateReportCards(opts: CollateOptions) {
   const reportCards = await mapWithConcurrency(students, WRITE_CONCURRENCY, async (student: StudentRow) => {
     const total = studentTotals[student.id];
     const count = studentCount[student.id];
-    const average = count ? (total ?? 0) / count : 0;
-    const overallPosition = ranked.indexOf(average) + 1;
+    const average = count ? (total ?? 0) / count : null;
+    const overallPosition = average === null ? null : ranked.indexOf(average) + 1;
     const willPublish = shouldPublish(student.id);
     const schoolFee = schoolFeeLedger.get(student.id);
     const nextTermFees = nextTermFeesByStudent.get(student.id);
     const existing = existingByStudent.get(student.id);
     const studentName = `${student.user.firstName} ${student.user.lastName}`.trim();
-    const studentAverage = Math.round(average * 100) / 100;
-    const gradeBand = scale.find((band) => studentAverage >= band.min && studentAverage <= band.max);
+    const studentAverage = average === null ? null : Math.round(average * 100) / 100;
+    const gradeBand = studentAverage === null ? undefined : scale.find((band) => studentAverage >= band.min && studentAverage <= band.max);
     const gradeRemark = gradeBand?.remark ?? "";
     const commonData = {
-      total: Math.round(studentTotals[student.id] ?? 0),
-      average: Math.round(average * 100) / 100,
+      total: count ? Math.round(studentTotals[student.id] ?? 0) : null,
+      average: studentAverage,
       position: overallPosition,
       classSize: students.length,
       subjectCount: count ?? 0,
@@ -431,15 +440,16 @@ export async function collateReportCards(opts: CollateOptions) {
   );
   await mapWithConcurrency(itemJobs, WRITE_CONCURRENCY, async ({ student, reportCard, subjectKey, info }: ItemJob) => {
     const row = subjectScoreRows[subjectKey]?.get(student.id);
-    const ca = row?.ca ?? 0;
-    const exam = row?.exam ?? 0;
-    const score = row?.total ?? 0;
-    const subjPosition = (rankedBySubject[subjectKey] ?? []).indexOf(score) + 1;
-    const { grade, remark } = computeGrade(score, scale);
+    const entered = Boolean(row && hasEnteredMarks(row.scores));
+    const ca = entered ? row!.ca : null;
+    const exam = entered ? row!.exam : null;
+    const score = entered ? row!.total : null;
+    const subjPosition = entered ? (rankedBySubject[subjectKey] ?? []).indexOf(row!.total) + 1 : null;
+    const { grade, remark } = entered ? computeGrade(row!.total, scale) : { grade: null, remark: null };
     const itemData = {
       ca,
       exam,
-      total: Math.round(score),
+      total: score === null ? null : Math.round(score),
       grade,
       remark,
       teacherRemark: row?.teacherRemark ?? null,

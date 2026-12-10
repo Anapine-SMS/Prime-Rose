@@ -198,6 +198,14 @@ const mean = (values: Array<number | null | undefined>): number | null => {
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 };
 
+function hasEnteredScore(item: ReportCardPdfItem): boolean {
+  if (item.componentScores !== null && item.componentScores !== undefined) {
+    return Object.values(item.componentScores).some((score) => typeof score === "number" && Number.isFinite(score));
+  }
+  // Compatibility for older cards without component snapshots.
+  return [item.ca, item.exam, item.total].some((score) => typeof score === "number" && score !== 0);
+}
+
 // Grade for a (possibly fractional) score from the school's own scale: the
 // best band whose minimum the score reaches. Works for any band layout,
 // including gaps like 74 -> 75 where a score of 74.5 must still land in B2.
@@ -384,14 +392,20 @@ function buildSheetHtml(
     const subjectId = item.subject.id ?? item.subjectId ?? "";
     const extra = card.sheet?.subjects[subjectId];
     const terms: Record<number, number | null> = {};
-    for (const t of shownTerms) terms[t] = t === termNumber ? item.total : extra?.terms[t] ?? null;
+    for (const t of shownTerms) {
+      terms[t] = t === termNumber
+        ? hasEnteredScore(item) ? item.total : null
+        : extra?.terms[t] ?? null;
+    }
     const cumulative = mean(shownTerms.map((t) => terms[t]));
     return { item, extra, terms, cumulative };
   });
 
-  const termAverage = card.average ?? mean(items.map((i) => i.total));
+  // Recompute from scored subjects rather than trusting a saved aggregate:
+  // blank autosaved rows can exist with zero totals but are not exam scores.
+  const termAverage = mean(rows.map((row) => row.terms[termNumber]));
   const cumulativeAverage = mean(rows.map((r) => r.cumulative));
-  const termBarValues = shownTerms.map((t) => (t === termNumber ? termAverage : card.sheet?.termAverages[t] ?? mean(rows.map((r) => r.terms[t]))));
+  const termBarValues = shownTerms.map((t) => mean(rows.map((r) => r.terms[t])));
 
   // Row height scales down for long subject lists so the sheet stays on one page.
   const n = Math.max(items.length, 1);
