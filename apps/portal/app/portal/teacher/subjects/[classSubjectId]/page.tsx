@@ -57,7 +57,14 @@ export default function TeacherSubjectScorePage() {
     setError(null);
     setSheet(null);
     try {
-      const next = await api<ScoreSheet>("results/entrySheet?view=teaching", { method: "POST", body: { classSubjectId, termId: selectedTerm } });
+      const response = await api<ScoreSheet>("results/entrySheet?view=teaching", { method: "POST", body: { classSubjectId, termId: selectedTerm } });
+      const next = {
+        ...response,
+        rows: [...response.rows].sort((a, b) =>
+          a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+          (a.admissionNumber ?? "").localeCompare(b.admissionNumber ?? "", undefined, { numeric: true, sensitivity: "base" }),
+        ),
+      };
       setSheet(next);
       setTermId(next.termId);
       lastSaved.current = next;
