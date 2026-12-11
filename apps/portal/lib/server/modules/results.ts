@@ -183,7 +183,7 @@ export async function attachSheetExtras<T extends { studentId: string; termId: s
   async function exactItem(item: { componentScores: unknown; ca: number | null; exam: number | null; total: number | null }, classGroupId: string | null) {
     const card = classGroupFor.get(classGroupId);
     if (!card) return { ca: item.ca, exam: item.exam, total: item.total };
-    let section = sectionByClass.get(classGroupId!);
+    const section = sectionByClass.get(classGroupId!);
     if (!section) return { ca: item.ca, exam: item.exam, total: item.total };
     let config = configCache.get(section);
     if (!config) { config = await getResultConfig(schoolId, section); configCache.set(section, config); }
