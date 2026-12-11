@@ -371,7 +371,8 @@ export const resultsModule: Module = {
     can(ctx, "results:view");
     const schoolId = ctx.session.user.schoolId;
     const role = ctx.session.user.role;
-    const section = ctx.session.user.teacher ? undefined : await resolveSection(ctx);
+    const teachingView = ctx.query.get("view") === "teaching";
+    const section = await resolveSection(ctx);
     const config = await getResultConfig(schoolId, section);
     const gpaOf = await gpaCalculator(schoolId, section);
     // The grading scale's bands double as the printed report card's "Keys
@@ -379,7 +380,7 @@ export const resultsModule: Module = {
     const gradingScale = await getDefaultGradingScale(schoolId, section);
 
     // Entry grid for teachers: return class subjects with class students
-    if (role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && ctx.session.user.teacher)) {
+    if (role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && ctx.session.user.teacher && teachingView)) {
       const teacher = ctx.session.user.teacher!;
       const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher.id);
       const isHeadTeacher = /head\s*teacher|head\s*of\s*school|principal/i.test(teacher.designation ?? "");
@@ -432,7 +433,7 @@ export const resultsModule: Module = {
         isFormTeacher: rc.classGroup?.formTeacherId === teacher.id,
         gpa: gpaOf(rc.items),
       }))), signatories);
-      return { role, isTeachingUser: true, classSubjects, terms, config, submissions, activeTermId: activeTerm?.id, school, reportCardConfig, gradingScale, reportCards, isClassTeacher: formClasses.length > 0, isHeadTeacher };
+      return { role: role === "TEACHER" ? role : "TEACHER", accountRole: role, isTeachingUser: true, classSubjects, terms, config, submissions, activeTermId: activeTerm?.id, school, reportCardConfig, gradingScale, reportCards, isClassTeacher: formClasses.length > 0, isHeadTeacher };
     }
 
     if (role === "STUDENT" || role === "PARENT") {
@@ -564,7 +565,8 @@ export const resultsModule: Module = {
     }
     const signatories = await resolveSignatories(ctx.session.user.schoolId, [rc.classGroupId]);
     const sheet = (await attachSheetExtras(ctx.session.user.schoolId, [rc]))[0]?.sheet ?? null;
-    if (role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && ctx.session.user.teacher)) {
+    const teachingContext = role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && Boolean(ctx.session.user.teacher) && ctx.query.get("view") === "teaching");
+    if (teachingContext) {
       const teacherId = ctx.session.user.teacher?.id;
       if (!teacherId) throw new Error("Teacher profile not found");
       const isClassTeacher = rc.classGroup?.formTeacherId === teacherId;
@@ -627,12 +629,13 @@ export const resultsModule: Module = {
       const card = await prisma.reportCard.findFirst({ where: { id: ctx.id, schoolId: ctx.session.user.schoolId } });
       if (!card) throw new Error("Report card not found");
       const role = ctx.session.user.role;
-      if ((role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && ctx.session.user.teacher)) && card.teacherSubmittedAt) {
+      const teachingContext = role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && Boolean(ctx.session.user.teacher) && ctx.query.get("view") === "teaching");
+      if (teachingContext && card.teacherSubmittedAt) {
         throw Object.assign(new Error("This result has been submitted and is locked. Ask the admin to return it for correction."), { status: 409 });
       }
       let isClassTeacher = false;
       let isHeadTeacher = false;
-      if (role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && ctx.session.user.teacher)) {
+      if (teachingContext) {
         const teacherId = ctx.session.user.teacher?.id;
         if (!teacherId) throw new Error("Teacher profile not found");
         const [classGroup, teacher, cardGroup] = await Promise.all([
@@ -664,7 +667,7 @@ export const resultsModule: Module = {
       const coCurricular = ctx.body.coCurricular && typeof ctx.body.coCurricular === "object" ? ctx.body.coCurricular : undefined;
       const updated = await prisma.reportCard.update({
         where: { id: card.id },
-        data: role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && Boolean(ctx.session.user.teacher))
+        data: teachingContext
           ? {
               ...(isClassTeacher ? {
                 remark: str(ctx.body.remark),
@@ -693,7 +696,8 @@ export const resultsModule: Module = {
       const card = await prisma.reportCard.findFirst({ where: { id: ctx.id, schoolId: ctx.session.user.schoolId } });
       if (!card) throw new Error("Report card not found");
       const role = ctx.session.user.role;
-      if (role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && ctx.session.user.teacher)) {
+      const teachingContext = role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && Boolean(ctx.session.user.teacher) && ctx.query.get("view") === "teaching");
+      if (teachingContext) {
         if (card.isPublished) throw Object.assign(new Error("This report card is already published."), { status: 409 });
         if (card.teacherSubmittedAt) throw Object.assign(new Error("This result is already submitted and locked."), { status: 409 });
         const teacherId = ctx.session.user.teacher?.id;
@@ -738,7 +742,8 @@ export const resultsModule: Module = {
       // owner/admin who happens to also hold a Teacher profile (staff who
       // both administrate and teach) must still get full access here, not
       // be treated as if they were entering scores for their own subject.
-      const teacher = ctx.session.user.teacher;
+      const teachingContext = ctx.session.user.role === "TEACHER" || ((ctx.session.user.role === "ADMIN" || ctx.session.user.role === "OWNER") && Boolean(ctx.session.user.teacher) && ctx.query.get("view") === "teaching");
+      const teacher = teachingContext ? ctx.session.user.teacher : undefined;
       const classSubjectId = str(ctx.body.classSubjectId);
       const termId = str(ctx.body.termId);
       const rows = Array.isArray(ctx.body.rows) ? (ctx.body.rows as Array<{ studentId: string; scores?: Record<string, unknown>; teacherRemark?: unknown }>) : [];
@@ -764,7 +769,7 @@ export const resultsModule: Module = {
       // Admin-set, per-student block — teacher entry only (owner/admin keep
       // unrestricted override everywhere else in this handler, same as the
       // component-lock and results-window checks above).
-      const teacherMode = ctx.session.user.role === "TEACHER" || Boolean(teacher);
+      const teacherMode = teachingContext;
       const blockedIds = teacherMode ? new Set(roster.filter((s) => s.scoreEntryBlocked).map((s) => s.id)) : new Set<string>();
 
       const config = await getResultConfig(schoolId, classSubject.classGroup.level.section);
@@ -1020,8 +1025,10 @@ export const resultsModule: Module = {
       const schoolId = ctx.session.user.schoolId;
       const classSubjectId = str(ctx.body.classSubjectId);
       const termId = str(ctx.body.termId);
-      const teacher = ctx.session.user.teacher;
+      const teachingContext = ctx.session.user.role === "TEACHER" || ((ctx.session.user.role === "ADMIN" || ctx.session.user.role === "OWNER") && ctx.query.get("view") === "teaching");
+      const teacher = teachingContext ? ctx.session.user.teacher : undefined;
       if (!classSubjectId || !termId) throw new Error("classSubjectId and termId required");
+      if (teachingContext && !teacher) throw Object.assign(new Error("No teacher profile is assigned to this account."), { status: 403 });
       if (teacher) {
         const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher.id);
         const own = await prisma.classSubject.findFirst({ where: { id: classSubjectId, schoolId, teacherId: { in: teacherIds.length ? teacherIds : ["none"] } } });

@@ -97,7 +97,7 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
     setError(null);
     setMessage(null);
     try {
-      const res = await api<{ roster: RosterRow[] }>(`attendance/roster?classGroupId=${classGroupId}&date=${date}`, { method: "POST" });
+      const res = await api<{ roster: RosterRow[] }>(`attendance/roster?classGroupId=${classGroupId}&date=${date}${scope === "teacher" ? "&view=teaching" : ""}`, { method: "POST" });
       setRows(res.roster);
       setHasExistingRecords(res.roster.some((r) => r.status && r.status !== "UNMARKED"));
       const st: Record<string, MarkStatus> = {};
@@ -122,7 +122,7 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
       const entries = rows
         .filter((r) => statuses[r.studentId] !== undefined)
         .map((r) => ({ studentId: r.studentId, status: statuses[r.studentId] }));
-      const res = await api<{ count: number }>("attendance", { method: "POST", body: { date, classGroupId, entries } });
+      const res = await api<{ count: number }>(scope === "teacher" ? "attendance?view=teaching" : "attendance", { method: "POST", body: { date, classGroupId, entries } });
       setMessage(`Saved attendance for ${res.count} student(s) on ${date}.`);
       onSaved();
       loadRoster();
@@ -140,7 +140,7 @@ function MarkPanel({ scope, onSaved }: { scope: "admin" | "teacher"; onSaved: ()
     setMessage(null);
     setError(null);
     try {
-      const res = await api<{ count: number }>("attendance/clearDay", { method: "POST", body: { date, classGroupId } });
+      const res = await api<{ count: number }>(scope === "teacher" ? "attendance/clearDay?view=teaching" : "attendance/clearDay", { method: "POST", body: { date, classGroupId } });
       setMessage(`Cleared ${res.count} record(s) for ${date} — the class is back to unmarked.`);
       onSaved();
       loadRoster();

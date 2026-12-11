@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { PageHeader, Card, Badge, Table, Alert, Spinner, EmptyState, Button, Field, Select, Input, Textarea, Modal, ProgressBar, Icon } from "@duga/ui";
 import { api } from "@/lib/client/api";
 import { useSection } from "@/components/SectionContext";
@@ -195,6 +196,9 @@ function gradeBandColor(score: number | null | undefined, scale: ReportCardPdfGr
 }
 
 export default function ResultsPage() {
+  const pathname = usePathname();
+  const teachingView = pathname === "/portal/teacher/results" || pathname.startsWith("/portal/teacher/results/");
+  const resultsPath = teachingView ? "results?view=teaching" : "results";
   const [role, setRole] = useState<string>("");
   const [cards, setCards] = useState<ReportCard[]>([]);
   const [classSubjects, setClassSubjects] = useState<TeacherClassSubject[]>([]);
@@ -262,7 +266,7 @@ export default function ResultsPage() {
   const lastSavedSheet = useRef<EntrySheet | null>(null);
 
   async function persistScores(snapshot: EntrySheet, rows: Array<{ studentId: string; scores: EntryRow["scores"] }>, patch = false) {
-    const response = await api<{ progress: SubStatus; skipped: string[] }>("results/saveScores", {
+    const response = await api<{ progress: SubStatus; skipped: string[] }>(teachingView ? "results/saveScores?view=teaching" : "results/saveScores", {
       method: "POST", loading: false,
       body: { classSubjectId: snapshot.classSubject.id, termId: snapshot.termId, rows, patch },
     });
@@ -523,7 +527,7 @@ export default function ResultsPage() {
           feesPayableBy: detailsForm.feesPayableBy || undefined,
         }),
       };
-      await api(`results/${detailsTarget.id}/updateDetails`, { method: "POST", body });
+      await api(`${teachingView ? `results/${detailsTarget.id}/updateDetails?view=teaching` : `results/${detailsTarget.id}/updateDetails`}`, { method: "POST", body });
       setCards((old) => old.map((card) => (card.id === detailsTarget.id ? { ...card, ...body } : card)));
       setDetailsTarget(null);
     } catch (e) {
@@ -536,7 +540,7 @@ export default function ResultsPage() {
   async function submitCardToAdmin(rc: ReportCard) {
     setSubmittingCardId(rc.id);
     try {
-      const result = await api<{ teacherSubmittedAt?: string }>(`results/${rc.id}/submitToAdmin`, { method: "POST" });
+      const result = await api<{ teacherSubmittedAt?: string }>(`${teachingView ? `results/${rc.id}/submitToAdmin?view=teaching` : `results/${rc.id}/submitToAdmin`}`, { method: "POST" });
       const submittedAt = result.teacherSubmittedAt ?? new Date().toISOString();
       setCards((old) => old.map((card) => card.id === rc.id ? { ...card, teacherSubmittedAt: submittedAt } : card));
     } catch (e) {
@@ -639,7 +643,7 @@ export default function ResultsPage() {
       school?: ReportCardPdfSchool;
       reportCardConfig?: ReportCardPdfConfig;
       gradingScale?: ReportCardPdfGradeBand[];
-    }>("results")
+    }>(resultsPath)
       .then((d) => {
         const nextCards = d.reportCards ?? [];
         const nextClasses = d.classes ?? [];
@@ -666,7 +670,7 @@ export default function ResultsPage() {
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
-  }, [section]);
+  }, [section, resultsPath]);
 
   async function openSheet(csId: string, termIdOverride?: string) {
     const termId = termIdOverride ?? activeTermId;
@@ -798,7 +802,7 @@ export default function ResultsPage() {
         body: { section: section ?? "", caCap: draft.caCap, examCap: draft.examCap, components: draft.components.map((c, i) => ({ ...c, order: i })) },
       });
       setConfigOpen(false);
-      const d = await api<{ config: ResultConfig }>("results");
+      const d = await api<{ config: ResultConfig }>(resultsPath);
       setConfig(d.config);
       setRankMsg("Result contents updated.");
     } catch (e) {
@@ -862,7 +866,7 @@ export default function ResultsPage() {
 
   async function loadData() {
     try {
-      const d = await api<{ reportCards?: ReportCard[]; config?: ResultConfig; submissions?: Record<string, SubStatus> }>("results");
+      const d = await api<{ reportCards?: ReportCard[]; config?: ResultConfig; submissions?: Record<string, SubStatus> }>(resultsPath);
       setCards(d.reportCards ?? []);
       setConfig(d.config ?? null);
       setSubmissions(d.submissions ?? {});

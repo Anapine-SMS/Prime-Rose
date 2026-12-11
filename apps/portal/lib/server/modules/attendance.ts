@@ -83,18 +83,14 @@ async function assertCanBackdate(schoolId: string, role: string, dateObj: Date):
 // where they are the form teacher, or an owner/admin for any class in the
 // school (school-wide "admin attendance management" — including retroactive
 // correction of a date already taken by the class teacher).
-async function resolveMarkableClass(schoolId: string, classGroupId: string, role: string, teacherId?: string, teacherUserId?: string) {
+async function resolveMarkableClass(schoolId: string, classGroupId: string, role: string, teacherId?: string, teacherUserId?: string, teachingContext = false) {
   const classGroup = await prisma.classGroup.findFirst({
     where: { id: classGroupId, schoolId },
     include: { level: true, formTeacher: { select: { id: true, userId: true } } },
   });
   if (!classGroup) throw new Error("Class not found");
-  if ((role === "OWNER" || role === "ADMIN") && !teacherId) return classGroup;
-    if ((role === "TEACHER" || (teacherId && (role === "ADMIN" || role === "OWNER"))) && teacherUserId) {
-    const teacherIds = await teacherProfileIdsForUser(schoolId, teacherUserId, teacherId);
-    if (classGroup.formTeacher?.id && teacherIds.includes(classGroup.formTeacher.id) || classGroup.formTeacher?.userId === teacherUserId) return classGroup;
-  }
-  if ((role === "ADMIN" || role === "OWNER") && teacherId && teacherUserId) {
+  if ((role === "OWNER" || role === "ADMIN") && !teachingContext) return classGroup;
+  if ((role === "TEACHER" || (teachingContext && teacherId && (role === "ADMIN" || role === "OWNER"))) && teacherUserId) {
     const teacherIds = await teacherProfileIdsForUser(schoolId, teacherUserId, teacherId);
     if (classGroup.formTeacher?.id && teacherIds.includes(classGroup.formTeacher.id) || classGroup.formTeacher?.userId === teacherUserId) return classGroup;
   }
@@ -132,6 +128,7 @@ export const attendanceModule: Module = {
     if (classGroupId) where.classGroupId = classGroupId;
 
     // Role scoping
+    const teachingContext = role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && Boolean(ctx.session.user.teacher) && ctx.query.get("view") === "teaching");
     let childIds: string[] | undefined;
     let parentChildren: Array<{ id: string; name: string }> | undefined;
     let terms: Array<{ id: string; name: string; startDate: Date | null; endDate: Date | null }> | undefined;
@@ -152,7 +149,7 @@ export const attendanceModule: Module = {
         where.date = { gte: selectedTerm.startDate, lte: selectedTerm.endDate };
       }
     }
-    if (role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && ctx.session.user.teacher)) {
+    if (teachingContext) {
       const teacher = ctx.session.user.teacher;
       const teacherIds = await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher?.id);
       const formClasses = await prisma.classGroup.findMany({ where: { schoolId, formTeacherId: { in: [...teacherIds, ctx.session.user.id] } }, select: { id: true } });
@@ -162,7 +159,7 @@ export const attendanceModule: Module = {
 
     // Scope to the active school section (Primary/Secondary) when set.
     const section = await resolveSection(ctx);
-    if (section && role !== "TEACHER" && !ctx.session.user.teacher) where.classGroup = { is: { level: { section } } };
+    if (section && !teachingContext) where.classGroup = { is: { level: { section } } };
 
     const records = await prisma.studentAttendance.findMany({
       where,
@@ -196,7 +193,9 @@ export const attendanceModule: Module = {
   async create(ctx) {
     can(ctx, "attendance:take");
     const schoolId = ctx.session.user.schoolId;
-    const teacher = ctx.session.user.teacher;
+    const role = ctx.session.user.role;
+    const teachingContext = role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && Boolean(ctx.session.user.teacher) && ctx.query.get("view") === "teaching");
+    const teacher = teachingContext ? ctx.session.user.teacher : undefined;
     const date = str(ctx.body.date) ?? isoDay(new Date());
     const classGroupId = str(ctx.body.classGroupId);
     if (!classGroupId) throw new Error("classGroupId required");
@@ -205,11 +204,11 @@ export const attendanceModule: Module = {
 
     // Attendance is taken by the class teacher, or school-wide by an
     // owner/admin — including retroactively correcting a date already taken.
-    const role = ctx.session.user.role;
     if (!["TEACHER", "OWNER", "ADMIN"].includes(role)) throw new Error("Only class teachers or admins can take student attendance");
-    const classGroup = await resolveMarkableClass(schoolId, classGroupId, role, teacher?.id, ctx.session.user.id);
+    if (teachingContext && !teacher) throw Object.assign(new Error("No teacher profile is assigned to this account."), { status: 403 });
+    const classGroup = await resolveMarkableClass(schoolId, classGroupId, role, teacher?.id, ctx.session.user.id, teachingContext);
     const section = await resolveSection(ctx);
-    if (section && role !== "TEACHER" && classGroup.level.section !== section) throw new Error("You can only take attendance in your active section");
+    if (section && !teachingContext && classGroup.level.section !== section) throw new Error("You can only take attendance in your active section");
 
     const dateObj = parseAttendanceDate(date);
     await assertCanBackdate(schoolId, role, dateObj);
@@ -261,9 +260,11 @@ export const attendanceModule: Module = {
       // attendance-taking roster — including for a past date, to correct it.
       const role = ctx.session.user.role;
       if (!["TEACHER", "OWNER", "ADMIN"].includes(role)) throw new Error("Only class teachers or admins can take student attendance");
-      const classGroup = await resolveMarkableClass(schoolId, classGroupId, role, ctx.session.user.teacher?.id, ctx.session.user.id);
+      const teachingContext = role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && Boolean(ctx.session.user.teacher) && ctx.query.get("view") === "teaching");
+      if (teachingContext && !ctx.session.user.teacher) throw Object.assign(new Error("No teacher profile is assigned to this account."), { status: 403 });
+      const classGroup = await resolveMarkableClass(schoolId, classGroupId, role, ctx.session.user.teacher?.id, ctx.session.user.id, teachingContext);
       const section = await resolveSection(ctx);
-      if (section && role !== "TEACHER" && classGroup.level.section !== section) throw new Error("You can only take attendance in your active section");
+      if (section && !teachingContext && classGroup.level.section !== section) throw new Error("You can only take attendance in your active section");
       await assertCanBackdate(schoolId, role, dateObj);
 
       const students = await prisma.student.findMany({
@@ -304,7 +305,9 @@ export const attendanceModule: Module = {
       if (!classGroupId || !date) throw new Error("classGroupId and date required");
       const role = ctx.session.user.role;
       if (!["TEACHER", "OWNER", "ADMIN"].includes(role)) throw new Error("Only class teachers or admins can clear student attendance");
-      await resolveMarkableClass(schoolId, classGroupId, role, ctx.session.user.teacher?.id, ctx.session.user.id);
+      const teachingContext = role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && Boolean(ctx.session.user.teacher) && ctx.query.get("view") === "teaching");
+      if (teachingContext && !ctx.session.user.teacher) throw Object.assign(new Error("No teacher profile is assigned to this account."), { status: 403 });
+      await resolveMarkableClass(schoolId, classGroupId, role, ctx.session.user.teacher?.id, ctx.session.user.id, teachingContext);
       const dateObj = parseAttendanceDate(date);
       const result = await prisma.studentAttendance.deleteMany({ where: { schoolId, classGroupId, date: dateObj } });
       await logAudit({ schoolId, userId: ctx.session.user.id, action: "attendance.cleared", entityType: "StudentAttendance", meta: { classGroupId, date, count: result.count, actorRole: role } });
@@ -324,7 +327,7 @@ export const attendanceModule: Module = {
         const linked = await prisma.studentParent.findFirst({ where: { ...(await parentLinksWhere(ctx)), studentId } });
         if (!linked) throw new Error("You can only view attendance for your own children");
       }
-      if (role === "TEACHER" || ((role === "ADMIN" || role === "OWNER") && ctx.session.user.teacher)) {
+      if (role === "TEACHER") {
         const classGroup = student.currentClassGroupId ? await prisma.classGroup.findFirst({ where: { id: student.currentClassGroupId, formTeacherId: ctx.session.user.teacher!.id } }) : null;
         if (!classGroup) throw new Error("You can only view attendance for students in your class-teacher class");
       }

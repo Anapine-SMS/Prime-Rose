@@ -57,7 +57,7 @@ export default function TeacherSubjectScorePage() {
     setError(null);
     setSheet(null);
     try {
-      const next = await api<ScoreSheet>("results/entrySheet", { method: "POST", body: { classSubjectId, termId: selectedTerm } });
+      const next = await api<ScoreSheet>("results/entrySheet?view=teaching", { method: "POST", body: { classSubjectId, termId: selectedTerm } });
       setSheet(next);
       setTermId(next.termId);
       lastSaved.current = next;
@@ -72,7 +72,7 @@ export default function TeacherSubjectScorePage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    api<{ role: string; isTeachingUser?: boolean; terms?: TermOption[]; activeTermId?: string }>("results")
+    api<{ role: string; isTeachingUser?: boolean; terms?: TermOption[]; activeTermId?: string }>("results?view=teaching")
       .then((data) => {
         if (cancelled) return;
         const availableTerms = data.terms ?? [];
@@ -89,7 +89,7 @@ export default function TeacherSubjectScorePage() {
 
   const persist = useCallback((snapshot: ScoreSheet) => {
     const save = async () => {
-      await api("results/saveScores", {
+      await api("results/saveScores?view=teaching", {
         method: "POST",
         loading: false,
         body: {

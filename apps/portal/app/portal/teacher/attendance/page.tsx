@@ -69,7 +69,7 @@ export default function TeacherAttendancePage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await api<{ roster: RosterRow[] }>(`attendance/roster?classGroupId=${classGroupId}&date=${date}`, { method: "POST" });
+      const res = await api<{ roster: RosterRow[] }>(`attendance/roster?classGroupId=${classGroupId}&date=${date}&view=teaching`, { method: "POST" });
       setRows(res.roster);
       setHasExistingRecords(res.roster.some((r) => r.status && r.status !== "UNMARKED"));
       setConfirmedNoData(false);
@@ -94,7 +94,7 @@ export default function TeacherAttendancePage() {
       const entries = rows
         .filter((r) => statuses[r.studentId] !== undefined)
         .map((r) => ({ studentId: r.studentId, status: statuses[r.studentId] }));
-      const res = await api<{ count: number }>("attendance", { method: "POST", body: { date, classGroupId, entries } });
+      const res = await api<{ count: number }>("attendance?view=teaching", { method: "POST", body: { date, classGroupId, entries } });
       setMessage(`Saved attendance for ${res.count} student(s) on ${date}.`);
       loadRoster();
     } catch (e) {
@@ -111,7 +111,7 @@ export default function TeacherAttendancePage() {
     setMessage(null);
     setError(null);
     try {
-      const result = await api<{ count: number }>("attendance/clearDay", { method: "POST", body: { date, classGroupId } });
+      const result = await api<{ count: number }>("attendance/clearDay?view=teaching", { method: "POST", body: { date, classGroupId } });
       setMessage(`Cleared ${result.count} attendance record(s) for ${date}.`);
       await loadRoster();
     } catch (e) {

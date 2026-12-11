@@ -92,7 +92,7 @@ const STAFF_NAV: NavSection[] = [
       { href: "/portal/curriculum", label: "Curriculum", icon: "notes", perm: "learning:view" },
       { href: "/portal/textbooks", label: "Textbooks", icon: "notes", perm: "curriculum:manage", roles: ["OWNER", "ADMIN"] },
       { href: "/portal/attendance", label: "Attendance", icon: "attendance", perm: "attendance:view", feature: "attendance" },
-      { href: "/portal/results", label: "Results", icon: "results", perm: "results:view", feature: "results" },
+      { href: "/portal/results", label: "Results", icon: "results", perm: "results:view", feature: "results", roles: ["OWNER", "ADMIN"] },
       { href: "/portal/elearn", label: "E-Learning & Rewards", icon: "notes", perm: "elearn:view", feature: "elearn" },
       { href: "/portal/games", label: "Educational Games", icon: "quiz", perm: "games:play", feature: "games" },
     ],
@@ -689,7 +689,7 @@ export function PortalShell({ user, children }: { user: ShellUser; children: Rea
       ? { ...section, items: [
           { href: "/portal/teacher", label: "Teaching Overview", icon: "home" as const, perm: "learning:manage" as const, feature: "learning", roles: ["TEACHER", "ADMIN", "OWNER"] },
           { href: "/portal/teacher/subjects", label: "My Subjects", icon: "classes" as const, perm: "learning:manage" as const, feature: "learning", roles: ["TEACHER", "ADMIN", "OWNER"] },
-          { href: "/portal/results", label: "Results", icon: "results" as const, perm: "results:view" as const, feature: "results", roles: ["TEACHER", "ADMIN", "OWNER"] },
+          { href: "/portal/teacher/results", label: "Results", icon: "results" as const, perm: "results:view" as const, feature: "results", roles: ["TEACHER", "ADMIN", "OWNER"] },
           { href: "/portal/teacher/class", label: "My Class", icon: "students" as const, perm: "classes:view" as const, feature: "learning", roles: ["TEACHER", "ADMIN", "OWNER"], classTeacherOnly: true },
           { href: "/portal/teacher/notes", label: "Lesson Notes", icon: "notes" as const, perm: "learning:manage" as const, feature: "learning", subfeature: "learning:notes", roles: ["TEACHER", "ADMIN", "OWNER"] },
           { href: "/portal/teacher/assignments", label: "Assignments", icon: "assignment" as const, perm: "learning:manage" as const, feature: "learning", subfeature: "learning:assignments", roles: ["TEACHER", "ADMIN", "OWNER"] },
