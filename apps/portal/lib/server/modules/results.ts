@@ -414,7 +414,7 @@ export const resultsModule: Module = {
       const visibleClassGroupIds = [...new Set([...formClasses, ...headTeacherClasses].map((group) => group.id))];
       const classCards = visibleClassGroupIds.length
         ? await prisma.reportCard.findMany({
-            where: { schoolId, classGroupId: { in: visibleClassGroupIds } },
+            where: { schoolId, student: { is: { status: "ACTIVE" } }, classGroupId: { in: visibleClassGroupIds } },
             include: {
               term: { include: { session: true } },
               student: { select: { id: true, photoUrl: true, admissionNumber: true, gender: true, user: { select: { firstName: true, lastName: true } } } },
@@ -483,7 +483,7 @@ export const resultsModule: Module = {
     const activeTermId = (terms.find((t) => t.status === "ACTIVE") ?? terms[0])?.id;
     const [reportCards, classSubjects, classes] = await Promise.all([
       prisma.reportCard.findMany({
-        where: { schoolId, ...(section ? { classGroup: { level: { section } } } : {}) },
+        where: { schoolId, student: { is: { status: "ACTIVE" } }, ...(section ? { classGroup: { level: { section } } } : {}) },
         include: { term: { include: { session: true } }, student: { select: { id: true, photoUrl: true, admissionNumber: true, gender: true, user: { select: { firstName: true, lastName: true } } } }, classGroup: { include: { level: true } }, items: { include: { subject: true }, orderBy: { position: "asc" } } },
         orderBy: { createdAt: "desc" },
         take: 500,
