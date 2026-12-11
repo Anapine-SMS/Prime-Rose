@@ -301,14 +301,14 @@ export const teacherModule: Module = {
         .map(([csId, e]) => ({
           name: nameById.get(csId) ?? "",
           teacherName: e.teacherName,
-          value: e.count === 0 ? 0 : Math.round(e.total / e.count),
+          value: e.count === 0 ? 0 : Math.round((e.total / e.count) * 100) / 100,
           passRate: e.count === 0 ? 0 : Math.round((e.pass / e.count) * 100),
           count: e.count,
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
       const scoredSubjects = subjects.filter((subject) => subject.count > 0);
       const classAverage = scoredSubjects.length
-        ? Math.round(scoredSubjects.reduce((sum, subject) => sum + subject.value * subject.count, 0) / scoredSubjects.reduce((sum, subject) => sum + subject.count, 0))
+        ? Math.round((scoredSubjects.reduce((sum, subject) => sum + subject.value * subject.count, 0) / scoredSubjects.reduce((sum, subject) => sum + subject.count, 0)) * 100) / 100
         : null;
 
       const lastAttendance = attendance[attendance.length - 1];

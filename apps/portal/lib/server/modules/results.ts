@@ -82,10 +82,56 @@ function reportItemWasScored(item: { componentScores: unknown; total: number | n
   return item.total !== null && item.total !== 0;
 }
 
-function averageFromReportItems(items: Array<{ componentScores: unknown; total: number | null }> | null | undefined): number | null {
+function exactReportItemTotals(
+  item: { componentScores: unknown; ca: number | null; exam: number | null; total: number | null },
+  config: { caCap: number; examCap: number; components: Array<{ name: string; category: "CA" | "EXAM"; max: number }> },
+) {
+  if (!item.componentScores || typeof item.componentScores !== "object" || Array.isArray(item.componentScores)) {
+    return { ca: item.ca, exam: item.exam, total: item.total };
+  }
+  const scores = item.componentScores as Record<string, unknown>;
+  if (!hasNumericScoreComponents(scores)) return { ca: item.ca, exam: item.exam, total: item.total };
+  const values: Record<string, number> = {};
+  for (const component of config.components) {
+    const value = scores[component.name];
+    const score = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+    if (!Number.isFinite(score)) continue;
+    values[component.name] = Math.max(0, Math.min(score, component.max));
+  }
+  const totals = computeScoreTotals(config as never, values);
+  return totals;
+}
+
+function scoredReportItemTotal(item: { componentScores: unknown; total: number | null }): number | null {
+  if (item.total === null || !reportItemWasScored(item)) return null;
+  // If this card predates decimal columns, rebuild the total from its exact
+  // component snapshot. Respect CA/Exam ceilings with the card's config at
+  // callers that have it; absent that config, the recorded total is safest.
+  return item.total;
+}
+
+function averageFromReportItems(items: Array<{ componentScores: unknown; ca: number | null; exam: number | null; total: number | null }> | null | undefined, config?: { caCap: number; examCap: number; components: Array<{ name: string; category: "CA" | "EXAM"; max: number }> }): number | null {
   const scored = items?.filter(reportItemWasScored) ?? [];
   if (!scored.length) return null;
-  return Math.round((scored.reduce((sum, item) => sum + (item.total ?? 0), 0) / scored.length) * 100) / 100;
+  return Math.round((scored.reduce((sum, item) => sum + (config ? exactReportItemTotals(item, config).total ?? 0 : scoredReportItemTotal(item) ?? 0), 0) / scored.length) * 100) / 100;
+}
+
+async function exactAveragesForCards<T extends { id: string; classGroupId: string | null; items: Array<{ componentScores: unknown; ca: number | null; exam: number | null; total: number | null }> }>(schoolId: string, cards: T[]) {
+  const cache = new Map<string, Awaited<ReturnType<typeof getResultConfig>>>();
+  const result = new Map<string, number | null>();
+  for (const card of cards) {
+    let config: Awaited<ReturnType<typeof getResultConfig>> | undefined;
+    if (card.classGroupId) {
+      const group = await prisma.classGroup.findFirst({ where: { id: card.classGroupId }, select: { level: { select: { section: true } } } });
+      const section = group?.level.section;
+      if (section) {
+        config = cache.get(section);
+        if (!config) { config = await getResultConfig(schoolId, section); cache.set(section, config); }
+      }
+    }
+    result.set(card.id, averageFromReportItems(card.items, config));
+  }
+  return result;
 }
 
 export async function attachSheetExtras<T extends { studentId: string; termId: string; sessionId?: string | null; classGroupId?: string | null }>(
@@ -118,13 +164,13 @@ export async function attachSheetExtras<T extends { studentId: string; termId: s
     classTermPairs.length
       ? prisma.reportCardItem.findMany({
           where: { reportCard: { schoolId, OR: classTermPairs } },
-          select: { subjectId: true, total: true, componentScores: true, reportCard: { select: { classGroupId: true, termId: true } } },
+          select: { subjectId: true, ca: true, exam: true, total: true, componentScores: true, reportCard: { select: { classGroupId: true, termId: true } } },
         })
       : Promise.resolve([]),
     studentSessionPairs.length
       ? prisma.reportCard.findMany({
           where: { schoolId, OR: studentSessionPairs },
-          select: { studentId: true, sessionId: true, average: true, term: { select: { termNumber: true } }, items: { select: { subjectId: true, total: true, componentScores: true } } },
+          select: { studentId: true, sessionId: true, average: true, term: { select: { termNumber: true } }, items: { select: { subjectId: true, ca: true, exam: true, total: true, componentScores: true } } },
         })
       : Promise.resolve([]),
     sessionIds.length
@@ -132,20 +178,34 @@ export async function attachSheetExtras<T extends { studentId: string; termId: s
       : Promise.resolve([]),
   ]);
 
+  const classGroupFor = new Map(cards.map((card) => [card.classGroupId, card]));
+  const configCache = new Map<string, Awaited<ReturnType<typeof getResultConfig>>>();
+  async function exactItem(item: { componentScores: unknown; ca: number | null; exam: number | null; total: number | null }, classGroupId: string | null) {
+    const card = classGroupFor.get(classGroupId);
+    if (!card) return { ca: item.ca, exam: item.exam, total: item.total };
+    let section = sectionByClass.get(classGroupId!);
+    if (!section) return { ca: item.ca, exam: item.exam, total: item.total };
+    let config = configCache.get(section);
+    if (!config) { config = await getResultConfig(schoolId, section); configCache.set(section, config); }
+    return exactReportItemTotals(item, config);
+  }
+
   // Highest / lowest total per (class, term, subject).
   const bounds = new Map<string, { high: number; low: number }>();
   for (const it of classItems) {
     if (it.total === null || !reportItemWasScored(it)) continue;
+    const exact = await exactItem(it, it.reportCard.classGroupId);
+    if (exact.total === null) continue;
     const key = `${it.reportCard.classGroupId}|${it.reportCard.termId}|${it.subjectId}`;
     const b = bounds.get(key);
-    if (!b) bounds.set(key, { high: it.total, low: it.total });
+    if (!b) bounds.set(key, { high: exact.total, low: exact.total });
     else {
-      b.high = Math.max(b.high, it.total);
-      b.low = Math.min(b.low, it.total);
+      b.high = Math.max(b.high, exact.total);
+      b.low = Math.min(b.low, exact.total);
     }
   }
 
-  return cards.map((card) => {
+  return Promise.all(cards.map(async (card) => {
     const term = termById.get(card.termId);
     const termNumber = term?.termNumber ?? 1;
     const sessionId = sessionOf(card);
@@ -155,11 +215,11 @@ export async function attachSheetExtras<T extends { studentId: string; termId: s
     for (const h of earlier) {
       const scoredItems = h.items.filter(reportItemWasScored);
       termAverages[h.term.termNumber] = scoredItems.length
-        ? scoredItems.reduce((sum, item) => sum + (item.total ?? 0), 0) / scoredItems.length
+        ? (await Promise.all(scoredItems.map(async (item) => exactItem(item, card.classGroupId ?? null)))).reduce((sum, item) => sum + (item.total ?? 0), 0) / scoredItems.length
         : null;
       for (const it of h.items) {
         const s = (subjects[it.subjectId] ??= { high: null, low: null, terms: {} });
-        s.terms[h.term.termNumber] = reportItemWasScored(it) ? it.total ?? null : null;
+        s.terms[h.term.termNumber] = reportItemWasScored(it) ? (await exactItem(it, card.classGroupId ?? null)).total : null;
       }
     }
     for (const [subjectId, s] of Object.entries(subjects)) {
@@ -183,7 +243,7 @@ export async function attachSheetExtras<T extends { studentId: string; termId: s
         subjects,
       },
     };
-  });
+  }));
 }
 
 // Resolves the class teacher and the teacher explicitly assigned the
@@ -365,9 +425,10 @@ export const resultsModule: Module = {
           })
         : [];
       const signatories = await resolveSignatories(schoolId, classCards.map((rc) => rc.classGroupId));
+      const exactAverages = await exactAveragesForCards(schoolId, classCards);
       const reportCards = applySignatories(await attachSheetExtras(schoolId, classCards.map((rc) => ({
         ...rc,
-        average: averageFromReportItems(rc.items),
+        average: exactAverages.get(rc.id) ?? null,
         isFormTeacher: rc.classGroup?.formTeacherId === teacher.id,
         gpa: gpaOf(rc.items),
       }))), signatories);
@@ -397,7 +458,7 @@ export const resultsModule: Module = {
         const items = access.allowed ? await prisma.reportCardItem.findMany({ where: { reportCardId: rc.id }, include: { subject: true }, orderBy: { position: "asc" } }) : null;
         gated.push({
           ...rc,
-          average: access.allowed ? averageFromReportItems(items) : null,
+        average: access.allowed ? averageFromReportItems(items, config) : null,
           access: access.allowed ? "granted" : "locked",
           gatedReason: access.reason,
           gpa: gpaOf(items),
@@ -405,10 +466,11 @@ export const resultsModule: Module = {
         });
       }
       const { school, reportCardConfig } = await schoolAndReportCardConfig(schoolId, section);
+      const exactAverages = await exactAveragesForCards(schoolId, gated as Array<typeof gated[number] & { id: string; classGroupId: string | null; items: NonNullable<typeof gated[number]["items"]> }>);
       const signatories = await resolveSignatories(schoolId, gated.map((rc) => rc.classGroupId));
       // Earlier-term totals are only revealed alongside an unlocked card.
       const withSheet = (await attachSheetExtras(schoolId, gated)).map((rc) => (rc.access === "granted" ? rc : { ...rc, sheet: null }));
-      return { role, reportCards: applySignatories(withSheet, signatories), school, reportCardConfig, config, gradingScale };
+      return { role, reportCards: applySignatories(withSheet.map((rc) => ({ ...rc, average: exactAverages.get(rc.id) ?? rc.average })), signatories), school, reportCardConfig, config, gradingScale };
     }
 
     // Admin / owner: only return the active section when one is selected.
@@ -443,11 +505,12 @@ export const resultsModule: Module = {
     // overview builds its rows from this array client-side, so without it
     // that whole card silently never rendered, no matter how many subjects
     // teachers had submitted.
+    const exactAverages = await exactAveragesForCards(schoolId, reportCards);
     return {
       role,
       reportCards: applySignatories(await attachSheetExtras(schoolId, reportCards.map((rc) => ({
         ...rc,
-        average: averageFromReportItems(rc.items),
+        average: exactAverages.get(rc.id) ?? null,
         gpa: gpaOf(rc.items),
       }))), signatories),
       classSubjects,
@@ -680,6 +743,11 @@ export const resultsModule: Module = {
       const termId = str(ctx.body.termId);
       const rows = Array.isArray(ctx.body.rows) ? (ctx.body.rows as Array<{ studentId: string; scores?: Record<string, unknown>; teacherRemark?: unknown }>) : [];
       if (!classSubjectId || rows.length === 0 || !termId) throw new Error("classSubjectId, termId and rows required");
+      if (rows.some((row) => row.scores && Object.values(row.scores).some((value) => {
+        if (value === null || value === "") return false;
+        const score = typeof value === "number" ? value : Number(value);
+        return !Number.isFinite(score) || score < 0;
+      }))) throw new Error("Scores must be valid non-negative numbers");
 
       const teacherIds = teacher ? await teacherProfileIdsForUser(schoolId, ctx.session.user.id, teacher.id) : [];
       const classSubject = await prisma.classSubject.findFirst({
@@ -739,7 +807,9 @@ export const resultsModule: Module = {
             if (!compNames.has(key) || locked.has(key)) continue;
             const score = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
             if (!Number.isFinite(score)) continue;
-            const max = config.components.find((component) => component.name === key)?.max ?? score;
+            const component = config.components.find((candidate) => candidate.name === key);
+            if (!component) continue;
+            const max = component.max;
             scores[key] = Math.max(0, Math.min(score, max));
           }
           const teacherRemark = /secondary|jss|sss|senior|junior sec/i.test(classSubject.classGroup.level.section) && typeof r.teacherRemark === "string"

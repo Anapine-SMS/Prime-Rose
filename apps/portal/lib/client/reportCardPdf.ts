@@ -425,6 +425,16 @@ function buildSheetHtml(
     return { item, extra, terms, cumulative };
   });
 
+  // Current report rows were reconstructed from exact component scores;
+  // derive the row's grade and remark from that same fractional total.
+  for (const row of rows) {
+    if (hasEnteredScore(row.item)) {
+      const band = gradeBandOf(row.item.total, bands);
+      row.item.grade = band?.grade ?? row.item.grade;
+      row.item.remark = band?.remark ?? row.item.remark;
+    }
+  }
+
   // Recompute from scored subjects rather than trusting a saved aggregate:
   // blank autosaved rows can exist with zero totals but are not exam scores.
   const termAverage = mean(rows.map((row) => row.terms[termNumber]));

@@ -218,6 +218,7 @@ export async function collateReportCards(opts: CollateOptions) {
     where: { classGroupId },
     include: { subject: true },
   });
+  const resultConfig = await getResultConfig(schoolId, classGroup.level.section);
 
   const students = await prisma.student.findMany({
     where: { schoolId, currentClassGroupId: classGroupId, status: "ACTIVE" },
@@ -328,7 +329,14 @@ export async function collateReportCards(opts: CollateOptions) {
       // is blank. Only a numeric component entry (including an intentional
       // zero) makes this subject count toward averages or positions.
       if (!scoreRow || !hasEnteredMarks(scoreRow.scores)) continue;
-      const total = scoreRow.total;
+      const scoreMap = scoreRow.scores && typeof scoreRow.scores === "object" && !Array.isArray(scoreRow.scores)
+        ? scoreRow.scores as Record<string, number>
+        : {};
+      const calculated = computeScoreTotals(resultConfig, scoreMap);
+      scoreRow.ca = calculated.ca;
+      scoreRow.exam = calculated.exam;
+      scoreRow.total = calculated.total;
+      const total = calculated.total;
       subjectStudents[key].push(total);
       studentTotals[student.id] = (studentTotals[student.id] ?? 0) + total;
       studentCount[student.id] = (studentCount[student.id] ?? 0) + 1;
@@ -373,7 +381,7 @@ export async function collateReportCards(opts: CollateOptions) {
     const total = studentTotals[student.id];
     const count = studentCount[student.id];
     const average = count ? (total ?? 0) / count : null;
-    const overallPosition = average === null ? null : ranked.indexOf(average) + 1;
+    const overallPosition = average === null ? null : ranked.findIndex((value) => value <= average + 1e-9) + 1;
     const willPublish = shouldPublish(student.id);
     const schoolFee = schoolFeeLedger.get(student.id);
     const nextTermFees = nextTermFeesByStudent.get(student.id);
