@@ -52,7 +52,9 @@ export default function ProfilePage() {
         setLastName(j.user.lastName ?? "");
         setPhone(j.user.phone ?? "");
         setAvatarUrl(j.user.avatarUrl ?? "");
-        setSignatureUrl(j.user.role === "TEACHER" ? j.user.teacherSignatureUrl ?? "" : j.user.adminSignatureUrl ?? "");
+        setSignatureUrl(j.user.role === "TEACHER"
+          ? j.user.teacherSignatureUrl ?? ""
+          : j.user.adminSignatureUrl ?? j.user.teacherSignatureUrl ?? "");
       })
       .catch((e) => setError(e.message));
   }, []);

@@ -261,7 +261,7 @@ async function resolveSignatories(
     prisma.teacher.findMany({
       where: { schoolId, OR: [{ designation: ciContains("head teacher") }, { designation: ciContains("head of school") }, { designation: ciContains("principal") }] },
       orderBy: { createdAt: "asc" },
-      select: { designation: true, sections: true, signatureUrl: true, user: { select: { id: true, firstName: true, lastName: true } } },
+      select: { designation: true, sections: true, signatureUrl: true, user: { select: { id: true, firstName: true, lastName: true, admin: { select: { designation: true, sections: true, signatureUrl: true } } } } },
     }),
     prisma.admin.findMany({
       where: { schoolId, OR: [{ designation: ciContains("head teacher") }, { designation: ciContains("head of school") }, { designation: ciContains("principal") }] },
@@ -271,23 +271,48 @@ async function resolveSignatories(
     uniqueIds.length
       ? prisma.classGroup.findMany({
           where: { id: { in: uniqueIds } },
-          select: { id: true, level: { select: { section: true } }, formTeacher: { select: { signatureUrl: true, user: { select: { firstName: true, lastName: true } } } } },
+          select: {
+            id: true,
+            level: { select: { section: true } },
+            formTeacher: {
+              select: {
+                signatureUrl: true,
+                user: {
+                  select: {
+                    firstName: true,
+                    lastName: true,
+                    admin: { select: { signatureUrl: true } },
+                  },
+                },
+              },
+            },
+          },
         })
       : Promise.resolve([]),
   ]);
   // A designated head may also have both Admin and Teacher profiles. Merge
   // them by user so the teacher-side signature wins when present, while
   // retaining the Admin profile as a fallback.
-  type HeadCandidate = { designation: string | null; sections: unknown; signatureUrl: string | null; user: { id: string; firstName: string; lastName: string } };
+  type HeadCandidate = {
+    designation: string | null;
+    sections: unknown;
+    signatureUrl: string | null;
+    user: {
+      id: string;
+      firstName: string;
+      lastName: string;
+      admin?: { designation: string | null; sections: unknown; signatureUrl: string | null } | null;
+    };
+  };
   const headTeacherByUser = new Map<string, HeadCandidate>();
   for (const candidate of adminCandidates) headTeacherByUser.set(candidate.user.id, candidate);
   for (const candidate of teacherCandidates) {
     const adminCandidate = headTeacherByUser.get(candidate.user.id);
     headTeacherByUser.set(candidate.user.id, {
       ...candidate,
-      designation: candidate.designation || adminCandidate?.designation || null,
-      sections: Array.isArray(candidate.sections) && candidate.sections.length ? candidate.sections : adminCandidate?.sections,
-      signatureUrl: candidate.signatureUrl || adminCandidate?.signatureUrl || null,
+      designation: candidate.designation || adminCandidate?.designation || candidate.user.admin?.designation || null,
+      sections: Array.isArray(candidate.sections) && candidate.sections.length ? candidate.sections : adminCandidate?.sections ?? candidate.user.admin?.sections,
+      signatureUrl: candidate.signatureUrl || adminCandidate?.signatureUrl || candidate.user.admin?.signatureUrl || null,
     });
   }
   const headTeacherCandidates = [...headTeacherByUser.values()];
@@ -295,7 +320,10 @@ async function resolveSignatories(
   const formTeachersByClassGroup = new Map<string, { name: string; signatureUrl: string | null }>();
   for (const cg of classGroups) {
     if (cg.formTeacher) {
-      formTeachersByClassGroup.set(cg.id, { name: `${cg.formTeacher.user.firstName} ${cg.formTeacher.user.lastName}`, signatureUrl: cg.formTeacher.signatureUrl });
+      formTeachersByClassGroup.set(cg.id, {
+        name: `${cg.formTeacher.user.firstName} ${cg.formTeacher.user.lastName}`,
+        signatureUrl: cg.formTeacher.signatureUrl || cg.formTeacher.user.admin?.signatureUrl || null,
+      });
     }
     const section = cg.level.section.trim().toLowerCase();
     const matchesSection = headTeacherCandidates.filter((candidate) => Array.isArray(candidate.sections) && candidate.sections.some((item) => typeof item === "string" && item.trim().toLowerCase() === section));

@@ -39,6 +39,13 @@ export const profileModule: Module = {
         update: adminData,
         create: { userId: ctx.session.user.id, schoolId: ctx.session.user.schoolId, ...adminData },
       });
+      // An admin may also be assigned as a teacher. Keep the same personal
+      // signature on both role profiles so it appears as the class-teacher
+      // signatory as well as the Principal / Head of School signatory.
+      await prisma.teacher.updateMany({
+        where: { userId: ctx.session.user.id, schoolId: ctx.session.user.schoolId },
+        data: { signatureUrl: b.signatureUrl || null },
+      });
     }
     return user;
   },
