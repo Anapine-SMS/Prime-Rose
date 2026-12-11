@@ -432,7 +432,7 @@ export const resultsModule: Module = {
         isFormTeacher: rc.classGroup?.formTeacherId === teacher.id,
         gpa: gpaOf(rc.items),
       }))), signatories);
-      return { role, classSubjects, terms, config, submissions, activeTermId: activeTerm?.id, school, reportCardConfig, gradingScale, reportCards, isClassTeacher: formClasses.length > 0, isHeadTeacher };
+      return { role, isTeachingUser: true, classSubjects, terms, config, submissions, activeTermId: activeTerm?.id, school, reportCardConfig, gradingScale, reportCards, isClassTeacher: formClasses.length > 0, isHeadTeacher };
     }
 
     if (role === "STUDENT" || role === "PARENT") {

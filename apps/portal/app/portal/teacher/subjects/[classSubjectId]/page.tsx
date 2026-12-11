@@ -72,12 +72,12 @@ export default function TeacherSubjectScorePage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    api<{ role: string; terms?: TermOption[]; activeTermId?: string }>("results")
+    api<{ role: string; isTeachingUser?: boolean; terms?: TermOption[]; activeTermId?: string }>("results")
       .then((data) => {
         if (cancelled) return;
-        if (data.role !== "TEACHER") throw new Error("This score sheet is for the assigned subject teacher.");
         const availableTerms = data.terms ?? [];
         setTerms(availableTerms);
+        if (data.role !== "TEACHER" && !data.isTeachingUser) throw new Error("This score sheet is for the assigned subject teacher.");
         const initialTerm = data.activeTermId ?? availableTerms[0]?.id ?? "";
         setTermId(initialTerm);
         if (initialTerm) void loadSheet(initialTerm);
