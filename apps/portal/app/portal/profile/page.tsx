@@ -40,7 +40,7 @@ export default function ProfilePage() {
 
   const canEditPhoto = me ? me.role !== "STUDENT" : false;
   const photo = canEditPhoto ? avatarUrl : (me?.photoUrl ?? me?.avatarUrl ?? "");
-  const isSignatory = Boolean(me && (me.role === "TEACHER" || /principal|head\s*teacher|head\s*of\s*school/i.test(me.adminDesignation ?? me.teacherDesignation ?? "")));
+  const canEditSignature = Boolean(me && ["TEACHER", "ADMIN", "OWNER"].includes(me.role));
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -52,7 +52,7 @@ export default function ProfilePage() {
         setLastName(j.user.lastName ?? "");
         setPhone(j.user.phone ?? "");
         setAvatarUrl(j.user.avatarUrl ?? "");
-        setSignatureUrl(j.user.teacherSignatureUrl ?? j.user.adminSignatureUrl ?? "");
+        setSignatureUrl(j.user.role === "TEACHER" ? j.user.teacherSignatureUrl ?? "" : j.user.adminSignatureUrl ?? "");
       })
       .catch((e) => setError(e.message));
   }, []);
@@ -101,7 +101,7 @@ export default function ProfilePage() {
     setSaved(false);
     try {
       const body: Record<string, unknown> = { firstName, lastName, phone, avatarUrl: avatarUrl || null };
-      if (isSignatory) body.signatureUrl = signatureUrl || "";
+      if (canEditSignature) body.signatureUrl = signatureUrl || "";
       await api("profile", { method: "PATCH", body });
       setSaved(true);
       router.refresh();
@@ -182,14 +182,14 @@ export default function ProfilePage() {
           ) : (
             <Alert tone="info">Your profile photo is set by the school. Contact the office if it needs to change.</Alert>
           )}
-          {isSignatory && (
+          {canEditSignature && (
             <>
               <Field
                 label="Signature"
                 hint={
-                  /principal|head\s*teacher|head\s*of\s*school/i.test(me.adminDesignation ?? me.teacherDesignation ?? "")
-                    ? "Your transparent black signature is used for your Principal / Head Teacher signatory on report cards in your assigned section. The school owner assigns this duty."
-                    : "Uploaded once, auto-attached to every report card for your class; its background is removed and the ink is cropped to fit."
+                  me.role === "TEACHER"
+                    ? "Your signature is attached to report cards for classes where you are the class teacher; the background is removed and the ink is cropped to fit."
+                    : "Your admin signature is used on report cards when the school owner assigns you as Principal or Head of School. The background is removed and the ink is cropped to fit."
                 }
               >
                 <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
