@@ -1454,9 +1454,9 @@ model SubjectScore {
   termId             String
   scores             Json
   teacherRemark      String?
-  caTotal            Int       @default(0)
-  examTotal          Int       @default(0)
-  total              Int       @default(0)
+  caTotal            Float     @default(0)
+  examTotal          Float     @default(0)
+  total              Float     @default(0)
   submitted          Boolean   @default(false)
   submittedAt        DateTime?
   enteredByTeacherId String?
@@ -1757,7 +1757,7 @@ model ReportCard {
   // Set when the class teacher submits comments for review. This locks teacher
   // edits until an admin returns the unpublished card for correction.
   teacherSubmittedAt DateTime?
-  total              Int?
+  total              Float?
   average            Float?
   position           Int?
   classSize          Int?
@@ -1811,9 +1811,9 @@ model ReportCardItem {
   classSubjectId String?
   subjectId      String
   subjectName    String
-  ca             Int?
-  exam           Int?
-  total          Int?
+  ca             Float?
+  exam           Float?
+  total          Float?
   grade          String?
   remark         String?
   teacherRemark  String?

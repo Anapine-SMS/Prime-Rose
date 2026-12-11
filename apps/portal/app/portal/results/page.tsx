@@ -151,8 +151,7 @@ function computeTotals(r: EntryRow, config: ResultConfig) {
 }
 
 function remarkForScore(score: number, scale: ReportCardPdfGradeBand[]): string {
-  const roundedScore = Math.round(score);
-  return scale.find((band) => roundedScore >= band.min && roundedScore <= band.max)?.remark ?? "";
+  return scale.find((band) => score >= band.min && score <= band.max)?.remark ?? "";
 }
 
 // Orders class names like "Primary 1 A", "Primary 10 A" the way a human
@@ -1036,6 +1035,7 @@ export default function ResultsPage() {
                           <td key={c.name}>
                             <input
                               type="number"
+                              step="any"
                               min={0}
                               max={c.max}
                               disabled={sheet.lockedComponents.includes(c.name) || r.blocked}

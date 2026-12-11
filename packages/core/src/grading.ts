@@ -20,7 +20,7 @@ export function computeGrade(
   if (score === null || score === undefined) {
     return { grade: "-", remark: "No score", gp: 0 };
   }
-  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const clamped = Math.max(0, Math.min(100, score));
   for (const band of scale) {
     if (clamped >= band.min && clamped <= band.max) {
       return { grade: band.grade, remark: band.remark, gp: band.gp };

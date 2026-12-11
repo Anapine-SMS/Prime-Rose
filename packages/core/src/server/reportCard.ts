@@ -383,7 +383,7 @@ export async function collateReportCards(opts: CollateOptions) {
     const gradeBand = studentAverage === null ? undefined : scale.find((band) => studentAverage >= band.min && studentAverage <= band.max);
     const gradeRemark = gradeBand?.remark ?? "";
     const commonData = {
-      total: count ? Math.round(studentTotals[student.id] ?? 0) : null,
+      total: count ? studentTotals[student.id] ?? 0 : null,
       average: studentAverage,
       position: overallPosition,
       classSize: students.length,
@@ -449,7 +449,7 @@ export async function collateReportCards(opts: CollateOptions) {
     const itemData = {
       ca,
       exam,
-      total: score === null ? null : Math.round(score),
+      total: score,
       grade,
       remark,
       teacherRemark: row?.teacherRemark ?? null,
