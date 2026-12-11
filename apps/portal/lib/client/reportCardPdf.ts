@@ -141,7 +141,28 @@ function esc(s: string | null | undefined): string {
 }
 
 function fmt1(v: number | null | undefined): string {
-  return v === null || v === undefined || Number.isNaN(v) ? "" : v.toFixed(1);
+  if (v === null || v === undefined || !Number.isFinite(v)) return "";
+  return Number(v.toFixed(2)).toString();
+}
+
+function scoreComponents(item: ReportCardPdfItem, components: ReportCardPdfComponent[] | undefined, caps?: { caCap: number; examCap: number }) {
+  if (!item.componentScores || !components?.length) return { ca: item.ca, exam: item.exam, total: item.total };
+  let ca = 0;
+  let exam = 0;
+  let entered = false;
+  for (const component of components) {
+    const value = item.componentScores[component.name];
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    entered = true;
+    if (component.category === "EXAM") exam += value;
+    else ca += value;
+  }
+  if (!entered) return { ca: item.ca, exam: item.exam, total: item.total };
+  if (caps) {
+    ca = Math.min(ca, caps.caCap);
+    exam = Math.min(exam, caps.examCap);
+  }
+  return { ca, exam, total: ca + exam };
 }
 
 function ordinal(n: number | null | undefined): string {
@@ -375,7 +396,10 @@ function buildSheetHtml(
   // A steady subject order on every sheet: English and Mathematics first
   // (as on the printed sheet), then the rest alphabetically.
   const priority = (name: string) => (/^english/i.test(name) ? 0 : /^math/i.test(name) ? 1 : 2);
-  const items = [...(card.items ?? [])].sort(
+  const items = [...(card.items ?? [])].map((item) => ({
+    ...item,
+    ...scoreComponents(item, components, card.resultCaps ?? undefined),
+  })).sort(
     (a, b) => priority(a.subject.name) - priority(b.subject.name) || a.subject.name.localeCompare(b.subject.name),
   );
 
