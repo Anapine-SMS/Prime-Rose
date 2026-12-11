@@ -680,10 +680,17 @@ export default function ResultsPage() {
     }
     await changeEntrySheet(async () => {
       setRankMsg("");
-      const data = await api<EntrySheet>("results/entrySheet", {
+      const response = await api<EntrySheet>("results/entrySheet", {
         method: "POST",
         body: { classSubjectId: csId, termId },
       });
+      const data = {
+        ...response,
+        rows: [...response.rows].sort((a, b) =>
+          a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }) ||
+          (a.admissionNumber ?? "").localeCompare(b.admissionNumber ?? "", "en", { sensitivity: "base", numeric: true }),
+        ),
+      };
       lastSavedSheet.current = data;
       setAutoSaveStatus("idle");
       setSheet(data);

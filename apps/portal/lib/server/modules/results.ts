@@ -1066,7 +1066,10 @@ export const resultsModule: Module = {
           blocked: s.scoreEntryBlocked,
           blockedReason: s.scoreEntryBlockedReason ?? null,
         };
-      });
+      }).sort((a, b) =>
+        a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }) ||
+        (a.admissionNumber ?? "").localeCompare(b.admissionNumber ?? "", "en", { sensitivity: "base", numeric: true }),
+      );
       return {
         termId,
         showTeacherRemarks: /secondary|jss|sss|senior|junior sec/i.test(cs.classGroup.level.section),
