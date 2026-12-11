@@ -137,6 +137,10 @@ interface EntrySheet {
   rows: EntryRow[];
 }
 
+function studentDisplayName(student: { user: { firstName: string; lastName: string } }) {
+  return `${student.user.lastName} ${student.user.firstName}`.trim();
+}
+
 function computeTotals(r: EntryRow, config: ResultConfig) {
   let ca = 0;
   let exam = 0;
@@ -551,7 +555,7 @@ export default function ResultsPage() {
   }
 
   async function returnCardToTeacher(rc: ReportCard) {
-    if (!window.confirm(`Return ${rc.student.user.firstName} ${rc.student.user.lastName}'s result to the class teacher for correction?`)) return;
+    if (!window.confirm(`Return ${studentDisplayName(rc.student)}'s result to the class teacher for correction?`)) return;
     setSubmittingCardId(rc.id);
     try {
       await api(`results/${rc.id}/returnToTeacher`, { method: "POST" });
@@ -569,7 +573,7 @@ export default function ResultsPage() {
     const header = ["School class", "Term", "Student", "Admission number", "Average (%)", "Position", ...subjects.flatMap((name) => [`${name} score`, `${name} grade`])];
     const lines = [header, ...rows.map((rc) => {
       const scoreBySubject = new Map((rc.items ?? []).map((item) => [item.subject.name, item]));
-      return [className, rc.term?.name ?? "", `${rc.student.user.firstName} ${rc.student.user.lastName}`, rc.student.admissionNumber ?? "", rc.average ?? "", rc.position ?? "", ...subjects.flatMap((name) => {
+      return [className, rc.term?.name ?? "", studentDisplayName(rc.student), rc.student.admissionNumber ?? "", rc.average ?? "", rc.position ?? "", ...subjects.flatMap((name) => {
         const item = scoreBySubject.get(name);
         return [item?.total ?? "", item?.grade ?? ""];
       })];
@@ -848,7 +852,7 @@ export default function ResultsPage() {
 
   async function publishStudent(rc: ReportCard) {
     if (!rc.termId) return;
-    if (!confirm(`Publish the report card for ${rc.student.user.firstName} ${rc.student.user.lastName}?`)) return;
+    if (!confirm(`Publish the report card for ${studentDisplayName(rc.student)}?`)) return;
     try {
       await api("results/publishStudent", { method: "POST", body: { studentId: rc.student.id, termId: rc.termId } });
       loadData();
@@ -1154,14 +1158,14 @@ export default function ResultsPage() {
           <EmptyState title="No report cards yet" hint="Published report cards will appear here." />
         ) : (
           cards.map((rc) => (
-            <Card key={rc.id} title={`${rc.student.user.firstName} ${rc.student.user.lastName}`} style={{ marginBottom: 16 }}>
+            <Card key={rc.id} title={studentDisplayName(rc.student)} style={{ marginBottom: 16 }}>
               <div style={{ display: "flex", gap: 16, marginBottom: 12 }}>
                 {rc.student.photoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={rc.student.photoUrl} alt={`${rc.student.user.firstName} ${rc.student.user.lastName}`} style={{ width: 64, height: 64, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--duga-border)", flexShrink: 0 }} />
+                  <img src={rc.student.photoUrl} alt={studentDisplayName(rc.student)} style={{ width: 64, height: 64, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--duga-border)", flexShrink: 0 }} />
                 ) : (
                   <div style={{ width: 64, height: 64, borderRadius: "50%", background: "linear-gradient(135deg, var(--duga-primary), var(--duga-gold))", color: "#fff", display: "grid", placeItems: "center", fontWeight: 700, flexShrink: 0 }}>
-                    {`${(rc.student.user.firstName[0] ?? "")}${(rc.student.user.lastName[0] ?? "")}`.toUpperCase()}
+                    {`${(rc.student.user.lastName[0] ?? "")}${(rc.student.user.firstName[0] ?? "")}`.toUpperCase()}
                   </div>
                 )}
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -1256,7 +1260,7 @@ export default function ResultsPage() {
                   <Table headers={["Student", "Term", "Average", "Position", "Status", ""]}>
                     {rows.map((rc) => (
                       <tr key={rc.id}>
-                        <td>{rc.student.user.firstName} {rc.student.user.lastName}</td>
+                        <td>{studentDisplayName(rc.student)}</td>
                         <td>{rc.term?.name}</td>
                         <td>{rc.average !== null ? Number(rc.average).toFixed(1) : "—"}</td>
                         <td>{rc.position ?? "—"}</td>
@@ -1404,7 +1408,7 @@ export default function ResultsPage() {
         <Modal
           open
           onClose={closeViewer}
-          title={`Report sheet — ${viewing.rc.student.user.firstName} ${viewing.rc.student.user.lastName}${viewing.rc.term ? ` · ${viewing.rc.term.name}` : ""}`}
+          title={`Report sheet — ${studentDisplayName(viewing.rc.student)}${viewing.rc.term ? ` · ${viewing.rc.term.name}` : ""}`}
           wide
           footer={
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
@@ -1418,11 +1422,11 @@ export default function ResultsPage() {
               {role === "TEACHER" ? (
                 // Teacher view stays inside the portal with no download/open link.
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={viewing.url} alt={`Report sheet for ${viewing.rc.student.user.firstName} ${viewing.rc.student.user.lastName}`} draggable={false} onContextMenu={(event) => event.preventDefault()} />
+                <img src={viewing.url} alt={`Report sheet for ${studentDisplayName(viewing.rc.student)}`} draggable={false} onContextMenu={(event) => event.preventDefault()} />
               ) : (
                 <a href={viewing.url} target="_blank" rel="noopener noreferrer" title="Open full size">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={viewing.url} alt={`Report sheet for ${viewing.rc.student.user.firstName} ${viewing.rc.student.user.lastName}`} />
+                  <img src={viewing.url} alt={`Report sheet for ${studentDisplayName(viewing.rc.student)}`} />
                 </a>
               )}
             </div>
@@ -1439,7 +1443,7 @@ export default function ResultsPage() {
         <Modal
           open
           onClose={() => setDetailsTarget(null)}
-          title={`${role === "TEACHER" ? "Class teacher details" : "Comments & fees"} — ${detailsTarget.student.user.firstName} ${detailsTarget.student.user.lastName}`}
+          title={`${role === "TEACHER" ? "Class teacher details" : "Comments & fees"} — ${studentDisplayName(detailsTarget.student)}`}
           wide
           footer={
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>

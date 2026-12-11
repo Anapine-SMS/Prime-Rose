@@ -1055,7 +1055,7 @@ export const resultsModule: Module = {
         }
         return {
           studentId: s.id,
-          name: `${s.user.firstName} ${s.user.lastName}`,
+          name: `${s.user.lastName} ${s.user.firstName}`.trim(),
           admissionNumber: s.admissionNumber,
           scores: scoresObj,
           teacherRemark: row?.teacherRemark ?? null,

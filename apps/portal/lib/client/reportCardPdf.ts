@@ -258,7 +258,7 @@ const SHEET_CSS = `
   --rose:#1F3A6B; --rose-dark:#162C52; --mid:#2E5494; --blush:#EEF3FA; --gold-soft:#DCE6F4; --ink:#1E1E1E; --line:#A9B8CF;
   width:210mm; min-height:297mm; background:#fff; color:var(--ink);
   padding:7mm 10mm; border-top:6px solid var(--rose); border-bottom:6px solid var(--rose);
-  font-family:"Nunito Sans", Arial, sans-serif; font-size:12px; position:relative;
+  font-family:"Nunito Sans", Arial, sans-serif; font-size:12px; font-weight:600; position:relative;
 }
 .${ROOT} .frame{ border:1px dashed var(--line); padding:4mm 5mm; min-height:calc(297mm - 14mm - 12px); position:relative; }
 .${ROOT} .serif{ font-family:"Lora", Georgia, serif; }
@@ -279,7 +279,7 @@ const SHEET_CSS = `
 .${ROOT} .logo img{ width:88%; height:88%; object-fit:contain; }
 .${ROOT} .school{ flex:1; min-width:0; text-align:right; }
 .${ROOT} .school h1{ font-family:"Lora", Georgia, serif; font-size:25px; font-weight:700; white-space:nowrap; margin:0 0 4px; color:var(--rose); letter-spacing:0.3px; }
-.${ROOT} .school p{ margin:1px 0; font-size:12px; }
+.${ROOT} .school p{ margin:1px 0; font-size:12px; font-weight:600; }
 .${ROOT} .school .phone{ color:var(--rose); font-weight:700; margin-top:5px; white-space:nowrap; }
 
 .${ROOT} .student{ flex:0 1 auto; min-width:0; display:flex; gap:3mm; align-items:flex-end; }
@@ -295,7 +295,7 @@ const SHEET_CSS = `
 
 .${ROOT} .report-title{ flex:none; text-align:right; border-top:1px dashed var(--line); padding-top:2mm; white-space:nowrap; }
 .${ROOT} .report-title h2{ font-family:"Lora", Georgia, serif; font-size:20px; font-weight:700; margin:0; color:var(--rose-dark); letter-spacing:0.3px; }
-.${ROOT} .report-title p{ margin:3px 0 0; font-size:12px; }
+.${ROOT} .report-title p{ margin:3px 0 0; font-size:12px; font-weight:600; }
 .${ROOT} .report-title b{ display:inline-block; min-width:12mm; border-bottom:1px dotted #8a8a8a; text-align:center; font-weight:800; padding-bottom:3px; line-height:1; }
 
 /* Score table */
@@ -304,7 +304,7 @@ const SHEET_CSS = `
 .${ROOT} .scores thead th{ background:var(--rose); color:#fff; font-size:9.5px; font-weight:800; padding:2px 2px 5px; line-height:1.1; letter-spacing:0.2px; }
 .${ROOT} .scores thead th.cls, .${ROOT} .scores thead th.trm{ background:var(--mid); }
 .${ROOT} .scores thead tr.max th{ background:var(--gold-soft); color:var(--rose-dark); font-size:10.5px; }
-.${ROOT} .scores tbody td{ font-weight:600; font-size:var(--row-fs, 12px); line-height:1; padding-bottom:4px; vertical-align:middle; }
+.${ROOT} .scores tbody td{ font-weight:700; font-size:var(--row-fs, 12px); line-height:1; padding-bottom:4px; vertical-align:middle; }
 .${ROOT} .scores tbody tr:nth-child(even) td{ background:var(--blush); }
 .${ROOT} .scores td.sn{ font-weight:700; color:var(--rose); width:24px; }
 .${ROOT} .scores td.subj{ text-align:left; padding-left:5px; text-transform:uppercase; font-size:calc(var(--row-fs, 12px) - 1px); font-weight:700; white-space:nowrap; }
@@ -314,7 +314,7 @@ const SHEET_CSS = `
 /* Comments */
 .${ROOT} .comment{ display:flex; align-items:baseline; gap:8px; margin-top:3mm; border-bottom:1px solid var(--line); padding-bottom:6px; }
 .${ROOT} .comment label{ font-style:italic; font-weight:800; color:var(--rose); white-space:nowrap; width:42mm; flex:none; }
-.${ROOT} .comment span{ flex:1; font-style:italic; font-weight:600; font-size:12.5px; min-height:16px; }
+.${ROOT} .comment span{ flex:1; font-style:italic; font-weight:700; font-size:12.5px; min-height:16px; }
 
 .${ROOT} .traits{ display:flex; flex-wrap:wrap; gap:3px 12px; margin-top:2.5mm; font-size:10.5px; }
 .${ROOT} .traits strong{ color:var(--rose); font-weight:800; margin-right:4px; }
@@ -324,7 +324,7 @@ const SHEET_CSS = `
 .${ROOT} .lower{ display:grid; grid-template-columns:1.15fr 1fr 1.15fr; gap:4mm; margin-top:4mm; align-items:start; }
 .${ROOT} table.grading{ border-collapse:collapse; width:100%; }
 .${ROOT} .grading caption{ font-weight:800; color:#fff; background:var(--rose); padding:3px 4px 7px; line-height:1; font-size:10.5px; letter-spacing:0.2px; }
-.${ROOT} .grading td{ padding:1px 5px 4px; line-height:1; font-size:10.5px; border-bottom:1px dotted var(--line); }
+.${ROOT} .grading td{ padding:1px 5px 4px; line-height:1; font-size:10.5px; font-weight:600; border-bottom:1px dotted var(--line); }
 .${ROOT} .grading td:first-child{ font-weight:800; color:var(--rose); width:24px; }
 .${ROOT} .grading td:nth-child(2){ font-style:italic; }
 .${ROOT} .grading td:last-child{ text-align:right; white-space:nowrap; }
@@ -334,7 +334,7 @@ const SHEET_CSS = `
 .${ROOT} .sign .line{ border-bottom:1px solid var(--line); height:15mm; display:flex; align-items:flex-end; justify-content:center; }
 .${ROOT} .sign .line img{ width:48mm; height:14mm; object-fit:contain; }
 .${ROOT} .sign .who{ margin-top:2px; font-weight:700; color:var(--rose); }
-.${ROOT} .sign .name{ font-size:9.5px; color:#555; }
+.${ROOT} .sign .name{ font-size:9.5px; font-weight:600; color:#555; }
 
 .${ROOT} table.averages{ border-collapse:collapse; width:100%; }
 .${ROOT} .averages td{ padding:4px 4px 8px; line-height:1; font-style:italic; font-weight:700; text-align:right; font-size:12px; }
@@ -351,7 +351,7 @@ const SHEET_CSS = `
 .${ROOT} .chart-wrap{ margin-top:5mm; }
 .${ROOT} .chart-wrap h3{ text-align:center; margin:0 0 3mm; color:var(--rose); font-size:12.5px; font-weight:800; letter-spacing:0.3px; }
 .${ROOT} .chart{ display:grid; grid-template-columns:14mm 1fr; }
-.${ROOT} .yaxis{ display:flex; flex-direction:column; justify-content:space-between; height:var(--chart-h, 40mm); font-size:9.5px; text-align:right; padding-right:4px; color:#555; transform:translateY(-5px); }
+.${ROOT} .yaxis{ display:flex; flex-direction:column; justify-content:space-between; height:var(--chart-h, 40mm); font-size:9.5px; font-weight:600; text-align:right; padding-right:4px; color:#555; transform:translateY(-5px); }
 .${ROOT} .plot{ position:relative; height:var(--chart-h, 40mm); border-left:1px solid #999; border-bottom:1px solid #999; display:flex; justify-content:space-around; align-items:flex-end; }
 .${ROOT} .plot .grid{ position:absolute; left:0; right:0; border-top:1px dotted #d6d6d6; }
 .${ROOT} .col{ height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; z-index:1; }
@@ -528,7 +528,7 @@ function buildSheetHtml(
      <div class="row row2">
       <div class="student">
         <table>
-          <tr><td class="k">NAME:</td><td><span class="v">${esc(`${card.student.firstName} ${card.student.lastName}`)}</span></td></tr>
+          <tr><td class="k">NAME:</td><td><span class="v">${esc(`${card.student.lastName} ${card.student.firstName}`.trim())}</span></td></tr>
           <tr><td class="k">CLASS:</td><td><span class="v">${esc(card.className ?? "")}</span></td></tr>
           <tr><td class="k">SEX:</td><td><span class="v">${esc(genderLabel)}</span></td></tr>
           <tr><td class="k">NUMBER IN CLASS:</td><td><span class="v sm">${esc(ordinal(card.position))}</span>&nbsp;of&nbsp;<span class="v sm">${card.classSize ?? ""}</span></td></tr>
@@ -920,7 +920,7 @@ async function buildReportCardDoc(
 ) {
   const canvas = await buildReportCardCanvas(school, config, card, components, gradeBands);
   const doc = await canvasToPdf(canvas);
-  const name = `${card.student.firstName} ${card.student.lastName}`;
+  const name = `${card.student.lastName} ${card.student.firstName}`.trim();
   return { doc, name };
 }
 

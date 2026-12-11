@@ -3,6 +3,10 @@
   min-width: 0;
 }
 
+.portal-results {
+  font-weight: 600;
+}
+
 .portal-results .duga-table-wrap {
   width: 100%;
   max-width: 100%;
