@@ -197,8 +197,9 @@ export interface CollateOptions {
   classGroupId: string;
   publishedBy?: string;
   publish?: boolean;
-  // When provided, only these students get published (position/rank is still
-  // computed across the whole class). Used for per-student publishing.
+  // When provided, only these students are newly published (position/rank is
+  // still computed across the whole class). Previously published cards for
+  // other students remain published when the class is re-collated.
   publishStudentIds?: string[];
 }
 
@@ -361,7 +362,7 @@ export async function collateReportCards(opts: CollateOptions) {
 
   const shouldPublish = (studentId: string) => {
     if (!publish) return false;
-    if (publishStudentIds && publishStudentIds.length > 0) return publishStudentIds.includes(studentId);
+    if (publishStudentIds !== undefined) return publishStudentIds.includes(studentId);
     return true;
   };
 
@@ -418,7 +419,7 @@ export async function collateReportCards(opts: CollateOptions) {
       // class teacher already entered.
       update: {
         ...commonData,
-        isPublished: willPublish ? true : existing?.isPublished ?? false,
+        isPublished: willPublish || existing?.isPublished === true,
         publishedAt: willPublish && !existing?.isPublished ? new Date() : existing?.publishedAt,
         publishedBy: willPublish && !existing?.isPublished ? publishedBy : existing?.publishedBy,
       },

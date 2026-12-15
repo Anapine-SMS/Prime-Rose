@@ -2,7 +2,7 @@ import { prisma } from "@duga/core/server";
 import { collateReportCards, resolveResultsAccess, logAudit, dispatchToMany, getDefaultGradingScale } from "@duga/core/server";
 import { getResultConfig, computeScoreTotals, type ResultComponent } from "@duga/core/server";
 import type { Module } from ".";
-import { can, str, num, studentScope, parentLinksWhere, resolveSection, sectionsOfTeacher, teacherProfileIdsForUser } from "../helpers";
+import { can, str, num, studentScope, parentLinksWhere, resolveSection, sectionsOfTeacher, sectionsOfAdmin, schoolSections, teacherProfileIdsForUser } from "../helpers";
 import { ciContains } from "../dbFilters";
 import { assessmentWindowOpen } from "./calendar";
 
@@ -551,6 +551,32 @@ export const resultsModule: Module = {
       activeTermId,
       terms,
       gradingScale,
+      publishClasses: await (async () => {
+        const allowedSections = role === "OWNER"
+          ? await schoolSections(schoolId)
+          : await sectionsOfAdmin(ctx.session.user.admin?.id ?? "", schoolId);
+        const publishClasses = await prisma.classGroup.findMany({
+          where: { schoolId, level: { section: { in: allowedSections } } },
+          include: {
+            level: { select: { name: true, section: true } },
+            students: {
+              where: { schoolId, status: "ACTIVE" },
+              include: { user: { select: { firstName: true, lastName: true } } },
+              orderBy: [{ user: { lastName: "asc" } }, { user: { firstName: "asc" } }],
+            },
+          },
+          orderBy: [{ level: { name: "asc" } }, { name: "asc" }],
+        });
+        return publishClasses.map((group) => ({
+          id: group.id,
+          name: `${group.level.name} ${group.name}`,
+          section: group.level.section,
+          students: group.students.map((student) => ({
+            id: student.id,
+            name: `${student.user.lastName} ${student.user.firstName}`.trim(),
+          })),
+        }));
+      })(),
     };
   },
 
@@ -1168,6 +1194,102 @@ export const resultsModule: Module = {
 
       await logAudit({ schoolId: ctx.session.user.schoolId, userId: ctx.session.user.id, action: "results.published", entityType: "ReportCard", meta: { termId, classGroupId, count: result.reportCards.length } });
       return { count: result.reportCards.length };
+    },
+
+    // Publish a class, a whole section, or all sections the administrator is
+    // allowed to manage for one term. Excluded students are deliberately not
+    // newly published; existing published cards remain published.
+    bulkPublish: async (ctx) => {
+      can(ctx, "results:publish");
+      const schoolId = ctx.session.user.schoolId;
+      const termId = str(ctx.body.termId);
+      const scope = (str(ctx.body.scope) ?? "").toUpperCase();
+      const sessionId = str(ctx.body.sessionId) ?? "";
+      const excludedStudentIds = Array.isArray(ctx.body.excludedStudentIds)
+        ? ctx.body.excludedStudentIds.map((id: unknown) => str(id)).filter(Boolean)
+        : [];
+      if (!["CLASS", "SECTION", "SESSION"].includes(scope) || (scope === "SESSION" ? !sessionId : !termId)) {
+        throw new Error("Choose a term or academic session and a valid publishing scope.");
+      }
+      const termsToPublish = scope === "SESSION"
+        ? await prisma.term.findMany({ where: { schoolId, sessionId }, select: { id: true } })
+        : await prisma.term.findMany({ where: { id: termId, schoolId }, select: { id: true } });
+      if (!termsToPublish.length) throw new Error(scope === "SESSION" ? "No terms were found in that academic session." : "Term not found.");
+
+      const allowedSections = ctx.session.user.role === "OWNER"
+        ? await schoolSections(schoolId)
+        : await sectionsOfAdmin(ctx.session.user.admin?.id ?? "", schoolId);
+      const selectedSection = scope === "SECTION" ? str(ctx.body.section) ?? "" : "";
+      const selectedClassId = scope === "CLASS" ? str(ctx.body.classGroupId) : "";
+      if (scope === "SECTION" && (!selectedSection || !allowedSections.includes(selectedSection))) {
+        throw new Error("Choose a section assigned to your account.");
+      }
+      if (scope === "CLASS" && !selectedClassId) throw new Error("Choose a class.");
+
+      const groups = await prisma.classGroup.findMany({
+        where: {
+          schoolId,
+          level: { section: { in: scope === "SECTION" ? [selectedSection] : allowedSections } },
+          ...(scope === "CLASS" ? { id: selectedClassId } : {}),
+        },
+        select: { id: true },
+        orderBy: [{ name: "asc" }],
+      });
+      if (scope === "CLASS" && groups.length === 0) throw new Error("That class is not in a section assigned to your account.");
+      if (!groups.length) throw new Error("There are no classes in this publishing scope.");
+
+      let published = 0;
+      let prepared = 0;
+      const publishedStudentIds = new Set<string>();
+      const activeStudents = await prisma.student.findMany({
+        where: { schoolId, status: "ACTIVE", currentClassGroupId: { in: groups.map((group) => group.id) } },
+        select: { id: true, currentClassGroupId: true },
+      });
+      const studentIdsByClass = new Map<string, string[]>();
+      for (const student of activeStudents) {
+        if (!student.currentClassGroupId) continue;
+        const ids = studentIdsByClass.get(student.currentClassGroupId) ?? [];
+        ids.push(student.id);
+        studentIdsByClass.set(student.currentClassGroupId, ids);
+      }
+      for (const group of groups) {
+        const selectedIds = (studentIdsByClass.get(group.id) ?? []).filter((id) => !excludedStudentIds.includes(id));
+        if (!selectedIds.length) continue;
+        for (const term of termsToPublish) {
+          const result = await collateReportCards({
+            schoolId,
+            termId: term.id,
+            classGroupId: group.id,
+            publishedBy: ctx.session.user.id,
+            publish: true,
+            publishStudentIds: selectedIds,
+          });
+          prepared += result.reportCards.length;
+          published += selectedIds.length;
+          selectedIds.forEach((studentId) => publishedStudentIds.add(studentId));
+        }
+      }
+      const uniquePublishedIds = [...publishedStudentIds];
+      if (published) {
+        const [parentLinks, students] = await Promise.all([
+          prisma.studentParent.findMany({ where: { studentId: { in: uniquePublishedIds } }, include: { parent: true } }),
+          prisma.student.findMany({ where: { id: { in: uniquePublishedIds }, schoolId }, select: { userId: true } }),
+        ]);
+        await dispatchToMany(parentLinks.map((link) => link.parent.userId), {
+          schoolId, type: "results", title: "Report cards published", body: "Your child's report card is now available on the portal.", link: "/portal/results",
+        });
+        await dispatchToMany(students.map((student) => student.userId), {
+          schoolId, type: "results", title: "Report card published", body: "Your report card is now available on the portal.", link: "/portal/results",
+        });
+      }
+      await logAudit({
+        schoolId,
+        userId: ctx.session.user.id,
+        action: "results.published",
+        entityType: "ReportCard",
+        meta: { termId: termId || undefined, sessionId: sessionId || undefined, terms: termsToPublish.map((term) => term.id), scope, section: selectedSection || undefined, classGroupId: selectedClassId || undefined, classes: groups.length, published, excludedStudentCount: excludedStudentIds.length },
+      });
+      return { published, students: uniquePublishedIds.length, classes: groups.length, prepared };
     },
     // FeeOverride management (setOverride/deactivateOverride) lives in
     // fees.ts, not here — it's a fee-system concept a bursar needs to reach,

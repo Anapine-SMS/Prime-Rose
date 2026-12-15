@@ -96,8 +96,8 @@ interface TeacherClassSubject {
   classGroup: { id: string; level: { name: string }; name: string; students: Array<{ id: string; user: { firstName: string; lastName: string } }> };
 }
 
-interface TermOption { id: string; name: string; termNumber: number; status: string; session: { name: string } }
-interface ResultClassOption { id: string; name: string; section: string }
+interface TermOption { id: string; name: string; termNumber: number; status: string; session: { id: string; name: string } }
+interface ResultClassOption { id: string; name: string; section: string; students?: Array<{ id: string; name: string }> }
 
 interface SubStatus {
   entered: number;
@@ -208,6 +208,7 @@ export default function ResultsPage() {
   const [classSubjects, setClassSubjects] = useState<TeacherClassSubject[]>([]);
   const [terms, setTerms] = useState<TermOption[]>([]);
   const [resultClasses, setResultClasses] = useState<ResultClassOption[]>([]);
+  const [publishClasses, setPublishClasses] = useState<ResultClassOption[]>([]);
   const [activeTermId, setActiveTermId] = useState<string>("");
   const [submissions, setSubmissions] = useState<Record<string, SubStatus>>({});
   const [config, setConfig] = useState<ResultConfig | null>(null);
@@ -224,6 +225,13 @@ export default function ResultsPage() {
   const [collateClassId, setCollateClassId] = useState("");
   const [collateTermId, setCollateTermId] = useState("");
   const [collating, setCollating] = useState(false);
+  const [publishScope, setPublishScope] = useState<"CLASS" | "SECTION" | "SESSION">("CLASS");
+  const [publishClassId, setPublishClassId] = useState("");
+  const [publishSection, setPublishSection] = useState("");
+  const [publishTermId, setPublishTermId] = useState("");
+  const [publishSessionId, setPublishSessionId] = useState("");
+  const [excludedStudentIds, setExcludedStudentIds] = useState<string[]>([]);
+  const [bulkPublishing, setBulkPublishing] = useState(false);
   const [isHeadTeacher, setIsHeadTeacher] = useState(false);
   const { section } = useSection();
 
@@ -640,6 +648,7 @@ export default function ResultsPage() {
       reportCards?: ReportCard[];
       classSubjects?: TeacherClassSubject[];
       classes?: ResultClassOption[];
+      publishClasses?: ResultClassOption[];
       terms?: TermOption[];
       activeTermId?: string;
       config?: ResultConfig;
@@ -657,6 +666,8 @@ export default function ResultsPage() {
         setCards(nextCards);
         setClassSubjects(d.classSubjects ?? []);
         setResultClasses(nextClasses);
+        const nextPublishClasses = d.publishClasses ?? nextClasses;
+        setPublishClasses(nextPublishClasses);
         setTerms(nextTerms);
         setActiveTermId(d.activeTermId ?? "");
         // The selected class must belong to the newly loaded section. Keeping
@@ -664,6 +675,13 @@ export default function ResultsPage() {
         // pointing at a missing option and can prepare/filter the wrong arm.
         setCollateClassId((current) => nextClasses.some((group) => group.id === current) ? current : nextClasses[0]?.id ?? "");
         setCollateTermId((current) => nextTerms.some((term) => term.id === current) ? current : d.activeTermId || nextTerms[0]?.id || "");
+        setPublishClassId((current) => nextPublishClasses.some((group) => group.id === current) ? current : nextPublishClasses[0]?.id ?? "");
+        setPublishSection((current) => {
+          const available = Array.from(new Set(nextPublishClasses.map((group) => group.section)));
+          return available.includes(current) ? current : (available.includes(section ?? "") ? section! : available[0] ?? "");
+        });
+        setPublishTermId((current) => nextTerms.some((term) => term.id === current) ? current : d.activeTermId || nextTerms[0]?.id || "");
+        setPublishSessionId((current) => nextTerms.some((term) => term.session.id === current) ? current : nextTerms[0]?.session.id ?? "");
         setPrintClassId((current) => !current || nextCards.some((card) => card.classGroupId === current) ? current : "");
         setPrintTermId((current) => !current || nextCards.some((card) => card.termId === current) ? current : "");
         setConfig(d.config ?? null);
@@ -875,6 +893,39 @@ export default function ResultsPage() {
     }
   }
 
+  async function publishResultsInScope() {
+    if (publishScope === "SESSION" ? !publishSessionId : !publishTermId) return alert(publishScope === "SESSION" ? "Choose an academic session first." : "Choose a term first.");
+    const targetClasses = publishScope === "CLASS"
+      ? publishClasses.filter((group) => group.id === publishClassId)
+      : publishScope === "SECTION"
+        ? publishClasses.filter((group) => group.section === publishSection)
+        : publishClasses;
+    const includedCount = targetClasses.reduce((total, group) => total + (group.students ?? []).filter((student) => !excludedStudentIds.includes(student.id)).length, 0);
+    if (!targetClasses.length) return alert("There are no classes in this publishing scope.");
+    if (!includedCount) return alert("Include at least one student before publishing.");
+    const scopeLabel = publishScope === "CLASS" ? targetClasses[0]?.name ?? "selected class" : publishScope === "SECTION" ? `${publishSection} section` : "all assigned sections";
+    if (!confirm(`Publish results for ${includedCount} student${includedCount === 1 ? "" : "s"} in ${scopeLabel}?`)) return;
+    setBulkPublishing(true);
+    try {
+      const result = await api<{ published: number; classes: number; students: number }>("results/bulkPublish", {
+        method: "POST",
+        body: {
+          scope: publishScope,
+          ...(publishScope === "SESSION" ? { sessionId: publishSessionId } : { termId: publishTermId }),
+          ...(publishScope === "CLASS" ? { classGroupId: publishClassId } : {}),
+          ...(publishScope === "SECTION" ? { section: publishSection } : {}),
+          excludedStudentIds,
+        },
+      });
+      setRankMsg(`Published ${result.published} report card${result.published === 1 ? "" : "s"} for ${result.students} student${result.students === 1 ? "" : "s"} across ${result.classes} class${result.classes === 1 ? "" : "es"}.`);
+      await loadData();
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setBulkPublishing(false);
+    }
+  }
+
   async function loadData() {
     try {
       const d = await api<{ reportCards?: ReportCard[]; config?: ResultConfig; submissions?: Record<string, SubStatus> }>(resultsPath);
@@ -915,6 +966,17 @@ export default function ResultsPage() {
       return map;
     }, new Map<string, SubmissionRow[]>()),
   ).sort(([a], [b]) => classNameCompare(a, b));
+
+  const publicationClasses = publishScope === "CLASS"
+    ? publishClasses.filter((group) => group.id === publishClassId)
+    : publishScope === "SECTION"
+      ? publishClasses.filter((group) => group.section === publishSection)
+      : publishClasses;
+  const publicationStudents = publicationClasses.flatMap((group) => (group.students ?? []).map((student) => ({ ...student, className: group.name })));
+  const publicationSections = Array.from(new Set(publishClasses.map((group) => group.section)));
+  const publicationIncludedCount = publicationStudents.filter((student) => !excludedStudentIds.includes(student.id)).length;
+  const publicationSessions = Array.from(new Map(terms.map((term) => [term.session.id, term.session.name])).entries());
+  const publicationSessionTerms = terms.filter((term) => term.session.id === publishSessionId);
 
   return (
     <div className="portal-results">
@@ -964,6 +1026,82 @@ export default function ResultsPage() {
             </Button>
           </div>
           {rankMsg && <Alert tone="info">{rankMsg}</Alert>}
+        </Card>
+      )}
+
+      {(role === "ADMIN" || role === "OWNER") && (
+        <Card title="Publish results" style={{ marginBottom: 24 }}>
+          <p style={{ marginTop: 0, color: "var(--duga-muted)" }}>
+            Publish one class or section for a term, or publish all terms in an academic session. All active students are included by default; uncheck anyone whose result should be held back.
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 12, alignItems: "end" }}>
+            <Field label="Publish scope">
+              <Select value={publishScope} onChange={(event) => setPublishScope(event.target.value as "CLASS" | "SECTION" | "SESSION")}>
+                <option value="CLASS">One class</option>
+                <option value="SECTION">Entire section</option>
+                <option value="SESSION">All assigned sections</option>
+              </Select>
+            </Field>
+            {publishScope === "CLASS" && (
+              <Field label="Class">
+                <Select value={publishClassId} onChange={(event) => setPublishClassId(event.target.value)}>
+                  {publishClasses.map((group) => <option key={group.id} value={group.id}>{group.name} · {group.section}</option>)}
+                </Select>
+              </Field>
+            )}
+            {publishScope === "SECTION" && (
+              <Field label="Section">
+                <Select value={publishSection} onChange={(event) => setPublishSection(event.target.value)}>
+                  {publicationSections.map((name) => <option key={name} value={name}>{name}</option>)}
+                </Select>
+              </Field>
+            )}
+            {publishScope === "SESSION" ? (
+              <Field label="Academic session">
+                <Select value={publishSessionId} onChange={(event) => setPublishSessionId(event.target.value)}>
+                  {publicationSessions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </Select>
+              </Field>
+            ) : (
+              <Field label="Term">
+                <Select value={publishTermId} onChange={(event) => setPublishTermId(event.target.value)}>
+                  {terms.map((term) => <option key={term.id} value={term.id}>{term.name} · {term.session.name}</option>)}
+                </Select>
+              </Field>
+            )}
+          </div>
+          <div style={{ marginTop: 16, border: "1px solid var(--duga-border, #d7dee8)", borderRadius: 10, overflow: "hidden" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "10px 12px", background: "var(--duga-surface-2, #f4f6f9)", fontWeight: 700 }}>
+              <span>Students to publish</span>
+              <span>{publicationIncludedCount} of {publicationStudents.length} included</span>
+            </div>
+            <div style={{ maxHeight: 260, overflowY: "auto", padding: "4px 12px" }}>
+              {publicationStudents.length ? publicationStudents.map((student) => {
+                const excluded = excludedStudentIds.includes(student.id);
+                const checkedTermIds = publishScope === "SESSION" ? publicationSessionTerms.map((term) => term.id) : [publishTermId];
+                const alreadyPublished = cards.some((card) => card.student.id === student.id && checkedTermIds.includes(card.termId ?? "") && card.isPublished);
+                return (
+                  <label key={student.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 2px", borderBottom: "1px solid var(--duga-border, #e7ebf0)", cursor: "pointer" }}>
+                    <input
+                      type="checkbox"
+                      checked={!excluded}
+                      onChange={(event) => setExcludedStudentIds((current) => event.target.checked ? current.filter((id) => id !== student.id) : [...current, student.id])}
+                    />
+                    <span style={{ flex: 1, minWidth: 0 }}>{student.name} <span style={{ color: "var(--duga-muted)", fontSize: 12 }}>· {student.className}</span></span>
+                    {alreadyPublished && <Badge tone="success">Already published</Badge>}
+                    {excluded && <Badge tone="warning">Excluded</Badge>}
+                  </label>
+                );
+              }) : <p style={{ color: "var(--duga-muted)" }}>No active students in this scope.</p>}
+            </div>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 14 }}>
+            <small style={{ color: "var(--duga-muted)" }}>Previously published results stay visible if a student is excluded from a later publish.</small>
+            <Button variant="accent" loading={bulkPublishing} disabled={(publishScope === "SESSION" ? !publishSessionId : !publishTermId) || !publicationStudents.length || !publicationIncludedCount} onClick={publishResultsInScope}>
+              Publish {publicationIncludedCount} result{publicationIncludedCount === 1 ? "" : "s"}
+            </Button>
+          </div>
+          {rankMsg && <div style={{ marginTop: 12 }}><Alert tone="info">{rankMsg}</Alert></div>}
         </Card>
       )}
 
