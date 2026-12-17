@@ -1,4 +1,5 @@
 import { prisma } from "@duga/core/server";
+import { getDefaultGradingScale } from "@duga/core/server";
 import type { Module } from ".";
 import { subfeatureEnabled } from "../features";
 import { parentLinksWhere } from "../helpers";
@@ -113,21 +114,47 @@ async function scoreSeries(schoolId: string, studentIds?: string[]) {
     where,
     orderBy: { createdAt: "desc" },
     take: 300,
-    select: { average: true, term: { select: { name: true } } },
+    select: {
+      average: true,
+      term: { select: { name: true } },
+      classGroup: { select: { level: { select: { section: true } } } },
+      items: { select: { total: true, ca: true, exam: true, grade: true, remark: true, componentScores: true } },
+    },
   });
-  const byTerm = new Map<string, { total: number; count: number; pass: number }>();
+  const scalesBySection = new Map<string, Awaited<ReturnType<typeof getDefaultGradingScale>>>();
+  const byTerm = new Map<string, { total: number; count: number; passedSubjects: number; scoredSubjects: number }>();
   for (const c of cards) {
     const key = c.term?.name ?? "Unknown";
-    const e = byTerm.get(key) ?? { total: 0, count: 0, pass: 0 };
+    const e = byTerm.get(key) ?? { total: 0, count: 0, passedSubjects: 0, scoredSubjects: 0 };
     e.total += c.average ?? 0;
     e.count += 1;
-    if ((c.average ?? 0) >= 50) e.pass += 1;
+    const section = c.classGroup?.level.section ?? "";
+    let scale = scalesBySection.get(section);
+    if (!scale) {
+      scale = await getDefaultGradingScale(schoolId, section || undefined);
+      scalesBySection.set(section, scale);
+    }
+    for (const item of c.items) {
+      const hasScore = item.componentScores && typeof item.componentScores === "object" && !Array.isArray(item.componentScores)
+        ? Object.values(item.componentScores as Record<string, unknown>).some((score) =>
+          (typeof score === "number" && Number.isFinite(score)) ||
+          (typeof score === "string" && score.trim() !== "" && Number.isFinite(Number(score))),
+        )
+        : item.total !== null && item.total !== 0;
+      if (!hasScore || item.total === null) continue;
+      const band = scale.find((entry) => item.total! >= entry.min && item.total! <= entry.max);
+      const failed = band
+        ? /fail/i.test(band.remark ?? "") || /^F\d*$/i.test(band.grade)
+        : item.total < 50;
+      e.scoredSubjects += 1;
+      if (!failed) e.passedSubjects += 1;
+    }
     byTerm.set(key, e);
   }
   return [...byTerm.entries()].map(([label, e]) => ({
     label,
     value: e.count === 0 ? 0 : Math.round(e.total / e.count),
-    passRate: e.count === 0 ? 0 : Math.round((e.pass / e.count) * 100),
+    passRate: e.scoredSubjects === 0 ? 0 : Math.round((e.passedSubjects / e.scoredSubjects) * 100),
   }));
 }
 

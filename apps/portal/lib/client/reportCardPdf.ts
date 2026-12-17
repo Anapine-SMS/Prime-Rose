@@ -672,6 +672,9 @@ async function signatureToDataUrl(url: string | null | undefined): Promise<strin
     if (!originalContext) return source;
     originalContext.drawImage(image, 0, 0, width, height);
     const original = originalContext.getImageData(0, 0, width, height);
+    let translucentPixels = 0;
+    for (let i = 3; i < original.data.length; i += 4) if (original.data[i]! < 248) translucentPixels++;
+    const alreadyTransparent = translucentPixels > width * height * 0.02;
 
     const backgroundCanvas = document.createElement("canvas");
     backgroundCanvas.width = width;
@@ -692,7 +695,10 @@ async function signatureToDataUrl(url: string | null | undefined): Promise<strin
         Math.abs(original.data[i + 1]! - background.data[i + 1]!),
         Math.abs(original.data[i + 2]! - background.data[i + 2]!),
       );
-      const inkAlpha = Math.max(0, Math.min(255, Math.round(((contrast - 18) / 48) * 255)));
+      // Uploaded signatures are already transparent PNGs. Preserve their
+      // alpha directly instead of comparing black strokes against a blurred
+      // transparent canvas, which can erase the handwriting.
+      const inkAlpha = alreadyTransparent ? 255 : Math.max(0, Math.min(255, Math.round(((contrast - 18) / 48) * 255)));
       const alpha = Math.round(original.data[i + 3]! * inkAlpha / 255);
       output.data[i] = 0;
       output.data[i + 1] = 0;
@@ -721,7 +727,11 @@ async function signatureToDataUrl(url: string | null | undefined): Promise<strin
     };
     const horizontal = contentRange(columns);
     const vertical = contentRange(rows);
-    if (!horizontal || !vertical) return source;
+    // If the source cannot be separated into handwriting and paper, never
+    // render the untouched photo: that leaves the uploaded paper/background
+    // visible in the parent's and student's report card. The upload endpoint
+    // applies the same cleanup and can be used to replace an unclear image.
+    if (!horizontal || !vertical) return null;
     const padX = Math.max(8, Math.round((horizontal[1] - horizontal[0] + 1) * 0.06));
     const padY = Math.max(8, Math.round((vertical[1] - vertical[0] + 1) * 0.08));
     const left = Math.max(0, horizontal[0] - padX);
@@ -738,7 +748,9 @@ async function signatureToDataUrl(url: string | null | undefined): Promise<strin
     cleaned.getContext("2d")?.drawImage(originalCanvas, left, top, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
     return cleaned.toDataURL("image/png");
   } catch {
-    return source;
+    // Do not fall back to the original image. That would put the background
+    // back into report cards whenever canvas cleanup fails.
+    return null;
   }
 }
 
