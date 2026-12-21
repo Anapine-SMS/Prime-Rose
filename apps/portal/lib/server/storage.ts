@@ -1,8 +1,19 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { S3Client, PutObjectCommand, DeleteObjectCommand, HeadBucketCommand, HeadObjectCommand, GetBucketCorsCommand, PutBucketCorsCommand, CreateBucketCommand, type CORSRule } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadBucketCommand, HeadObjectCommand, GetBucketCorsCommand, PutBucketCorsCommand, CreateBucketCommand, type CORSRule } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const BUCKET = "duga-assets";
+
+export async function readStoredImage(bucket: string, key: string): Promise<Buffer> {
+  if (r2Configured() && bucket === process.env.R2_BUCKET) {
+    const result = await r2Client().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    if (!result.Body) throw new Error("Image not found");
+    return Buffer.from(await result.Body.transformToByteArray());
+  }
+  const { data, error } = await supabaseAdmin().storage.from(bucket).download(key);
+  if (error || !data) throw new Error("Image not found");
+  return Buffer.from(await data.arrayBuffer());
+}
 
 // Cloudflare R2 is the primary target (10GB free, zero egress) — used
 // whenever its env vars are configured. Falls back to Supabase Storage (the

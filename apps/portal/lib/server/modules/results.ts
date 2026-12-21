@@ -340,6 +340,21 @@ async function resolveSignatories(
       });
     }
   }
+  // Report sheets load images in the browser. Serve stored signatures from
+  // this portal so storage CORS settings cannot make them disappear for
+  // parents or students. The image route also cleans older uploads.
+  const signatures = [...headTeachersByClassGroup.values(), ...formTeachersByClassGroup.values()];
+  const urls = [...new Set(signatures.map((entry) => entry.signatureUrl).filter((url): url is string => Boolean(url)))];
+  if (urls.length) {
+    const uploads = await prisma.fileUpload.findMany({
+      where: { schoolId, url: { in: urls } },
+      select: { id: true, url: true },
+    });
+    const byUrl = new Map(uploads.map((upload) => [upload.url, `/api/report-signature/${upload.id}`]));
+    for (const entry of signatures) {
+      if (entry.signatureUrl) entry.signatureUrl = byUrl.get(entry.signatureUrl) ?? entry.signatureUrl;
+    }
+  }
   return { headTeachersByClassGroup, formTeachersByClassGroup };
 }
 
